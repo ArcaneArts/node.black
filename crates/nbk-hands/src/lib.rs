@@ -30,6 +30,7 @@ use nbk_driver::Value;
 use nbk_link::words::what;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::{Instant, timeout_at};
 
@@ -132,9 +133,38 @@ impl Inner {
         is_there.then(|| here.link.id().to_owned())
     }
 
+    /// The same, for somebody whose stream just ended. A stream can hear of it a moment
+    /// before the connection as a whole counts as over.
+    async fn lost_it(&self, node: &NodeId, link: Option<&str>, why: &str) -> bool {
+        let until = Instant::now() + Duration::from_secs(2);
+        while !self.has_lost(node, link) {
+            if !is_of_the_line(why) || Instant::now() >= until {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        true
+    }
+
+    /// Whether something ended only because the line did, and the computer is back in
+    /// time to go on with it. `why` is what was said at the end.
+    async fn is_back(&self, node: &NodeId, link: Option<&str>, why: &str, until: Instant) -> bool {
+        // Something can still have been about the line before this one. Then trying
+        // again on this one is right as well.
+        (self.lost_it(node, link, why).await || is_of_the_line(why))
+            && Instant::now() < until
+            && self.wait_for(node, until).await
+    }
+
     /// Whether the program of a node lost its connection since it had this one. It may
     /// be back already, and what went on over the old one is over all the same.
     fn has_lost(&self, node: &NodeId, link: Option<&str>) -> bool {
         link.is_none() || self.link_of(node).as_deref() != link
     }
+}
+
+/// Whether this was said because a line ended, and not by somebody who decided it.
+fn is_of_the_line(why: &str) -> bool {
+    let words = [nbk_link::Error::Gone, nbk_link::Error::Left];
+    why.is_empty() || words.iter().any(|one| one.to_string() == why)
 }

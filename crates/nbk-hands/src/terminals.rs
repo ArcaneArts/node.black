@@ -252,7 +252,7 @@ impl Holding {
                     break;
                 }
             }
-            self.why(over, link.as_deref())
+            self.why(over, link.as_deref()).await
         };
         let done = tokio::select! {
             done = there => done,
@@ -290,7 +290,7 @@ impl Holding {
             while let Some(Ok(piece)) = from.recv().await {
                 over |= self.heard(&piece);
             }
-            self.why(over, link.as_deref())
+            self.why(over, link.as_deref()).await
         };
         tokio::select! {
             done = away => done,
@@ -299,8 +299,8 @@ impl Holding {
     }
 
     /// Why nothing more comes.
-    fn why(&self, over: bool, link: Option<&str>) -> Done {
-        match self.hands.0.has_lost(&self.node, link) && !over {
+    async fn why(&self, over: bool, link: Option<&str>) -> Done {
+        match !over && self.hands.0.lost_it(&self.node, link, "").await {
             true => Done::Lost,
             false => Done::Over,
         }
