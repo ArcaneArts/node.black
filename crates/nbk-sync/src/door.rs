@@ -7,7 +7,7 @@ use crate::device::{Device, Inner};
 use crate::hear::{self, From};
 use crate::nodes::{self, Keep, Node, find};
 use crate::server::ask;
-use crate::waiting::{self, What};
+use crate::waiting::{self, Unsent, What};
 use crate::{Error, Result, about, clash, query, records};
 use nbk_core::op::{self, Answer, Op};
 use nbk_core::{
@@ -284,7 +284,6 @@ impl Inner {
                 let me = about::me(c)?.map(|me| nbk_core::UserName {
                     id: me.user.id,
                     name: me.user.name,
-                    avatar: me.user.avatar,
                 });
                 let (through, really) = (None, None);
                 let user = me;
@@ -609,6 +608,7 @@ impl Inner {
                 holds,
                 hash: contents.as_ref().map(|blob| blob.id.clone()),
                 bytes: contents.as_ref().map(|blob| blob.bytes),
+                unsent: Unsent::default(),
             };
             waiting::add(tx, id, Some(&node), Some(&folder.id), &what, now)?;
             let mut new = Node::new(node.clone(), None, "", "", holds);
@@ -656,8 +656,13 @@ impl Inner {
                 return Err(nbk_core::Error::unsupported(what).into());
             }
             // Somebody else may have changed it while this was being written.
-            // Then it is not on top of what is here now.
-            let stale = ask.base.is_some_and(|base| base < node.since);
+            // Then it is not on top of what is here now. The same if they saw it
+            // before the server was put back from a backup, and it counts from an
+            // earlier revision now.
+            let told = node.told.as_ref().and_then(|told| told.rev);
+            let newest = told.unwrap_or(0).max(node.since);
+            let stale = |base| base < node.since || base > newest;
+            let stale = ask.base.is_some_and(stale);
             if node.hash.as_ref() != Some(&blob.id) {
                 let what = What::Write {
                     hash: blob.id.clone(),
@@ -752,9 +757,15 @@ impl Inner {
         let now = ask.at.unwrap_or_else(|| self.clock.now());
         let rev = self.save(|tx| {
             if already(tx, id.as_deref())?.is_none() {
+                // A revision that is not there yet is from before the server was put
+                // back. Then nothing that is there was seen.
+                let it = nodes::get(tx, &node)?;
+                let told = it.told.as_ref().and_then(|told| told.inside);
+                let known = ask.base <= told.max(it.have).unwrap_or(0);
                 let what = What::Merge {
-                    base: ask.base,
+                    base: if known { ask.base } else { 0 },
                     changes: ask.changes.clone(),
+                    again: false,
                 };
                 waiting::add(tx, id, Some(&node), None, &what, now)?;
                 for change in &ask.changes {

@@ -108,6 +108,8 @@ fn records() -> Vec<RecordDef> {
                 // Whoever had a key still knows it. So this outlives the box, also if
                 // somebody takes back that they were let in.
                 number("had", "Generation of the last key they had").keeps_count(),
+                // Somebody else may sign in to the same avatar later.
+                number("at", "When they left their public key"),
             ],
         )
         .of("user")

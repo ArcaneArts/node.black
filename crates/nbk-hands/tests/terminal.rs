@@ -268,3 +268,35 @@ async fn whoever_loses_access_does_not_get_the_answer_of_a_command() {
         Err(Error::NotFound { .. } | Error::NoAccess { .. })
     ));
 }
+
+/// Sam signs in to another avatar, and somebody else to this one. What Sam left open
+/// ends, and the computer that trusts "sam" does not mean whoever is Sam by now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_terminal_ends_when_its_person_leaves_the_avatar() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("sam", "write").await;
+    let computer = stage.computer(SETTINGS).await;
+    let at = computer.at.clone();
+    let file = stage.path("pid");
+    let it = stage.open(&sam, &at, shell()).await.unwrap();
+    let id = id_of(&it);
+    let work = format!("sh -c 'echo $$ > {}; sleep 600' &\n", file.display());
+    types(&it, &work).await;
+    let pid = read(&file).await;
+    // Nobody looks at it, so only the server holds it.
+    drop(it);
+
+    let next = json!({ "name": "Next" });
+    stage.ok(&sam, "add_avatar", next).await;
+    let to = json!({ "way": "person", "to": "next" });
+    stage.ok(&sam, "take_way_in", to).await;
+    let other = stage.comes_to("sam").await;
+    soon(async || !lives(&pid)).await;
+    let list = json!({ "ref": at });
+    soon(async || stage.ok(&other, "terminals", list.clone()).await == json!([])).await;
+    for ask in [again(&id), shell()] {
+        let got = stage.open(&other, &at, ask).await.err().unwrap();
+        assert!(got.to_string().contains("somebody else here"), "{got}");
+    }
+}

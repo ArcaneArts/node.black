@@ -19,6 +19,7 @@ async fn main() -> std::io::Result<()> {
     let uploads = tempfile::tempdir()?;
     let settings = Settings {
         uploads: uploads.path().to_owned(),
+        uploads_key: None,
         texts: uploads.path().join("texts"),
         ..Settings::default()
     };

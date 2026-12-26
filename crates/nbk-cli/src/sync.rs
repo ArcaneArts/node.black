@@ -3,20 +3,27 @@
 //!
 //! It uses the key that `nbk login` keeps. What it knows about a folder is in a
 //! folder of its own that only its owner can read, so that several can run at once.
+//!
+//! Other computers in the same private network that keep the same files in step pass
+//! large ones on directly, see `nbk-direct`. `--no-direct` turns that off.
 
 use crate::keep;
 use crate::there::{There, ask, runtime, shown, words};
 use clap::Args;
+use clap::builder::FalseyValueParser;
 use nbk_core::op::GetMe;
 use nbk_core::{Target, UserId};
+use nbk_direct::{Direct, Place};
 use nbk_remote::{How, Remote, Url, client};
-use nbk_sync::{Away, Decision, Folder, FolderState, Line, Note, Why};
+use nbk_sync::{Away, Decision, Folder, FolderState, Line, NoPlace, Note, Why};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -43,6 +50,24 @@ pub struct Sync {
     /// Do not keep it in step any more, for good. Both sides stay as they are
     #[arg(long, conflicts_with_all = ["once", "put_back", "throw_away"])]
     forget: bool,
+    /// Get everything from the server, and give nothing to anybody else. Otherwise
+    /// computers in the same private network, such as the one at home or in an office,
+    /// pass large files straight to each other. For that this one listens there, on
+    /// port 4746 or any other if that is taken, while such a computer is there. It
+    /// gives a file only to whoever the server says may read it at that moment
+    #[arg(long, env = "NBK_NO_DIRECT", value_parser = FalseyValueParser::new())]
+    no_direct: bool,
+    /// The smallest file to ask other computers for, in bytes. For measuring
+    #[arg(long, env = "NBK_DIRECT_FROM", default_value_t = nbk_direct::LEAST, hide = true)]
+    direct_from: u64,
+    /// Only among programs on this very computer, for trying it out
+    #[arg(long, env = "NBK_DIRECT_ALONE", value_parser = FalseyValueParser::new(), hide = true)]
+    direct_alone: bool,
+    /// After the server was put back from a backup: give it what only this computer
+    /// has. Look first who can open the folder, because somebody may be in it again
+    /// who had lost access since the backup
+    #[arg(long, conflicts_with = "forget")]
+    give_back: bool,
     /// What to call this computer in the names of second versions. Left out, the
     /// name it has
     #[arg(long)]
@@ -114,6 +139,7 @@ impl Sync {
                 _ => None,
             },
             forget: self.forget,
+            give_back: self.give_back,
             name: self.computer.clone().unwrap_or_else(computer),
         };
         let (path, to, at) = (what.folder.display(), &self.to, shown(&server));
@@ -122,8 +148,9 @@ impl Sync {
                 "Keeping {path} in step with {to} at {at}. Stop with Ctrl-C."
             ));
         }
+        let server = self.straight(remote)?;
         let mut told = Told::default();
-        let done = nbk_sync::sync(Arc::new(remote), &what, &stop, &mut |line| told.say(line));
+        let done = nbk_sync::sync(server, &what, &stop, &mut |line| told.say(line));
         done.map_err(words)?;
         if self.forget {
             say(&format!(
@@ -131,6 +158,50 @@ impl Sync {
             ));
         }
         Ok(())
+    }
+}
+
+impl Sync {
+    /// The way to the server, and past it if somebody nearer has something.
+    fn straight(&self, remote: Remote) -> Result<Arc<Direct>> {
+        let (on, alone) = (!self.no_direct, self.direct_alone);
+        if on && !self.forget {
+            say(
+                "Computers in the same private network pass large files straight to each other. \
+                 --no-direct turns that off here.",
+            );
+        }
+        let direct = Direct::new(nbk_direct::Setup {
+            server: Arc::new(remote),
+            runtime: runtime()?,
+            on,
+            networks: Arc::new(move || match alone {
+                true => vec![Place::loopback()],
+                false => nbk_direct::here(),
+            }),
+            least: self.direct_from,
+            port: nbk_direct::PORT,
+            // Nobody who tries it out waits for half a minute.
+            often: match alone {
+                true => Duration::from_secs(2),
+                false => nbk_direct::OFTEN,
+            },
+            tell: Arc::new(|at| say(&listens(at))),
+        });
+        direct.map(Arc::new).map_err(words)
+    }
+}
+
+/// Where this computer can be reached by others, for whoever wonders about an open
+/// port.
+fn listens(at: &[SocketAddr]) -> String {
+    let all: Vec<String> = at.iter().map(SocketAddr::to_string).collect();
+    match all.is_empty() {
+        true => "No other computer is near. This one does not listen any more.".into(),
+        false => format!(
+            "Another computer is near. This one listens for it at {}.",
+            all.join(" and ")
+        ),
     }
 }
 
@@ -223,6 +294,16 @@ impl Told {
             Line::Online(true) => say("The server is there."),
             Line::Online(false) => say("The server is not answering. What you change waits."),
             Line::Progress(text) => say(&text),
+            Line::Held(many) => say(&format!(
+                "The server was put back from a backup, and does not have {} from this computer. \
+                 Somebody may have access again who had lost it since, so nothing of that goes \
+                 back by itself. Look who can open the folder. Then start this again with \
+                 --give-back.",
+                match many {
+                    1 => "one change".into(),
+                    many => format!("{many} changes"),
+                }
+            )),
             Line::Note(one) => {
                 if let Some(text) = note(&one) {
                     say(&text);
@@ -301,6 +382,14 @@ fn note(note: &Note) -> Option<String> {
         Note::Spared { name, .. } => {
             format!("{name} was removed here and changed elsewhere, so it is still there.")
         }
+        Note::Kept {
+            name,
+            why: NoPlace::Restored,
+            ..
+        } => format!(
+            "The server was put back from a backup without {name}, and it cannot go back there \
+             without showing it to others. It is kept on this computer."
+        ),
         Note::Kept { name, .. } => format!(
             "{name} has no place on the server any more. What you wrote is kept on this computer."
         ),

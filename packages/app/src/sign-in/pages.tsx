@@ -89,7 +89,7 @@ export function SignIn({ auth, about, onIn, why, inApp }: { auth: Auth; about: A
     case 'code':
       return titled(
         about.demo ? 'Who do you want to be?' : 'Use a code you kept',
-        about.demo ? 'Everybody in this demo is made up. The terminal shows a link and a code for each of them.' : 'You got ten of them when you set up your account. Each works once.',
+        about.demo ? 'Everybody in this demo is made up. The terminal shows a link and a code for each of them.' : 'You got ten of them when you came in for the first time. Each works once.',
         <Form fields={[about.demo ? { ...KEPT, example: 'dana-k7qf93' } : KEPT]} does="Sign in" onSave={under('code', async ({ code }) => { await auth.code(String(code)); onIn(); })} />,
       );
   }

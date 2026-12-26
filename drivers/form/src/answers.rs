@@ -201,7 +201,7 @@ fn words(one: &Question, value: &Value, zone: &str) -> (String, bool) {
     }
 }
 
-/// What people with an account are called.
+/// What people with an avatar are called.
 async fn people(cx: &Cx, answers: &[Record]) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for by in answers

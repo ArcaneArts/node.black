@@ -67,7 +67,7 @@ function Empty({ node }: { node: Entry }) {
 
 function Asking({ node, app, rev, tools }: { node: Entry; app: App; rev: number; tools: React.ReactNode }) {
   const me = useMe();
-  const { items: users, loading: findingPeople } = useList('users', { limit: 1000 });
+  const { items: users, loading: findingPeople } = useList('avatars', { limit: 1000 });
   const entries = useAskAll('get', app.uses.map((one) => ({ ref: one.at })));
   const { versions } = useVersions(node);
   const { moment } = useWords();
@@ -80,9 +80,9 @@ function Asking({ node, app, rev, tools }: { node: Entry; app: App; rev: number;
   }
   const waiting = !mine || findingPeople || entries.some((one) => one.loading);
   const found = useMemo((): Found[] => {
-    const known = { me: mine ?? '', users: new Set(users.map((one) => one.id)), top: me?.top.ref };
+    const known = { me: mine ?? '', users: new Set(users.map((one) => one.id)), top: me?.top.ref, avatars: me?.users };
     return app.uses.map((use, i) => placeOf(use, entries[i]?.data, known));
-  }, [app, entries, users, mine]);
+  }, [app, entries, users, mine, me]);
   const places = useMemo(() => new Map(found.flatMap(({ use, place }): [string, Place][] => (place ? [[use.name, place]] : []))), [found]);
   const wanted = [...places.values()].map(({ ref, may }) => ({ ref, may }));
 

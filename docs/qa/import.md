@@ -95,7 +95,7 @@ The files in the demo are too small for this. Any large board or workspace will 
 ## What you may want otherwise
 
 - Private channels and direct messages stay out unless you turn them on. Then only you get them, also if you run the organization.
-- People stay names. We do not match them to accounts, not even by mail address, because accounts here have none that others may see.
+- People stay names. We do not match them to avatars, not even by mail address, because avatars here have none that others may see.
 - Files from Slack and Trello stay links, and those services ask for a sign-in. We never fetch anything from them.
 - Whoever takes an import back also takes along what others added to that folder since. It is in the trash, so it can come back.
 

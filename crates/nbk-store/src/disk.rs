@@ -3,7 +3,7 @@
 
 use crate::{Error, Result};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -51,8 +51,8 @@ pub(crate) trait Disk: Send + Sync {
     fn make_folder(&self, folder: &Path) -> io::Result<()>;
     /// Makes a file that must not exist yet.
     fn create(&self, file: &Path) -> io::Result<Box<dyn NewFile>>;
-    /// Opens a file to read it, starting after so many bytes.
-    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>>;
+    /// Opens a file to read it.
+    fn open(&self, file: &Path) -> io::Result<Box<dyn OnDisk>>;
     /// Gives a file a new name, in place of any file that had it.
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// Removes a file.
@@ -65,6 +65,11 @@ pub(crate) trait Disk: Send + Sync {
     /// just made, renamed or removed.
     fn flush_folder(&self, folder: &Path) -> io::Result<()>;
 }
+
+/// A file being read.
+pub(crate) trait OnDisk: Read + Seek + Send {}
+
+impl<T: Read + Seek + Send> OnDisk for T {}
 
 /// A file being written.
 pub(crate) trait NewFile: Write + Send {
@@ -91,10 +96,8 @@ impl Disk for ThisDisk {
         Ok(Box::new(File::create_new(file)?))
     }
 
-    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>> {
-        let mut file = File::open(file)?;
-        file.seek(SeekFrom::Start(from))?;
-        Ok(Box::new(file))
+    fn open(&self, file: &Path) -> io::Result<Box<dyn OnDisk>> {
+        Ok(Box::new(File::open(file)?))
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -153,8 +156,8 @@ impl Disk for LaterDisk {
     fn create(&self, file: &Path) -> io::Result<Box<dyn NewFile>> {
         Ok(Box::new(Later(ThisDisk.create(file)?)))
     }
-    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>> {
-        ThisDisk.open(file, from)
+    fn open(&self, file: &Path) -> io::Result<Box<dyn OnDisk>> {
+        ThisDisk.open(file)
     }
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         ThisDisk.rename(from, to)

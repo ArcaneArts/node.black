@@ -44,7 +44,7 @@ export interface KindWeb {
    * it, the page says that it cannot be shown through a link. */
   opened?: KindOpened;
   /** People who cannot open one still see what it is and can open its page,
-   * such as somebody's account. The page gets a node whose `level` is null. */
+   * such as an avatar. The page gets a node whose `level` is null. */
   open?: true;
   /** A large picture, for a folder that is shown as pictures. */
   cover?: (node: Entry, address: AddressOf) => string | undefined;

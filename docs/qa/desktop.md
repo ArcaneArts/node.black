@@ -94,7 +94,7 @@ Keep Finder with `~/node.black/booking` and the app with `booking` beside each o
 | DESK-27 | Sign out in the app. Change a file in `~/node.black/sam`. | The small window says "Signed out". The files stay, and nothing goes out. |
 | DESK-28 | Sign in as `jo` and press Done | Jo has a folder beside Sam's. Nothing of Sam goes to the server. |
 | DESK-29 | Sign out, and sign in as `sam` again | It is not asked again what to keep. The change from DESK-27 goes out, and every folder of Sam goes on where it was. |
-| DESK-30 | Stop the demo. Make a new file in `~/node.black/sam`. Quit the app, start the demo, and in a browser, under what is connected to Sam's account, switch this Mac off. Open the app. | "This Mac was cut off". What the server has is gone from `~/node.black/sam`, and the new file is still there. Folders from DESK-19 stay as they are. |
+| DESK-30 | Stop the demo. Make a new file in `~/node.black/sam`. Quit the app, start the demo, and in a browser, under what is connected to Sam's avatar, switch this Mac off. Open the app. | "This Mac was cut off". What the server has is gone from `~/node.black/sam`, and the new file is still there. Folders from DESK-19 stay as they are. |
 
 To remove everything: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app`, `~/node.black` and `~/Library/Application Support/black.node.main`. The key is in Keychain Access under `black.node.main`.
 

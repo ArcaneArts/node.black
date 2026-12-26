@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+aes-kw = { workspace = true, features = ["zeroize"] }
 chacha20poly1305.workspace = true
 hkdf.workspace = true
 nbk-core.workspace = true

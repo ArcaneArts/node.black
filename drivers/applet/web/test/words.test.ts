@@ -11,14 +11,16 @@ const kit = await kitForServer();
 const NOW = Date.UTC(2026, 11, 25, 9);
 const field = (id: string, holds: unknown) => ({ id, name: id, holds });
 const WORLD: Record<string, unknown> = {
-  me: { user: { id: 'sam' } },
-  users: { items: [{ id: 'sam', name: 'Sam' }, { id: 'dana', name: 'Dana' }] },
+  me: { user: { id: 'sam' }, top: { ref: 'node:top' }, users: 'node:users' },
+  avatars: { items: [{ id: 'sam', name: 'Sam' }, { id: 'dana', name: 'Dana' }] },
   'describe /boats': { entry: { ref: 'node:b1', name: 'Boats', kind: 'table', level: 'write', above: [] }, kind: { id: 'table', records: [], actions: [{ id: 'add', needs: 'write', undo: 'automatic', input: [field('title', 'text'), field('status', 'text'), field('photo', 'blob')] }, { id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text')] }] } },
   'call node:b1': { reply: { rows: [{ id: 'r1', values: { title: 'Plover', status: 'out', due: '2026-12-26' } }, { id: 'r2', values: { title: 'Heron', status: 'in' } }], fields: [{ id: 'title', name: 'Title', type: 'text' }, { id: 'status', name: 'Status', type: 'status', options: [{ id: 'out', name: 'On the water' }, { id: 'in', name: 'Here' }] }], count: 2 } },
 };
 
 Object.assign(WORLD, {
-  'describe /users/sam/mail': { entry: { ref: 'node:m1', name: 'mail', kind: 'inbox', level: 'write', above: [] }, kind: { id: 'inbox', records: [], actions: [] } },
+  'describe /avatars/sam/mail': { entry: { ref: 'node:m1', name: 'mail', kind: 'inbox', level: 'write', above: [] }, kind: { id: 'inbox', records: [], actions: [] } },
+  'describe /avatars': { entry: { ref: 'node:users', name: 'avatars', kind: 'folder', level: 'read', above: [{ ref: 'node:top', name: 'Tidewater' }] }, kind: { id: 'folder', records: [], actions: [] } },
+  'describe /avatars/dana/Boats': { entry: { ref: 'node:d1', name: 'Boats', kind: 'table', level: 'write', above: [{ ref: 'node:top', name: 'Tidewater' }, { ref: 'node:users', name: 'avatars' }, { ref: 'node:dana', name: 'dana' }] }, kind: { id: 'table', records: [], actions: [] } },
   'describe /keys': { entry: { ref: 'node:v1', name: 'keys', kind: 'vault', level: 'write', above: [] }, kind: { id: 'vault', records: [], actions: [] } },
 });
 
@@ -107,7 +109,7 @@ test('a mistake is told in words that help', () => {
 
 test('what an app can never use is said while it is made', () => {
   const app = (at: string) => `export const uses = { it: { at: '${at}' } };\nexport default () => <Text>{useRecords('it', 'message').error ?? 'open'}</Text>;`;
-  const mail = tryIt(app('/users/sam/mail'));
+  const mail = tryIt(app('/avatars/sam/mail'));
   assert.deepEqual([mail.uses, mail.screen], [['it: mail. An app cannot use mail'], ['An app cannot use it.']]);
   const vault = tryIt(app('/keys'));
   assert.deepEqual(vault.uses, ['it: keys. An app cannot use this']);

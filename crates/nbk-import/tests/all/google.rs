@@ -7,13 +7,13 @@ use nbk_driver::{Value, json};
 use std::collections::BTreeMap;
 
 const TOP: &str = "/shared/Google Takeout";
-const CLOSED: &str = "/users/dana/Google Takeout, only for you";
+const CLOSED: &str = "/avatars/dana/Google Takeout, only for you";
 
 /// Puts all archives of the sample into Dana's own folder. Gives the first one.
 async fn both(stage: &Stage) -> String {
     let mut refs = Vec::new();
     for (name, bytes) in exports::GOOGLE.iter().zip(exports::google()) {
-        refs.push(stage.put(&stage.dana, "/users/dana", name, bytes).await);
+        refs.push(stage.put(&stage.dana, "/avatars/dana", name, bytes).await);
     }
     refs.remove(0)
 }
@@ -451,7 +451,7 @@ pub async fn odd_files_of_google_cost_only_themselves() {
     let talk = stage.talk(dana, &format!("{CLOSED}/A conversation")).await;
     assert_eq!(talk.len(), 2, "{talk:?}");
     // Nothing in all of it leads to somebody here.
-    let links = json!({ "ref": "/users/dana" });
+    let links = json!({ "ref": "/avatars/dana" });
     let links = stage.ok(dana, "backlinks", links).await;
     assert_eq!(links["items"], json!([]), "{links}");
 }

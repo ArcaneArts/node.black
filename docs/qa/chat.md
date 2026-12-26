@@ -80,7 +80,7 @@ Sam and Dana have `launch / chat` open. What is beside it in the folder can be u
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| CHAT-39 | In `launch / chat`, look for "I changed two things in the letter" | It is from Claude and says `AI` beside the name |
+| CHAT-39 | In `launch / chat`, look for "I changed two things in the letter" | It is from Claude, like a message from anybody |
 | CHAT-40 | As Noor, open `Chat`. Then open the address of `lunch` | "Nobody has said anything yet". `lunch` cannot be opened, and there is a button to ask for access |
 | CHAT-41 | As Jo, open `lunch`. Stop `nbk demo` with Control+C, write something, and start `nbk demo` again | It says "Goes out when you are back online". Then it goes out by itself, once |
 | CHAT-42 | Make the window as narrow as a phone, open `lunch`, and press the arrow at the top | The list, then the talk alone, and the list again |

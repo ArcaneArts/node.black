@@ -45,7 +45,7 @@ const MOST: usize = 1000;
 /// How many changes are looked through for one question.
 const FAR: usize = 5000;
 
-/// What a node may ask for, and nothing else. Not who has access, not accounts,
+/// What a node may ask for, and nothing else. Not who has access, not avatars,
 /// not what is gone for good, and nothing that is about the one who asks and not
 /// about a node.
 const MAY: &[&str] = &[
@@ -74,9 +74,9 @@ const MAY: &[&str] = &[
 pub(crate) struct Grant {
     /// Whom it acts as.
     user: NodeId,
-    /// Who said so. The same, unless it acts as an avatar.
+    /// Who said so. The same, unless it acts as another avatar.
     by: NodeId,
-    /// The AI or script they said it through. It ends with that.
+    /// How they came in, with a connection or as a person. It ends with that.
     through: Option<String>,
     at: Time,
     places: Vec<NodeId>,
@@ -282,10 +282,6 @@ impl Inner {
             None => me.id().clone(),
             Some(avatar) => {
                 let person = self.person(&avatar)?;
-                if !person.account.avatar {
-                    let why = "only an avatar can stand in for you";
-                    return Err(Error::bad_input("avatar", why));
-                }
                 // The same as for connecting an AI to it.
                 if self.rights(me, &person.id)? != Rights::Full {
                     let needs = Level::Admin;
@@ -327,7 +323,7 @@ impl Inner {
         Ok(Standing::Behind(Box::new(Grant {
             user,
             by: me.id().clone(),
-            through: me.by(None).through,
+            through: me.found_by(),
             at: me.now,
             places: open,
             links,
@@ -404,7 +400,7 @@ impl Inner {
         let grant = match standing {
             Standing::Behind(grant) => {
                 // Somebody who was removed since must not be found here later.
-                self.myself(&grant.by, grant.through.as_deref())?;
+                self.stands(&grant)?;
                 Some(Grant {
                     rev,
                     change,
@@ -535,6 +531,11 @@ impl Inner {
         Ok(())
     }
 
+    /// Whoever stands behind a node, if they still are who they were then.
+    fn stands(&self, grant: &Grant) -> Result<Me> {
+        self.as_then(&grant.by, grant.through.as_deref(), grant.at)
+    }
+
     /// Whoever a node acts for, with what is left of what they may do.
     /// [`Error::SignedOut`] if nobody stands behind it any more, and
     /// [`Error::CutOff`] if it is not what they stood behind.
@@ -565,7 +566,7 @@ impl Inner {
         if self.goes_by(&entry.id, known)? != grant.of {
             return Err(Error::CutOff);
         }
-        let behind = self.myself(&grant.by, grant.through.as_deref())?;
+        let behind = self.stands(&grant)?;
         // They have to be able to open it. Whoever cannot see what it does any
         // more cannot answer for it.
         if !behind.sees(&place) {
@@ -601,7 +602,7 @@ impl Inner {
             connection: Some(Conn {
                 id: format!("{NODE}{}", way.node),
                 name: entry.name,
-                kind: ConnectionKind::Ai,
+                kind: ConnectionKind::Mcp,
                 limits,
                 key: String::new(),
                 made_by: grant.by,
@@ -609,10 +610,11 @@ impl Inner {
                 until: None,
                 on: true,
                 within: BTreeSet::new(),
+                through: None,
             }),
             // What it does was not them. So they hear of it, it is signed with the
             // name of the node, and what goes outside waits. That is about this node
-            // and not about an AI, and stays when there are only avatars (S52, A129).
+            // and not about an AI, which is its avatar.
             ai: true,
             rounds: way.rounds,
             links: Some(grant.links),
@@ -625,7 +627,8 @@ impl Inner {
     fn writers(&self, node: &NodeId, kind: &str, id: &str) -> Result<Vec<Me>> {
         let history = self.storage.history(node.as_str(), kind, id);
         let history = history.map_err(|e| self.wrong(e))?;
-        let mut all: Vec<(NodeId, Option<String>)> = Vec::new();
+        // With the first time each of them did.
+        let mut all: BTreeMap<(NodeId, Option<String>), Time> = BTreeMap::new();
         for was in history.iter().filter(|was| runner_of(&was.by).is_none()) {
             let user = was.by.user.as_deref().ok_or(Error::SignedOut)?;
             let mut hands = vec![(stored::id(user)?, was.by.through.clone())];
@@ -634,20 +637,19 @@ impl Inner {
                 hands.push((stored::id(really)?, None));
             }
             for one in hands {
-                if !all.contains(&one) {
-                    all.push(one);
-                }
+                let first = all.entry(one).or_insert(was.by.at);
+                *first = was.by.at.min(*first);
             }
         }
         if all.is_empty() {
             // Nobody wrote it. Then nobody asked for this either.
             return Err(Error::SignedOut);
         }
-        let look_up = |(user, through): (NodeId, Option<String>)| {
+        let look_up = |((user, through), at): ((NodeId, Option<String>), Time)| {
             // One node setting off another by hand would hide who did it.
             match through.as_deref() {
                 Some(through) if through.starts_with(NODE) => Err(Error::SignedOut),
-                through => self.myself(&user, through),
+                through => self.as_then(&user, through, at),
             }
         };
         all.into_iter().map(look_up).collect()
@@ -1070,15 +1072,10 @@ impl Me {
             .fold(id.to_owned(), |id, other| other.request(&id));
         Some(request(&node, self.rounds, &id))
     }
-
-    /// All there is to say about who this is, if it is such a node.
-    pub fn way(&self) -> Option<String> {
-        self.caller.connection.clone().filter(|_| self.is_errand())
-    }
 }
 
 /// The name of a node that acted for somebody, to sign what it did with. Whoever
-/// sees that it did something sees its name, like that of an AI on an account.
+/// sees that it did something sees its name, like that of an AI on an avatar.
 impl Inner {
     pub fn signs_as(&self, through: &str) -> Option<String> {
         let node = through.strip_prefix(NODE)?.parse().ok()?;

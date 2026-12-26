@@ -173,7 +173,7 @@ async fn says_why_it_cannot_connect() {
         world.ok("allow_servers", json!({ "servers": [] })).await;
         let no = why(&world, &sea.settings).await;
         assert!(no.contains("private network"), "{name}: {no}");
-        assert_eq!(world.names(&world.dana, "/").await, ["users"]);
+        assert_eq!(world.names(&world.dana, "/").await, ["avatars"]);
         // Nobody is there.
         world
             .ok("allow_servers", json!({ "servers": ["127.0.0.1"] }))

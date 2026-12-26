@@ -429,7 +429,7 @@ pub struct Share {
     how: How,
     /// What to share
     at: String,
-    /// The name of their folder in /users, such as dana. Left out, it says who has
+    /// The name of their folder in /avatars, such as dana. Left out, it says who has
     /// access
     who: Option<String>,
     /// What they may do
@@ -520,7 +520,7 @@ pub struct Unshare {
     how: How,
     /// What was shared
     at: String,
-    /// The name of their folder in /users, such as dana
+    /// The name of their folder in /avatars, such as dana
     who: String,
 }
 

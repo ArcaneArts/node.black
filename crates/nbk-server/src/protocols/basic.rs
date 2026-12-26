@@ -2,7 +2,7 @@
 //! ask for a name and a password, and send both with every request.
 //!
 //! What they call a password is a key somebody made for that one app, on the page
-//! of their account. Nothing a person signs in with works here, so an app that
+//! of their avatar. Nothing a person signs in with works here, so an app that
 //! keeps it badly gives away no more than what the key may do, and cutting off the
 //! key ends it.
 

@@ -76,7 +76,7 @@ async fn no_value_breaks_an_operation() {
         "share" => json!({ "ref": board, "user": "sam", "level": "read" }),
         "unshare" | "refuse_access" => json!({ "ref": board, "user": "sam" }),
         "limit" => json!({ "ref": board, "on": false }),
-        "add_user" => json!({ "name": "Kim", "handle": null }),
+        "add_avatar" => json!({ "name": "Kim", "handle": null }),
         "invite" => json!({ "user": "sam", "days": 1 }),
         "connect" => json!({ "name": "x", "kind": "key", "level": "read" }),
         "set_connection" => json!({ "id": "x" }),
@@ -100,8 +100,8 @@ async fn no_value_breaks_an_operation() {
             "trash",
             "delete",
             "restore",
-            "remove_user",
-            "turn_user",
+            "remove_avatar",
+            "turn_avatar",
         ]
         .contains(&op.id)
         {
@@ -148,7 +148,7 @@ async fn a_very_deep_folder_does_not_end_the_program() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
     let depth = std::env::var("ATTACK_DEPTH").map_or(300, |text| text.parse().unwrap());
-    let mut at = "/users/sam".to_owned();
+    let mut at = "/avatars/sam".to_owned();
     for n in 0..depth {
         let new = json!({ "in": at, "name": "a", "kind": "folder" });
         match ground.run(&sam, "create", new).await {
@@ -160,7 +160,7 @@ async fn a_very_deep_folder_does_not_end_the_program() {
     // Forgets everything that was kept, so the whole way is worked out again.
     ground.share("/", "sam", "read").await;
     ground.ok(&sam, "get", json!({ "ref": at })).await;
-    let path = format!("/users/sam{}", "/a".repeat(depth));
+    let path = format!("/avatars/sam{}", "/a".repeat(depth));
     let _: nbk_core::Result<Value> = ground.run(&sam, "get", json!({ "ref": path })).await;
 }
 

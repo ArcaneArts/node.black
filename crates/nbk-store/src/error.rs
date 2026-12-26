@@ -63,6 +63,22 @@ pub enum Error {
         /// Which file.
         file: String,
     },
+    /// The key of the organization is not there. No other one is made, because
+    /// nothing in the store would open with it.
+    #[error(
+        "the key of this organization is not at {file}. Its files are sealed with it. Put the file \
+         back, or type the key with `nbk key --put-back`"
+    )]
+    NoKey {
+        /// Where it should be.
+        file: String,
+    },
+    /// This is a key, and the one of another organization.
+    #[error("{file} is not the key of this organization")]
+    WrongKey {
+        /// Where it is.
+        file: String,
+    },
     /// The file was made by a newer version of this program. It was not
     /// touched.
     #[error("{file} has version {version}, and this program only knows versions up to {known}")]
@@ -117,6 +133,14 @@ impl Error {
 
     pub(crate) fn refused(why: impl Into<String>) -> Self {
         Self::Refused { why: why.into() }
+    }
+
+    /// For whoever looked for the key: a file that is missing is the key.
+    pub(crate) fn no_key(self) -> Self {
+        match self {
+            Self::Missing { file } => Self::NoKey { file },
+            e => e,
+        }
     }
 
     /// Whether this was an answer about the change itself, so it is certain

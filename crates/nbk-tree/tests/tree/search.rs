@@ -86,7 +86,7 @@ async fn it_finds_nodes_texts_and_records() {
     );
     assert_eq!((&hit["marks"], &hit["at"]), (&json!([[20, 25]]), &json!(0)));
     // Only below a folder, and only one kind.
-    let under = json!({ "text": "harbor", "under": "/users" });
+    let under = json!({ "text": "harbor", "under": "/avatars" });
     assert_eq!(stage.ok(dana, "search", under).await["items"], json!([]));
     let kind = json!({ "text": "pier", "kind": "list" });
     assert_eq!(stage.ok(dana, "search", kind).await["items"], json!([]));
@@ -96,7 +96,7 @@ async fn it_finds_nodes_texts_and_records() {
 async fn nobody_finds_what_they_cannot_open() {
     let (stage, _folder) = stage().await;
     let sam = stage.person("Sam").await;
-    let diary = json!({ "in": "/users/sam", "name": "Sams harbor diary.note" });
+    let diary = json!({ "in": "/avatars/sam", "name": "Sams harbor diary.note" });
     stage.ok(&sam, "create", diary).await;
     settle(&stage).await;
     assert!(find(&stage, &sam, "harbor").await == ["Sams harbor diary.note"]);
@@ -146,10 +146,8 @@ async fn nobody_finds_what_they_cannot_open() {
 async fn a_connection_finds_only_what_it_may_use() {
     let (stage, _folder) = stage().await;
     stage.make("/", "Harbor", "folder").await;
-    let all = stage.connected(&stage.dana, None, "read", None).await;
-    let some = stage
-        .connected(&stage.dana, None, "read", Some(&["/Projects"]))
-        .await;
+    let all = stage.key(&stage.dana, "read", None).await;
+    let some = stage.key(&stage.dana, "read", Some(&["/Projects"])).await;
     let claude = stage.avatar("Claude").await;
     settle(&stage).await;
     assert_eq!(find(&stage, &all, "harbor").await.len(), 2);
@@ -507,8 +505,8 @@ async fn where_somebody_was_last_comes_first() {
     // Not what is closed, and not whether it is there.
     let no = visit(&sam, "/closed").await;
     assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
-    // An AI on Sam's account goes elsewhere than Sam.
-    let ai = stage.connected(&sam, None, "write", None).await;
+    // An AI on Sam's avatar goes elsewhere than Sam.
+    let ai = stage.ai(&sam, None).await;
     visit(&ai, "/two").await.unwrap();
     assert_eq!(lately(&sam).await, ["one", "three", "two"]);
 

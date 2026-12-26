@@ -18,4 +18,4 @@ export function levelsFor(node: Pick<Entry, 'kind' | 'holds_nodes'>, not?: (leve
 export const called = (node: Pick<Entry, 'name' | 'holds_nodes'>): string => (node.name.length > 32 ? (node.holds_nodes ? 'this folder' : 'this') : node.name);
 
 /** Everybody who sees what an avatar sees, and could not open this without it. */
-export const letIn = (has: Has, open: ReadonlySet<string>): string[] => has.connects.filter((one) => !open.has(one.id)).map((one) => one.name);
+export const letIn = (has: Pick<Has, 'connects'>, open: ReadonlySet<string>): string[] => has.connects.filter((one) => !open.has(one.id)).map((one) => one.name);

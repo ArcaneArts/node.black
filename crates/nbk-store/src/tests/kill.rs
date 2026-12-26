@@ -93,11 +93,13 @@ fn child() {
     end_with_the_parent();
     match scenario.as_str() {
         "blobs" => super::blobs::scenario(&folder),
+        "blobs: seal" => super::sealed::scenario(&folder),
         "blobs many" => super::blobs::many_uploads(&folder),
         "db" => super::db::scenario(&folder),
         "db many" => super::db::many_writers(&folder),
         "store" => super::steps::scenario(&folder),
         "store: check" => super::steps::check(&folder),
+        "store: seal" => super::sealing::scenario(&folder),
         "store: fill" => super::fill::scenario(&folder),
         "store: crowd" => super::crowd::scenario(&folder),
         "store: full" => super::steps::scenario_on_a_full_disk(&folder),
@@ -173,6 +175,17 @@ pub fn die_at(place: &str, scenario: &str, folder: &Path, extra: &[(&str, &str)]
     let done = start(scenario, folder, &extra).wait_with_output().unwrap();
     let said = String::from_utf8_lossy(&done.stderr);
     assert!(faults::was_killed(done.status), "at {place}: {said}");
+}
+
+/// The same for a place that it does not come past every time, such as one more folder
+/// than two files with names nobody chose needed. Then it comes to its end.
+pub fn die_at_or_end(place: &str, scenario: &str, folder: &Path) {
+    let extra = [faults::QUICK, (faults::DIE_AT, place)];
+    let done = start(scenario, folder, &extra);
+    let done = done.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    let fine = faults::was_killed(done.status) || done.status.success();
+    assert!(fine, "at {place}: {said}");
 }
 
 /// Kills the child at a moment nobody chose, once it has got something done.

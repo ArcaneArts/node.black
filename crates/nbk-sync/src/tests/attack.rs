@@ -291,7 +291,7 @@ fn title(calendar: &NodeId, text: &str) -> Op {
         mine: None,
         r#ref: calendar.clone().into(),
         base: 0,
-        changes: vec![Change::Patch(record)],
+        changes: vec![Change::Put(record)],
         at: None,
     }
     .into()

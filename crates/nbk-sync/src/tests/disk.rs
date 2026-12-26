@@ -6,13 +6,13 @@
 
 use super::faults;
 use super::hands::{Deeds, Hands, below};
-use super::play::{EVERYTHING, Play, Saved, Trouble, number};
+use super::play::{EVERYTHING, Play, RESTORES, Saved, Trouble, number};
 use super::world::{TOP, id};
 use crate::nodes;
 use crate::{Connect, Decision, FolderState};
 use nbk_core::{NodeId, Target};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -255,25 +255,41 @@ impl DiskPlay {
         let seen = device.it.db.read(|c| {
             let mut left: Vec<(NodeId, String)> = vec![(id(TOP), String::new())];
             while let Some((folder, path)) = left.pop() {
+                let within = |name: &str| match path.is_empty() {
+                    true => name.to_owned(),
+                    false => format!("{path}/{name}"),
+                };
+                let mut inside = Vec::new();
                 for node in nodes::children(c, &folder)? {
-                    if node.is_closed() || node.kind == "calendar" {
-                        continue;
+                    if !node.is_closed() && node.kind != "calendar" {
+                        let row = crate::folder::row(c, folder_id, &node.id)?;
+                        inside.push((node, row.map(|row| row.name)));
                     }
-                    let within = |name: &str| match path.is_empty() {
-                        true => name.to_owned(),
-                        false => format!("{path}/{name}"),
+                }
+                // Something that stays has its place, so what has that name is beside
+                // it. That can be the very name of something else, which has to give
+                // way as well then.
+                let mut taken: BTreeSet<String> = folder_problems
+                    .iter()
+                    .map(|one| nbk_core::name_key(&one.path.display().to_string()))
+                    .collect();
+                let mut aside: BTreeSet<NodeId> = BTreeSet::new();
+                loop {
+                    let next = inside.iter().find_map(|(node, on_disk)| {
+                        let on_disk = on_disk.as_ref().filter(|name| **name != node.name)?;
+                        let gives_way = !aside.contains(&node.id)
+                            && taken.contains(&nbk_core::name_key(&within(&node.name)));
+                        gives_way.then(|| (node.id.clone(), within(on_disk)))
+                    });
+                    let Some((node, on_disk)) = next else { break };
+                    taken.insert(nbk_core::name_key(&on_disk));
+                    aside.insert(node);
+                }
+                for (node, on_disk) in inside {
+                    let path = match on_disk.filter(|_| aside.contains(&node.id)) {
+                        Some(on_disk) => within(&on_disk),
+                        None => within(&node.name),
                     };
-                    let mut path = within(&node.name);
-                    // Something that stays has its place, so it is beside that.
-                    let key = nbk_core::name_key(&path);
-                    let stays = |one: &crate::Problem| {
-                        nbk_core::name_key(&one.path.display().to_string()) == key
-                    };
-                    if folder_problems.iter().any(stays)
-                        && let Some(row) = crate::folder::row(c, folder_id, &node.id)?
-                    {
-                        path = within(&row.name);
-                    }
                     let bytes = node.hash.as_ref().map(|hash| {
                         let kept = || fs::read(device.it.cache.place(hash)).unwrap_or_default();
                         world.blobs.get(hash).cloned().unwrap_or_else(kept)
@@ -367,7 +383,11 @@ fn play(seed: u64, rounds: usize, trouble: Trouble) -> Result<(), String> {
 #[test]
 fn one_disk_play() {
     let (seed, rounds) = (number("NBK_SEED", 1), number("NBK_ROUNDS", 120));
-    play(seed as u64, rounds, EVERYTHING).unwrap_or_else(|e| panic!("{e}"));
+    let trouble = match number("NBK_RESTORES", 0) {
+        0 => EVERYTHING,
+        _ => RESTORES,
+    };
+    play(seed as u64, rounds, trouble).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[test]
@@ -376,11 +396,26 @@ fn a_disk_without_trouble() {
         cuts: false,
         kills: false,
         access: false,
+        restores: false,
         alone: false,
         elsewhere: false,
+        room: false,
     };
     for seed in 0..number("NBK_SEEDS", 4) as u64 {
         play(3000 + seed, 100, trouble).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+/// The same with a server that is put back from a backup now and then.
+#[test]
+fn many_disk_plays_with_backups() {
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 12) as u64);
+    let rounds = number("NBK_ROUNDS", 100);
+    match super::play::side_by_side(from..from + seeds, None, |seed| {
+        play(seed, rounds, RESTORES)
+    }) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
     }
 }
 

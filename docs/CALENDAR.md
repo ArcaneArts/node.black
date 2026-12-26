@@ -86,7 +86,7 @@ Calendar apps can use the calendars here. Which ones were tried is in [KNOWN.md]
 
 The server's shelf is [`shelf.rs`](../crates/nbk-server/src/protocols/shelf.rs).
 
-**To connect an app,** make a key for it on the page of your account. Then add a CalDAV account in the app, with:
+**To connect an app,** make a key for it on your own page. Then add a CalDAV account in the app, with:
 
 - the address of the server,
 - the name of your folder as the user name,

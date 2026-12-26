@@ -233,13 +233,12 @@ pub(crate) fn shared_with(conn: &Connection, user: &str) -> Result<Vec<(String, 
 
 pub(super) fn account(r: &Row<'_>) -> rusqlite::Result<Account> {
     Ok(Account {
-        avatar: r.get("avatar")?,
         disabled: r.get("disabled")?,
     })
 }
 
 pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
-    let mut find = conn.prepare_cached("SELECT node, avatar, disabled FROM users")?;
+    let mut find = conn.prepare_cached("SELECT node, disabled FROM users")?;
     let found = find.query_map([], |r| Ok((r.get(0)?, account(r)?)))?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }

@@ -1,7 +1,7 @@
 // "Is it still you?" Before somebody changes how they sign in, or opens what is
 // kept behind this, the server wants a passkey or a code once more.
 
-import { type AboutServer, type PasskeySecret, Problem, type Ways } from '@node-black/client';
+import { type AboutServer, type PasskeySecret, Problem, type Ways, type Wire } from '@node-black/client';
 import { Act, Dialog, Form, Loading, show, Strip } from '@node-black/ui';
 import { Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -24,10 +24,32 @@ export async function proven<T>(auth: Auth, does: () => Promise<T>, asks?: AsksP
   } catch (e) {
     if (!(e instanceof Problem && e.prove)) throw e;
   }
-  const isThem = await new Promise<boolean>((answer) => {
-    show((close) => <Prove auth={auth} asks={asks} onClose={(yes) => { close(); answer(yes); }} />);
-  });
-  return isThem ? does() : null;
+  return (await isThem(auth, asks)) ? does() : null;
+}
+
+/** The same for every operation, so that no screen has to think of it. One that does
+ * says so, such as a vault, which has a question of its own for the passkey. */
+export function withProof(wire: Wire, auth: Auth): Wire {
+  const run: Wire['run'] = async (op, input, options) => {
+    try {
+      return await wire.run(op, input, options);
+    } catch (e) {
+      if (!(e instanceof Problem && e.prove) || options?.provesItself || !(await isThem(auth))) throw e;
+      return wire.run(op, input, options);
+    }
+  };
+  return Object.assign(Object.create(wire) as Wire, { run });
+}
+
+let asking: Promise<boolean> | undefined;
+/** Asks once, however many things want to know. One that has a question of its own for
+ * the passkey waits for the others, and then asks that. */
+async function isThem(auth: Auth, asks?: AsksPasskey): Promise<boolean> {
+  while (asks && asking) await asking;
+  asking ??= new Promise<boolean>((answer) => {
+    show((close) => <Prove auth={auth} asks={asks} onClose={(yes) => { close(); answer(yes); }} />, () => answer(false));
+  }).finally(() => { asking = undefined; });
+  return asking;
 }
 
 type How = 'app' | 'code' | 'beside';

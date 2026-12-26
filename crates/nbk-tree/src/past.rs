@@ -1,14 +1,15 @@
 //! What happened, and who looked.
 
+use crate::bag::Bag;
 use crate::contents::HOW;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::{Me, Rights};
 use crate::place::Place;
-use crate::{Inner, limit, stored};
+use crate::{Inner, hold, limit, stored};
 use nbk_core::{
     CaughtUp, Error, Event, Happened, Label, Level, NodeId, Opened, Page, Part, Result, Rev, Said,
-    Settings, Size, Time, Usage, What, Who, op,
+    Settings, Size, Time, Usage, UserState, What, Who, op,
 };
 use nbk_driver::{Fields, Holds, Value};
 use nbk_store::{Changed, Entry, Line, Logged, Opening};
@@ -23,6 +24,9 @@ fn place_in_log(after: Option<&str>) -> Result<Option<(Time, i64)>> {
     let at = at.parse().map_err(|_| wrong())?;
     Ok(Some((at, number.parse().map_err(|_| wrong())?)))
 }
+
+/// What the key for marks is kept under.
+const MARK: &str = "mark";
 
 impl Inner {
     /// What happened lately in everything somebody can open.
@@ -388,7 +392,7 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same time, and with the same user unless one is about somebody else. A line
+    /// same time, and with the same avatar unless one is about somebody else. A line
     /// from up to `since` can have the same time as a later change, and is left out.
     fn with_words(
         &self,
@@ -452,10 +456,23 @@ impl Inner {
             last: 0,
             more: false,
             access: false,
+            mark: String::new(),
+            restored: false,
+            lost_access: false,
+            started: self.this_start.clone(),
         };
-        let Some(after) = ask.after else {
-            let last = self.storage.last_change();
-            out.last = last.map_err(|e| self.wrong(e))?;
+        let newest = self.storage.last_change();
+        let newest = newest.map_err(|e| self.wrong(e))?;
+        let known = match ask.after {
+            Some(after) if self.is_our_past(after, ask.seen.as_deref(), newest)? => Some(after),
+            _ => None,
+        };
+        let Some(after) = known else {
+            out.last = newest;
+            out.mark = self.mark(newest)?;
+            out.restored = ask.after.is_some();
+            // For a device that does not know about the other yet.
+            out.access = out.restored;
             return Ok(out);
         };
         let mine = self.storage.shared_with(me.id().as_str());
@@ -486,6 +503,7 @@ impl Inner {
                     }
                 }
                 out.access |= self.may_open_or_close(me, &changed, &shared)?;
+                out.lost_access |= self.may_have_closed(me, &changed, &shared)?;
                 if out.items.len() >= limit {
                     break;
                 }
@@ -508,7 +526,65 @@ impl Inner {
                 out.entries.push(self.trashed_entry(me, &place, &entry)?);
             }
         }
+        out.mark = self.mark(out.last)?;
         Ok(out)
+    }
+
+    /// Whether the change with this number is still the one that a device was told
+    /// about. It is not if the server was put back from a backup since: then the
+    /// number is not given out yet, or was given to something else.
+    fn is_our_past(&self, number: i64, seen: Option<&str>, newest: i64) -> Result<bool> {
+        Ok(number <= newest
+            && match seen {
+                Some(seen) => self.mark(number)? == seen,
+                None => true,
+            })
+    }
+
+    /// Stands for one change, and is never the same for two. It can be a change that
+    /// somebody may not see, so it is made with a key that only the server has, and
+    /// nobody can find out what it stands for by guessing.
+    fn mark(&self, number: i64) -> Result<String> {
+        let change = self.storage.change(number);
+        Ok(match change.map_err(|e| self.wrong(e))? {
+            None => String::new(),
+            Some(it) => {
+                let (what, at) = (&it.what, it.by.at);
+                let key = self.mark_key()?;
+                let its = format!(
+                    "{key}/{number}/{}/{what}/{}/{}/{at}",
+                    it.node, it.before, it.after
+                );
+                crate::ids::hash(&its)[..32].to_owned()
+            }
+        })
+    }
+
+    /// Kept with everything else, so a backup from after it was made has the same.
+    /// One from before gets another, and then no mark fits, which is right.
+    fn mark_key(&self) -> Result<String> {
+        let mut known = hold(&self.mark_key);
+        if let Some(key) = &*known {
+            return Ok(key.clone());
+        }
+        let kept = self.storage.kept(MARK, MARK).map_err(|e| self.wrong(e))?;
+        let kept = kept.and_then(|kept| kept.value.as_str().map(str::to_owned));
+        let key = match kept {
+            Some(key) => key,
+            None => {
+                let key = crate::ids::key(MARK)?;
+                let keep = nbk_store::Keep {
+                    kind: MARK.into(),
+                    key: MARK.into(),
+                    owner: None,
+                    value: Some(key.as_str().into()),
+                };
+                self.storage.keep(vec![keep]).map_err(|e| self.wrong(e))?;
+                key
+            }
+        };
+        *known = Some(key.clone());
+        Ok(key)
     }
 
     /// Whether a change may have opened or closed something to somebody, other
@@ -548,6 +624,92 @@ impl Inner {
         })
     }
 
+    /// Whether somebody else may have lost access with a change, to something that
+    /// `me` can open or that is above it. They could find out by asking who has access
+    /// to it, so this tells them nothing new. What ended by the clock does not count,
+    /// because it is over in any backup as well.
+    fn may_have_closed(&self, me: &Me, changed: &Changed, shared: &[Arc<Place>]) -> Result<bool> {
+        let was = |field: &str| changed.was.get(field).filter(|was| !was.is_null());
+        let is_ours = |place: &Place| {
+            me.level(place).is_some() || shared.iter().any(|one| one.is_in(&place.id))
+        };
+        let find = |id: &str| match self.place(&stored::id(id)?) {
+            Ok((place, _)) => Ok(Some(place)),
+            Err(Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(e),
+        };
+        // Whether they get in there now.
+        let is_in = |place: &Place, user: &NodeId| place.reach(user).here.level(me.now).is_some();
+        match &*changed.what {
+            "share" => {
+                let user = was("user").and_then(Value::as_str);
+                let Some(user) = user.filter(|_| was("share").is_some()) else {
+                    return Ok(false); // They had nothing before.
+                };
+                let user = stored::id(user)?;
+                let place = find(&changed.node)?;
+                Ok(user != *me.id() && place.is_some_and(|p| is_ours(&p) && !is_in(&p, &user)))
+            }
+            "limited" => {
+                let was_open = changed.was.get("limited") == Some(&Value::Bool(false));
+                Ok(was_open && find(&changed.node)?.is_some_and(|place| is_ours(&place)))
+            }
+            // Into a folder that not everybody can open who could open the old one.
+            "place" => {
+                let Some(from) = was("parent").and_then(Value::as_str) else {
+                    return Ok(false); // It was only renamed.
+                };
+                let Some(place) = find(&changed.node)?.filter(|place| is_ours(place)) else {
+                    return Ok(false);
+                };
+                let Some(from) = find(from)? else {
+                    return Ok(true); // Nobody knows any more who could open that.
+                };
+                let everybody = self.everybody();
+                let mut all = everybody.all.keys();
+                Ok(all.any(|user| is_in(&from, user) && !is_in(&place, user)))
+            }
+            "settings" => self.may_have_ended(changed, is_ours),
+            _ => Ok(false),
+        }
+    }
+
+    /// The same for an account that was turned off, or a link that was ended.
+    fn may_have_ended(&self, changed: &Changed, is_ours: impl Fn(&Place) -> bool) -> Result<bool> {
+        let user = stored::id(&changed.node)?;
+        let everybody = self.everybody();
+        let now = everybody.all.get(&user).map(|person| &person.account);
+        let mut ended = Vec::new();
+        // Only the node of a user has one.
+        let before = changed.was.get("settings").cloned().unwrap_or_default();
+        let before = Bag::read(before).unwrap_or_default().user;
+        let was_on = before.as_ref().is_some_and(|it| it.state != UserState::Off);
+        let is_on = now.is_some_and(|now| now.state != UserState::Off);
+        if was_on && !is_on {
+            let theirs = self.storage.shared_with(user.as_str());
+            let theirs = theirs.map_err(|e| self.wrong(e))?;
+            ended.extend(theirs.into_iter().map(|(place, _)| place));
+        }
+        // Links are kept with whoever made them.
+        let links = before.iter().flat_map(|before| &before.connections);
+        for link in links.filter(|one| one.on) {
+            let mut left = now.into_iter().flat_map(|now| &now.connections);
+            if let Some(to) = crate::people::leads_to(link)
+                && !left.any(|one| one.id == link.id && one.on)
+            {
+                ended.push(to.to_string());
+            }
+        }
+        for place in ended {
+            match self.place(&stored::id(&place)?) {
+                Ok((place, _)) if is_ours(&place) => return Ok(true),
+                Ok(_) | Err(Error::NotFound { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(false)
+    }
+
     pub fn opened(&self, ask: &op::Opened, at: &Found, me: &Me) -> Result<Page<Opened>> {
         at.whole()?;
         let user = match &ask.user {
@@ -564,7 +726,7 @@ impl Inner {
         self.openings(me, query, limit(ask.limit), false)
     }
 
-    /// What somebody opened. Whoever only manages users sees no more of it than
+    /// What somebody opened. Whoever only manages avatars sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
     /// The same goes for an AI that was only given some folders, and for whoever runs
     /// an avatar: others may have given it something that is closed to them.
@@ -762,15 +924,22 @@ impl Inner {
 
     /// An error if so many more bytes do not fit in a folder, or in one above it.
     pub fn has_room(&self, me: &Me, place: &Place, more: u64) -> Result<()> {
-        place
-            .up()
-            .try_for_each(|folder| self.fits_in(me, folder, more))
+        place.up().try_for_each(|folder| {
+            self.fits_in(me, folder, more)?;
+            self.fits_with_maker(folder, more)
+        })
     }
 
     /// The same for something from outside. Nobody there has to know which folder is
     /// full.
     pub fn has_room_for_door(&self, place: &Place, more: u64) -> Result<()> {
         for folder in place.up() {
+            self.fits_with_maker(folder, more).map_err(|e| match e {
+                Error::Full { .. } => Error::Full {
+                    what: "where this goes".into(),
+                },
+                e => e,
+            })?;
             let Some(quota) = folder.bag.quota else {
                 continue;
             };
@@ -783,6 +952,34 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    /// An error if so many more bytes in the folder of an avatar are more than there is
+    /// room for: that of whoever made it, with all the others they made and their own.
+    pub fn fits_with_maker(&self, folder: &Place, more: u64) -> Result<()> {
+        if more == 0 || folder.bag.user.is_none() {
+            return Ok(());
+        }
+        let everybody = self.everybody();
+        let pays = everybody.pays_for(&folder.id);
+        let home = self.place(&pays)?.0;
+        let Some(quota) = home.bag.quota else {
+            return Ok(());
+        };
+        let mut all = more;
+        for one in everybody.all.keys() {
+            if everybody.pays_for(one) == pays {
+                let total = self.storage.total(one.as_str());
+                let total = total.map_err(|e| self.wrong(e))?;
+                all = all.saturating_add(total.now + total.old);
+            }
+        }
+        match all > quota {
+            true => Err(Error::Full {
+                what: format!("the room of {} and the avatars they made", home.name),
+            }),
+            false => Ok(()),
+        }
     }
 
     /// An error if so many more bytes do not fit in this one folder.

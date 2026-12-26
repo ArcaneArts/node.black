@@ -121,11 +121,11 @@ soon '[ ! -e "$disk/booking" ]' "always sync is off, so it leaves the disk, and 
 echo "A folder somebody has"
 mkdir -p "$home/Documents/Sail plans"; echo "main sail" > "$home/Documents/Sail plans/plan.txt"; echo "$home/Documents/Sail plans" > "$drive/pick"
 page tray 'if (!find("Sync a folder")) await press("More for Everything is in step"); await press("Sync a folder"); return 1' > /dev/null
-soon 'reads "/users/sam/Sail plans/plan.txt" | grep -q "main sail"' "is in Sam's own folder"; soon 'grep -q "notice: Sail plans is syncing" "$said"' "and a notice says who can open it"
+soon 'reads "/avatars/sam/Sail plans/plan.txt" | grep -q "main sail"' "is in Sam's own folder"; soon 'grep -q "notice: Sail plans is syncing" "$said"' "and a notice says who can open it"
 
 is '[ "$(ls "$disk/sam" | grep -c Sail)" = 0 ]' "on this Mac it is there once"
-echo "storm sail" > "$home/Documents/Sail plans/plan.txt"; soon 'reads "/users/sam/Sail plans/plan.txt" | grep -q "storm sail"' "changed here"
-ask sam create '{"in":"/users/sam/Sail plans","name":"jib.txt","text":"small"}' > /dev/null; soon '[ -f "$home/Documents/Sail plans/jib.txt" ]' "and made in a browser"
+echo "storm sail" > "$home/Documents/Sail plans/plan.txt"; soon 'reads "/avatars/sam/Sail plans/plan.txt" | grep -q "storm sail"' "changed here"
+ask sam create '{"in":"/avatars/sam/Sail plans","name":"jib.txt","text":"small"}' > /dev/null; soon '[ -f "$home/Documents/Sail plans/jib.txt" ]' "and made in a browser"
 mkdir "$home/Documents/Old charts"; echo "1994" > "$home/Documents/Old charts/year.txt"; echo "$home/Documents/Old charts" > "$drive/pick"
 page main 'const { invoke } = window.__TAURI__.core; const to = await invoke("run", { op: "get", input: { ref: "/workshop" } }); return invoke("plugin:desktop|bring", { into: to.ref.slice(5) })' > /dev/null
 soon 'reads "/workshop/Old charts/year.txt" | grep -q 1994' "another one goes into the workshop"
@@ -133,11 +133,11 @@ page tray 'await press("More for Old charts"); await press("Stop syncing"); retu
 echo "1995" > "$home/Documents/Old charts/year.txt"; sleep 4; is 'reads "/workshop/Old charts/year.txt" | grep -q 1994 && [ -f "$home/Documents/Old charts/year.txt" ]' "both sides keep what they have"
 
 echo "Somebody else, and back"
-stop $running; echo "while it was off" > "$disk/sam/off.md"; start --quiet; soon 'reads /users/sam/off.md | grep -q "was off"' "started without a window, it goes on"
+stop $running; echo "while it was off" > "$disk/sam/off.md"; start --quiet; soon 'reads /avatars/sam/off.md | grep -q "was off"' "started without a window, it goes on"
 stop $running; start; sleep 5; leave; is 'tray | grep -q "Signed out"' "signed out"; echo "signed out" > "$disk/sam/out.md"
 is "sign_in jo 'Your own folder' | grep -q 'always be on'" "Jo is asked as well"; page main 'await press("Done"); return 1' > /dev/null; soon '[ -f "$disk/jo/answers.md" ]' "and has a folder of their own"
-is 'reads /users/sam/out.md | grep -q not_found' "nothing of Sam goes out for Jo"; leave
-sign_in sam 'Shared with me' > /dev/null; soon 'reads /users/sam/out.md | grep -q "signed out"' "Sam is back, and goes on"
+is 'reads /avatars/sam/out.md | grep -q not_found' "nothing of Sam goes out for Jo"; leave
+sign_in sam 'Shared with me' > /dev/null; soon 'reads /avatars/sam/out.md | grep -q "signed out"' "Sam is back, and goes on"
 
 echo "Cut off"
 stop $demo; sleep 6; echo "never sent" > "$disk/sam/lost at sea.md"; echo "never sent" > "$home/Documents/Sail plans/late.txt"; soon 'tray | grep -q "when it is back"' "it waits"

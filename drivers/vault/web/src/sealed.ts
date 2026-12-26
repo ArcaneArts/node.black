@@ -7,14 +7,16 @@ import type { Answer, Client, Ref } from '@node-black/client';
 import { type Entry, type Hidden, type Seen, split } from './entries.ts';
 import { codeOf, follow, type Keys, makeBox, makeLink, nameOf, newIdentity, newKey, openBox, publicOf, readIdentity, seal, unseal, Unopened } from './keys.ts';
 
+interface Holder { user: string; key: string; gen: number | null; had: number | null; at?: number | null }
+
 /** What the driver says about the keys of a vault. */
 export interface Said {
   gen: number;
   people: string;
   me: { key: string; box: string | null; gen: number | null } | null;
-  /** Whoever left a public key. Without a generation they wait to be let in, and
-   * `had` is the last one they had a key of, which they still know. */
-  holders: { user: string; key: string; gen: number | null; had: number | null }[];
+  /** Whoever left a public key, and when. Without a generation they wait to be let
+   * in, and `had` is the last one they had a key of, which they still know. */
+  holders: Holder[];
   links: { gen: number; link: string }[];
   file: { key: string; box: string } | null;
 }
@@ -53,6 +55,12 @@ export interface Knocks {
 }
 
 const VAULT = 'vault';
+
+/** Who can open a vault, and since when that is the same person. */
+type Access = ReadonlyMap<string, number>;
+/** Whether whoever left this key can still open it, and nobody else signs in as them
+ * by now. */
+const isStill = ({ user, at }: Pick<Holder, 'user' | 'at'>, access: Access): boolean => { const since = access.get(user); return since !== undefined && (at ?? 0) >= since; };
 
 export class Sealed {
   readonly vault: string;
@@ -121,30 +129,35 @@ export class Sealed {
 
   // Who has a key.
 
-  /** Everybody who has access to it now, and is not turned off. */
-  private async withAccess(): Promise<ReadonlySet<string>> {
+  /** Everybody who can open it now, and since when that is the same person. An avatar
+   * that is turned off or that nobody signs in to can open nothing of this. */
+  private async withAccess(): Promise<Access> {
     // Asked now, and never from what this device remembers.
     const { users } = await this.client.wire.run('get_access', { ref: this.vault as Ref });
-    const off = new Set<string>();
+    const since = new Map<string, number>();
     for (let after: string | null = null; ;) {
-      const page: Answer<'users'> = await this.client.wire.run('users', { after });
-      for (const one of page.items) if (one.state === 'off') off.add(one.id);
+      const page: Answer<'avatars'> = await this.client.wire.run('avatars', { after });
+      for (const one of page.items) if (one.state !== 'off' && one.since !== null) since.set(one.id, one.since);
       if (!page.next) break;
       after = page.next;
     }
-    return new Set(users.map((one) => one.user.id).filter((id) => !off.has(id)));
+    return new Map(users.flatMap(({ user }) => { const at = since.get(user.id); return at === undefined ? [] : [[user.id, at] as const]; }));
   }
 
   /** Who waits to be let in. */
   async knocking(): Promise<Knocks[]> {
     const access = await this.withAccess();
     // Whoever opened it with the file has a box, and is in no list yet.
-    const waits = this.said.holders.filter((one) => access.has(one.user) && (one.gen === null || this.people.users[one.user] !== one.key));
+    const waits = this.said.holders.filter((one) => isStill(one, access) && (one.gen === null || this.people.users[one.user] !== one.key));
     return waits.map(({ user, key }) => ({ user, key, code: codeOf(key), again: this.people.users[user] !== undefined && this.people.users[user] !== key }));
   }
 
   async letIn({ user, key }: Pick<Knocks, 'user' | 'key'>): Promise<unknown> {
     const { gen } = this.said;
+    const before = this.people.users[user];
+    // Whoever had the other key still knows what this one opens, and it may have been
+    // somebody else. So they get in together with a new one.
+    if (user !== this.me && before !== undefined && before !== key) return this.turn(await this.withAccess(), { user, key });
     const people: People = { ...this.people, users: { ...this.people.users, [user]: key } };
     return this.does('let_in', { user, key, gen, seen: this.said.people, box: await makeBox(key, { vault: this.vault, for: user }, gen, this.key), people: this.list(people) });
   }
@@ -164,16 +177,24 @@ export class Sealed {
     // cannot change, and by what it says. A box alone does not tell, because
     // whoever leaves another key has none until they are let in again.
     const had = [...Object.keys(this.people.users), ...this.said.holders.filter((one) => one.had !== null).map((one) => one.user)];
-    const left = had.some((user) => user !== this.me && !access.has(user));
+    // Also if somebody else signs in to the same avatar by now, or they have another
+    // key and nobody knows yet whether they are the same.
+    const isOut = (user: string): boolean => {
+      const [now, known] = [this.said.holders.find((one) => one.user === user), this.people.users[user]];
+      return !access.has(user) || (now !== undefined && (!isStill(now, access) || (known !== undefined && known !== now.key)));
+    };
+    const left = had.some((user) => user !== this.me && isOut(user));
     if (left) await this.turn(access);
     return left;
   }
 
-  private async turn(access: ReadonlySet<string>): Promise<void> {
+  /** `also` is somebody who is let in with this. */
+  private async turn(access: Access, also?: Pick<Holder, 'user' | 'key'>): Promise<void> {
     const [gen, key] = [this.said.gen + 1, newKey()];
     // Only for keys that somebody wrote down in here, and not for what the server
     // says they are.
-    const stay = this.said.holders.filter((one) => one.gen !== null && this.people.users[one.user] === one.key && (one.user === this.me || access.has(one.user)));
+    const known = this.said.holders.filter((one) => one.user !== also?.user && one.gen !== null && this.people.users[one.user] === one.key && (one.user === this.me || isStill(one, access)));
+    const stay: Pick<Holder, 'user' | 'key'>[] = [...known, ...(also ? [also] : [])];
     const boxes = Object.fromEntries(await Promise.all(stay.map(async (one) => [one.user, await makeBox(one.key, { vault: this.vault, for: one.user }, gen, key)] as const)));
     if (!boxes[this.me]) throw new Odd('Your own key is not in the list of this vault. Somebody has to let you in again.');
     const { file } = this.people;

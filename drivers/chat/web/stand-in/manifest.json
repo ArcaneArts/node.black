@@ -677,6 +677,14 @@
               "worked_out": false
             },
             {
+              "id": "mark",
+              "name": "How they came in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "why",
               "name": "Why it was not sent",
               "holds": "text",
@@ -2175,6 +2183,14 @@
             {
               "id": "through",
               "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mark",
+              "name": "How they came in",
               "holds": "text",
               "required": false,
               "indexed": false,

@@ -3,7 +3,7 @@
 
 import { Check } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './menu.css';
 import { type Acts, keySigns, type Ready, readyAll } from './acts.tsx';
 import { held } from './store.ts';
@@ -39,6 +39,8 @@ export function MenuHost() {
   const last = useRef<Open | null>(null);
   if (open) last.current = open;
   const isOpen = open !== null;
+  // It is about something on a page that is not there any more.
+  useEffect(() => closeMenu, []);
   useLayoutEffect(() => {
     if (isOpen) from.current = document.activeElement;
     setOver(null);

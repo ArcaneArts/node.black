@@ -70,7 +70,7 @@ async fn a_slow_push_does_not_outlast_access() {
             }
             "turned off" => {
                 let off = json!({ "user": "sam", "on": false });
-                place.ok(dana, "turn_user", off).await;
+                place.ok(dana, "turn_avatar", off).await;
             }
             "cut off" => {
                 let off = json!({ "id": sam.connection, "on": false });

@@ -16,6 +16,7 @@ Voice and video for a few people, in any channel or direct message. Press the bu
 - Somebody is in one call at a time. The card of a second one says that answering leaves the first.
 - Starting a call needs Write, because speaking in a channel does. Joining needs Read.
 - Six people is the most. Everybody sends to everybody else, so each one more is more work for all of them.
+- Avatars are called, and whoever is one of them hears it ring. An AI on an avatar can join as well, like any other screen of it.
 - Somebody is in a call with one screen. Joining on the phone takes it over from the laptop.
 - When it is over, one line stays: "Mika called, 12 min, with Dana and Jo". In a channel, somebody who waited alone leaves none. In a direct message, whoever missed it gets a notice.
 - Nothing is recorded, by the server or by the page.
@@ -52,7 +53,7 @@ node.black does not know who is from outside the organization, only what somebod
 
 The server knows who is in a call, and keeps that in memory only. What one browser tells another goes to that one screen, and nobody else can take its name. In a browser, a connection belongs to a person and their screen, and only the server says who somebody is. Every browser says every 5 seconds that it is still there. Whoever has said nothing for 20 seconds is out, and so is whoever closed the window, at once.
 
-The server looks at everybody in a call once a second. If somebody cannot open the conversation any more, was cut off or signed out, they are out: the server tells everybody else, and their browsers end the connection, whatever the one who was sent away does. In the check that took 0.7 seconds.
+The server looks at everybody in a call once a second. If somebody cannot open the conversation any more, was cut off, signed out or left their avatar, they are out: the server tells everybody else, and their browsers end the connection, whatever the one who was sent away does. In the check that took 0.7 seconds.
 
 **The server is started again.** The call goes on, because sound and pictures do not need it. The browsers say again that they are there. The ID of a call proves where it was, when it began and who began it, so only a call that really was there goes on. For at most 10 seconds they wait for somebody who has not. If the server stays away for two minutes the call ends, because nobody could hear who may not be in it any more.
 

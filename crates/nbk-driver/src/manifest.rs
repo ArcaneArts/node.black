@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 /// Everything a driver adds, as plain data. The API, CLI, MCP tools, menus and
 /// logs are built from this without calling the driver.
@@ -169,12 +170,12 @@ pub struct RecordDef {
     /// mentioned in the activity list.
     #[serde(default)]
     pub personal: bool,
-    /// The field with the user that each of these is about, for what everyone
-    /// sees and only that user says: whether they come, a vote, a reaction, a
-    /// review. That user may add, change and remove it with no more than Read,
+    /// The field with the avatar that each of these is about, for what everyone
+    /// sees and only that avatar says: whether they come, a vote, a reaction, a
+    /// review. That avatar may add, change and remove it with no more than Read,
     /// as long as the field names them before and after. It has to be filled in,
     /// unless this is what an action [adds by link](ActionDef::by_link): what came
-    /// from somebody without an account is of nobody.
+    /// from somebody without an avatar here is of nobody.
     #[serde(default)]
     pub of: Option<String>,
     /// The ending of the file that stands for one of these on disk, such as
@@ -236,7 +237,7 @@ pub enum Holds {
     Time,
     /// A day with no time, as `2026-12-24`.
     Date,
-    /// The ID of a user.
+    /// The ID of an avatar.
     User,
     /// A ref to any node, or to something in one: `node:k29x`,
     /// `node:k29x#event/ev1`, `node:k29x/src/main.rs`. The core knows what
@@ -428,7 +429,7 @@ pub struct NoticeDef {
     /// Unique inside the kind, such as `mentioned`.
     pub id: String,
     /// What people see: `{who} mentioned you: {text}`. A value that holds a
-    /// user is shown as their name.
+    /// avatar is shown as their name.
     pub text: String,
     /// Whether it also reaches somebody who cannot open the node, such as an
     /// invitation. They get what is in the notice and nothing else.
@@ -521,7 +522,7 @@ impl CallOver {
 /// Somebody who was in a call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CallPerson {
-    /// The user.
+    /// The avatar.
     pub user: String,
     /// How long they were in it, in milliseconds.
     pub time: Time,
@@ -568,7 +569,7 @@ impl RecordDef {
             ..Self::default()
         }
     }
-    /// Each is about the user in this field, who may change it with Read.
+    /// Each is about the avatar in this field, who may change it with Read.
     pub fn of(mut self, field: &str) -> Self {
         self.of = Some(field.into());
         self
@@ -739,6 +740,37 @@ impl FieldDef {
     }
 }
 
+/// What it takes in a few words, for whoever sends it.
+impl fmt::Display for Holds {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Text => "text",
+            Self::Number => "a number",
+            Self::Bool => "true or false",
+            Self::Time => "a time, in milliseconds since 1970",
+            Self::Date => "a day, such as 2026-12-24",
+            Self::User => "the ID of an avatar",
+            Self::Node => "a ref, such as node:k29x",
+            Self::Blob => "a file here, by its ref",
+            // Such as an area nobody has given a name yet.
+            Self::OneOf(all) if all.is_empty() => "text",
+            Self::OneOf(all) => return write!(f, "one of {}", choices(all).join(", ")),
+            Self::Many(one) => return write!(f, "a list, each {one}"),
+            Self::Any => "JSON",
+            Self::Secret => "a password or key",
+        })
+    }
+}
+
+/// What to choose from, each once. A driver may take the name of a choice as well
+/// as its ID, and either will do.
+pub fn choices(all: &[String]) -> Vec<&str> {
+    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
+    let mut seen = BTreeSet::new();
+    let all = all.iter().map(String::as_str);
+    all.filter(|one| seen.insert(same(one))).collect()
+}
+
 impl Holds {
     fn fits(&self, value: &Value) -> bool {
         match self {
@@ -834,7 +866,7 @@ pub fn check_change(defs: &[FieldDef], before: &Fields, fields: &Fields) -> Resu
             return Err(Error::bad_input(id, "is worked out and cannot be set"));
         }
         if !value.is_null() && !def.holds.fits(value) {
-            return Err(Error::bad_input(id, format!("expected {:?}", def.holds)));
+            return Err(Error::bad_input(id, format!("has to be {}", def.holds)));
         }
     }
     match defs

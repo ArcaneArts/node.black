@@ -36,7 +36,7 @@ pub(crate) fn keep(conn: &Connection, all: &[Keep]) -> Result<()> {
 pub(super) fn ask_for_jobs(conn: &Connection, node: &str, by: &By, jobs: &[JobAsk]) -> Result<()> {
     for job in jobs {
         let sql = "INSERT INTO kept VALUES (?1, ?2, NULL, ?3) ON CONFLICT DO NOTHING";
-        let value = write_json(&json!({ "node": node, "by": by, "job": job }))?;
+        let value = write_json(&json!({ "node": node, "by": by, "way": by.way, "job": job }))?;
         conn.prepare_cached(sql)?
             .execute([crate::JOBS, &job.id, &value])?;
     }

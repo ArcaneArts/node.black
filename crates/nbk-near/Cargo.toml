@@ -1,0 +1,28 @@
+[package]
+name = "nbk-near"
+description = "What the server does so that devices in the same network can pass files to each other: who is there, who may have what, and the hash of each piece"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+nbk-core.workspace = true
+nbk-driver.workspace = true
+nbk-tree.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+
+[dev-dependencies]
+nbk-files = { path = "../../drivers/files" }
+nbk-store.workspace = true
+nbk-users = { path = "../../drivers/users" }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

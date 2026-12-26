@@ -1,12 +1,12 @@
 //! Blobs: what goes in comes out, dying at every step, and losing power at
-//! every step.
+//! every step. The files are sealed here. How is in `sealed.rs`.
 
 use super::disk::{Did, Forgetful, after_losing_power};
 use super::faults::QUICK;
 use super::kill::{Journal, die_at, journal, kill_after_a_while, places, side_by_side, start};
-use crate::blobs::{Blobs, Hash};
-use crate::disk::ThisDisk;
-use crate::{Error, Held};
+use crate::blobs::{Blobs, Hash, Seals};
+use crate::disk::{Disk, ThisDisk};
+use crate::{Error, Held, Key};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -14,35 +14,48 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-fn hash(bytes: &[u8]) -> Hash {
+pub fn hash(bytes: &[u8]) -> Hash {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hasher.into()
 }
 
-fn some_bytes(n: usize) -> Vec<u8> {
+pub fn some_bytes(n: usize) -> Vec<u8> {
     let long = [0, 1, 700, 131_072, 131_073, 400_000][n % 6];
     (0..long)
         .map(|i| (i * 31 + n * 7 + i / 251) as u8)
         .collect()
 }
 
-fn open(folder: &Path) -> Blobs {
+/// Always the same key, and any will do.
+pub fn seals() -> Seals {
+    Seals::new(&Key::for_tests(7))
+}
+
+/// Without a key, as in a store from before files were sealed.
+pub fn open_plain(folder: &Path) -> Blobs {
     Blobs::open(Arc::new(ThisDisk), &folder.join("blobs")).unwrap()
 }
 
-fn put(blobs: &Blobs, bytes: &[u8]) -> Held {
+pub fn open(folder: &Path) -> Blobs {
+    let blobs = open_plain(folder);
+    blobs.seal_with(seals());
+    blobs
+}
+
+pub fn put(blobs: &Blobs, bytes: &[u8]) -> Held {
     blobs.put("text", &mut &bytes[..]).unwrap()
 }
 
-fn get(blobs: &Blobs, hash: Hash) -> io::Result<Vec<u8>> {
+pub fn get(blobs: &Blobs, hash: Hash) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    blobs.read(hash).unwrap().read_to_end(&mut bytes)?;
+    let mut from = blobs.read(hash).map_err(io::Error::other)?;
+    from.read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
-/// Every file with the name of a blob.
-fn files(folder: &Path) -> Vec<(String, PathBuf)> {
+/// Every file with a name, whatever it is.
+pub fn files(folder: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     for outer in std::fs::read_dir(folder.join("blobs")).unwrap() {
         let outer = outer.unwrap();
@@ -200,9 +213,13 @@ pub fn many_uploads(folder: &Path) {
 fn look(folder: &Path) -> Vec<String> {
     let mut wrong = Vec::new();
     let blobs = open(folder);
-    for (name, path) in files(folder) {
-        if hash(&std::fs::read(path).unwrap()).to_string() != name {
-            wrong.push(format!("blob {name} has other bytes"));
+    for (name, _) in files(folder) {
+        let Some(its) = seals().hash(&name) else {
+            wrong.push(format!("{name} is not the name of a sealed blob"));
+            continue;
+        };
+        if get(&blobs, its).ok().map(|bytes| hash(&bytes)) != Some(its) {
+            wrong.push(format!("blob {its} has other bytes"));
         }
     }
     for (n, _) in journal(&folder.join("journal")).iter().filter(|(_, c)| *c) {
@@ -241,23 +258,31 @@ fn dying_at_random_moments_loses_nothing() {
     });
 }
 
+/// The blobs on a disk that forgets.
+pub fn on(disk: &Forgetful) -> Blobs {
+    let disk: Arc<dyn Disk> = Arc::new(disk.clone());
+    let blobs = Blobs::open(disk, Path::new("/store/blobs")).unwrap();
+    blobs.seal_with(seals());
+    blobs
+}
+
 /// Two uploads and a repeat of the first, on a disk that writes down what it is
 /// asked to do.
 fn uploads(disk: &Forgetful) {
-    let blobs = Blobs::open(Arc::new(disk.clone()), Path::new("/store/blobs")).unwrap();
+    let blobs = on(disk);
     for bytes in [&b"hello"[..], b"a longer one", b"hello"] {
         let held = put(&blobs, bytes);
         disk.confirmed(&held.blob().id, bytes);
     }
 }
 
-fn new_disk() -> Forgetful {
+pub fn new_disk() -> Forgetful {
     Forgetful::after(&[])
 }
 
 /// Everything wrong with what might be left if the power goes after any of
 /// these steps. The folder `/store` itself is there from the start.
-fn without_power(steps: &[Did]) -> BTreeSet<String> {
+pub fn without_power(steps: &[Did]) -> BTreeSet<String> {
     let mut wrong = BTreeSet::new();
     let mut before = vec![
         Did::MakeFolder("/store".into()),
@@ -280,15 +305,18 @@ fn without_power(steps: &[Did]) -> BTreeSet<String> {
             if !seen.insert((confirmed.len(), left.clone())) {
                 continue;
             }
-            for (path, bytes) in &left.files {
+            let after = on(&Forgetful::with(&left));
+            for path in left.files.keys() {
                 let path = path.replace("/store/blobs/", "");
                 let name = path.replace('/', "");
-                if !path.starts_with("new/") && hash(bytes).to_string() != name {
+                if path.starts_with("new/") {
+                    continue;
+                }
+                let its = name.parse().ok().or_else(|| seals().hash(&name)).unwrap();
+                if get(&after, its).ok().map(|bytes| hash(&bytes)) != Some(its) {
                     wrong.insert("a blob has other bytes than its name says".into());
                 }
             }
-            let after =
-                Blobs::open(Arc::new(Forgetful::with(&left)), Path::new("/store/blobs")).unwrap();
             for (id, bytes) in &confirmed {
                 let hash = id.parse().unwrap();
                 if after.read(hash).is_err() || get(&after, hash).ok().as_ref() != Some(*bytes) {

@@ -499,7 +499,7 @@ async fn only_files_and_folders_go_in() {
         let new = json!({ "in": "/shed", "name": "x", "kind": kind, "input": input });
         refused(run("create", new).await);
     }
-    refused(run("link", json!({ "to": "/users", "in": "/shed" })).await);
+    refused(run("link", json!({ "to": "/avatars", "in": "/shed" })).await);
     yard.make("/", "box", None).await;
     yard.stage.make("/box", "things", "list").await;
     refused(run("move", json!({ "ref": "/box/things", "to": "/shed" })).await);

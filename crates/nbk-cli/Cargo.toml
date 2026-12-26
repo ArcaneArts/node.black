@@ -29,6 +29,7 @@ nbk-computer = { path = "../../drivers/computer" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
+nbk-direct.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
 nbk-vault = { path = "../../drivers/vault" }
 nbk-driver.workspace = true
@@ -41,6 +42,7 @@ nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-mount = { path = "../../drivers/mount" }
+nbk-near.workspace = true
 nbk-notes = { path = "../../drivers/notes" }
 nbk-reach.workspace = true
 nbk-remote.workspace = true
@@ -74,6 +76,7 @@ nbk-checkout.workspace = true
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 portable-pty = "0.9.0"
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+rusqlite.workspace = true
 tempfile.workspace = true
 tokio-tungstenite = "0.29.0"
 ureq = { version = "3.6.0", default-features = false, features = ["json"] }

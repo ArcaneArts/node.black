@@ -88,7 +88,7 @@ async fn two_people_write_and_it_ends_up_in_the_file() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_ai_never_writes_in_the_name_of_its_person_alone() {
     let server = Server::start().await;
-    let new = json!({"name": "Claude", "kind": "ai", "level": "write"});
+    let new = json!({"name": "Claude", "kind": "key", "level": "write"});
     let sam = server.program("sam");
     let made = sam.post("/v1/connect", new).await.ok().json();
     let key = made["key"].as_str().expect("a key");

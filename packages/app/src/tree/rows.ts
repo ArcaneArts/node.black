@@ -43,7 +43,7 @@ export const opens = (node: Entry): boolean => node.holds_nodes || node.kind ===
 export function unmade(id: string, { name, kind, bytes = null, at = null }: { name: string; kind: string; bytes?: number | null; at?: number | null }, folder: Entry, me: User | undefined): Entry {
   return {
     ref: refOf(id), name, kind, holds_nodes: kind === 'folder', level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes, hash: null, made: at, changed: at,
-    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, away: null, total: bytes, facts: {},
+    changed_by: me ? { user: { id: me.id, name: me.name }, through: null, really: null } : null, limited: false, link: null, trashed: null, away: null, total: bytes, facts: {},
   };
 }
 

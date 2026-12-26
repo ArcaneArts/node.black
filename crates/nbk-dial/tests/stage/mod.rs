@@ -61,7 +61,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    // The door says that they showed who they are just now.
+    Caller {
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {
@@ -116,7 +120,7 @@ impl Stage {
     }
 
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();

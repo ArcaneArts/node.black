@@ -129,21 +129,18 @@ fn newest() -> ClientLifecycleMode {
 async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
     let server = Server::start();
     server.furnish();
-    server.sam("add_user", json!({"name": "Claude", "avatar": true}));
+    server.sam("add_avatar", json!({"name": "Claude"}));
     server.sam(
         "share",
         json!({"ref": "/booking", "user": "claude", "level": "write"}),
     );
-    let new = json!({"user": "claude", "name": "Claude", "kind": "ai", "level": "write"});
+    let new = json!({"user": "claude", "name": "Claude", "kind": "mcp"});
     let key = server.sam("connect", new)["key"]
         .as_str()
         .expect("a key")
         .to_owned();
 
-    let ai = server
-        .ai("/mcp/claude", &key, newest())
-        .await
-        .expect("let in");
+    let ai = server.ai("/mcp", &key, newest()).await.expect("let in");
     let tools = ai.0.list_all_tools().await.expect("a list");
     let size = serde_json::to_string(&tools).expect("JSON").len();
     // An AI reads all of this before every conversation.
@@ -207,7 +204,8 @@ async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
     let add = &about["actions"]["add"]["input"];
     let needs = add.as_object().expect("its input").iter();
     let needs = needs.filter(|(_, what)| what.as_str().is_some_and(|it| it.contains("Required")));
-    let needs: Vec<&str> = needs.map(|(name, _)| name.as_str()).collect();
+    let mut needs: Vec<&str> = needs.map(|(name, _)| name.as_str()).collect();
+    needs.sort_unstable();
     assert_eq!(needs, ["start", "title"], "{about}");
     let input = json!({"title": "Launch", "start": "2027-01-08T09:00:00+01:00"});
     let call = json!({"ref": "/booking/Team", "action": "add", "input": input});
@@ -216,22 +214,20 @@ async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
     let events = ai.uses("node_query", query).await.expect("events");
     assert!(events.contains("Launch"), "{events}");
 
-    // Somebody else's address does not take its key.
-    assert!(server.ai("/mcp", &key, newest()).await.is_none());
-    assert!(server.ai("/mcp/sam", &key, newest()).await.is_none());
-    assert!(
-        server
-            .ai("/mcp/claude", "nbk_made_up", newest())
-            .await
-            .is_none()
-    );
+    // There is one address, and only the key of an avatar opens it.
+    assert!(server.ai("/mcp/claude", &key, newest()).await.is_none());
+    assert!(server.ai("/mcp", "nbk_made_up", newest()).await.is_none());
+    let script = json!({"user": "claude", "name": "x", "kind": "key"});
+    let script = server.sam("connect", script)["key"].clone();
+    let script = script.as_str().expect("a key");
+    assert!(server.ai("/mcp", script, newest()).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
+async fn an_ai_beside_a_person_is_the_same_avatar() {
     let server = Server::start();
     server.furnish();
-    let new = json!({"name": "Claude", "kind": "ai", "level": "write", "only": ["/booking"]});
+    let new = json!({"name": "Claude", "kind": "mcp"});
     let made = server.sam("connect", new);
     let key = made["key"].as_str().expect("a key");
     // This one begins the way programs did before.
@@ -245,27 +241,25 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
             .instructions
             .clone();
     let who = who.expect("instructions");
-    assert!(who.contains("on the account of Sam"), "{who}");
+    assert!(who.contains("Sam"), "{who}");
 
     let all = ai.uses("node_list", json!({"ref": "/"})).await;
-    let all = all.expect("what was picked");
+    let all = all.expect("everything of Sam's");
     assert!(
-        all.contains(r#""booking""#) && !all.contains("legal"),
+        all.contains(r#""booking""#) && all.contains("legal"),
         "{all}"
     );
     let write = json!({"ref": "/booking/plan.md", "text": "# Better\n"});
     ai.uses("node_write", write).await.expect("saved");
     let past = server.sam("history", json!({"ref": "/booking/plan.md"}));
+    // History says who it was, and that was Sam.
     let who = &past["items"][0]["who"];
-    let names = [&who["user"]["name"], &who["through"]["name"]];
-    assert_eq!(names, [&json!("Sam"), &json!("Claude")]);
-    let no = ai
-        .uses("node_read", json!({"ref": "/legal/contract.md"}))
-        .await;
-    assert!(
-        no.expect_err("not picked")
-            .contains("what Sam picked for you")
-    );
+    assert_eq!(who["user"]["name"], "Sam");
+    assert_eq!(who["through"], Value::Null, "{who}");
+    // Running everything is a part of what Sam has.
+    let share = json!({"ref": "/", "user": "sam", "level": "admin"});
+    let share = json!({"operation": "share", "input": share});
+    ai.uses("node_do", share).await.expect("as an Admin");
 
     // Everything else there is, after asking how.
     let how = ai.uses("node_do", json!({"operation": "move"})).await;
@@ -275,7 +269,7 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     ai.uses("node_do", done).await.expect("another name");
     let undo = json!({"operation": "history", "input": {"ref": "/booking/launch.md"}});
     let past = ai.uses("node_do", undo).await.expect("the past");
-    assert!(past.contains("Sam, through Claude"), "{past}");
+    assert!(past.contains("Sam") && !past.contains("Claude"), "{past}");
 
     // Not everything called a limit is how many lines to show. A job gets its hour.
     let job = json!({"ref": "/booking", "run": "true", "image": "x", "tags": ["nowhere"]});
@@ -320,13 +314,13 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     );
     call("add", json!({"title": "Plover", "state": "Here"}));
     call("add", json!({"title": "Heron", "state": "Out"}));
-    server.sam("add_user", json!({"name": "Claude", "avatar": true}));
+    server.sam("add_avatar", json!({"name": "Claude"}));
     let share = json!({"ref": "/booking", "user": "claude", "level": "write"});
     server.sam("share", share);
-    let new = json!({"user": "claude", "name": "Claude", "kind": "ai", "level": "write"});
+    let new = json!({"user": "claude", "name": "Claude", "kind": "mcp"});
     let key = server.sam("connect", new)["key"].clone();
     let key = key.as_str().expect("a key");
-    let ai = server.ai("/mcp/claude", key, newest()).await;
+    let ai = server.ai("/mcp", key, newest()).await;
     let ai = ai.expect("let in");
 
     let kinds = ai.uses("node_do", json!({"operation": "kinds"})).await;
@@ -437,19 +431,19 @@ async fn an_ai_looks_at_a_screen_and_uses_it() {
     let _computer = Computer(command.spawn().expect("nbk starts"));
 
     for (name, level) in [("Claude", "write"), ("Lee", "read")] {
-        server.sam("add_user", json!({"name": name, "avatar": true}));
+        server.sam("add_avatar", json!({"name": name}));
         let user = name.to_lowercase();
         let share = json!({"ref": "/workshop", "user": user, "level": level});
         server.sam("share", share);
     }
     let key = |user: &str| {
-        let new = json!({"user": user, "name": "AI", "kind": "ai", "level": "write"});
+        let new = json!({"user": user, "name": "AI", "kind": "mcp"});
         let key = server.sam("connect", new)["key"].clone();
         key.as_str().expect("a key").to_owned()
     };
-    let ai = server.ai("/mcp/claude", &key("claude"), newest()).await;
+    let ai = server.ai("/mcp", &key("claude"), newest()).await;
     let ai = ai.expect("let in");
-    let lee = server.ai("/mcp/lee", &key("lee"), newest()).await;
+    let lee = server.ai("/mcp", &key("lee"), newest()).await;
     let lee = lee.expect("let in");
 
     let see = json!({"operation": "see_screen", "input": {"ref": "/workshop"}});

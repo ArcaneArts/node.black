@@ -100,12 +100,8 @@ pub(crate) fn hear(tx: &Tx<'_>, id: &NodeId, page: ChangedRecords) -> Result<()>
     if node.have.unwrap_or(0) == 0 {
         // This is all there is, so what we sent before and is not in it was
         // removed by somebody else.
-        let sql = "SELECT kind, id FROM records WHERE node = ?1";
-        let known = all(tx, sql, &[&id.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        for (kind, record) in known {
-            let (kind, record): (String, String) = (kind, record);
-            settle(tx, id, &kind, &record, None)?;
-        }
+        nothing_told(tx, id)?;
+        node.whole = false;
     }
     let defines = kind.as_ref().and_then(|kind| kind.defined_by.clone());
     for item in page.items {
@@ -119,9 +115,13 @@ pub(crate) fn hear(tx: &Tx<'_>, id: &NodeId, page: ChangedRecords) -> Result<()>
         settle(tx, id, &item.kind, &item.id, told)?;
     }
     node.have = Some(page.rev);
+    node.told_at = tx.tick()?;
     node.whole |= !page.more;
     if !page.more {
         nodes::done(tx, "records", id)?;
+        if crate::older::has_records(tx, id)? {
+            todo(tx, "compare", id)?;
+        }
     }
     node.store(tx)?;
     if node.told.as_ref().and_then(|told| told.inside) > node.have {
@@ -133,6 +133,49 @@ pub(crate) fn hear(tx: &Tx<'_>, id: &NodeId, page: ChangedRecords) -> Result<()>
 fn without_nulls(mut fields: Fields) -> Fields {
     fields.retain(|_, value| !value.is_null());
     fields
+}
+
+/// The server has none of the records of a node, as far as we know now.
+pub(crate) fn nothing_told(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
+    let sql = "SELECT kind, id FROM records WHERE node = ?1";
+    let known = all(tx, sql, &[&node.as_str()], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
+    for (kind, id) in known {
+        settle(tx, node, &kind, &id, None)?;
+    }
+    Ok(())
+}
+
+/// What the server has of a record.
+pub(crate) fn told(
+    conn: &Connection,
+    node: &NodeId,
+    kind: &str,
+    id: &str,
+) -> Result<Option<Fields>> {
+    Ok(load(conn, node, kind, id)?.told)
+}
+
+/// The server lost a record that we changed since. What waits for it has to bring
+/// all of it. Says whether anything does wait.
+pub(crate) fn complete(
+    tx: &Tx<'_>,
+    node: &NodeId,
+    kind: &str,
+    id: &str,
+    had: &Fields,
+) -> Result<bool> {
+    let waits = !waiting::of_record(tx, node, kind, id)?.is_empty();
+    if waits {
+        with_all(tx, node, kind, id, had.clone())?;
+        // It brings what is from before as well now.
+        for wait in waiting::of_record(tx, node, kind, id)? {
+            crate::older::carries(tx, wait.seq)?;
+        }
+        settle(tx, node, kind, id, None)?;
+    }
+    Ok(waits)
 }
 
 /// Somebody removed a record that was edited here. The edit is worth more, so it
@@ -153,6 +196,12 @@ fn keep_edited(
         let set: Vec<_> = set.map(|field| field.id.as_str()).collect();
         fields.retain(|field, _| set.contains(&field.as_str()));
     }
+    with_all(tx, node, kind, id, fields)
+}
+
+/// Turns the first edit of a record that waits into one that makes it, with
+/// everything it had.
+fn with_all(tx: &Tx<'_>, node: &NodeId, kind: &str, id: &str, mut fields: Fields) -> Result<()> {
     for mut wait in waiting::of_record(tx, node, kind, id)? {
         let What::Merge { changes, .. } = &mut wait.what else {
             continue;
@@ -161,11 +210,12 @@ fn keep_edited(
             if record_of(change) != Some((kind, id)) {
                 continue;
             }
-            let Change::Patch(patch) = change else {
-                // It was made or removed here, so there is nothing to add.
+            // Merging either of them leaves the fields that it does not mention.
+            let (Change::Patch(edit) | Change::Put(edit)) = change else {
+                // It was removed here, so there is nothing to add.
                 return Ok(());
             };
-            fields.extend(std::mem::take(&mut patch.fields));
+            fields.extend(std::mem::take(&mut edit.fields));
             *change = Change::Put(Record {
                 kind: kind.into(),
                 id: id.into(),
@@ -188,7 +238,12 @@ pub(crate) fn sent(
     changes: &[Change],
     met: &nbk_core::Merged,
 ) -> Result<()> {
-    let have = nodes::find(tx, node)?.and_then(|node| node.have);
+    let mut it = nodes::find(tx, node)?;
+    if let Some(it) = &mut it {
+        it.told_at = tx.tick()?;
+        it.store(tx)?;
+    }
+    let have = it.and_then(|node| node.have);
     let heard = have.is_some_and(|have| have >= met.rev);
     for change in changes {
         let Some((kind, id)) = record_of(change) else {

@@ -37,15 +37,11 @@ struct Step {
     keep: Vec<(String, &'static str)>,
 }
 
-/// An AI, and what it may do.
+/// An AI that connects over MCP.
 pub(crate) struct Ai {
-    /// The avatar it acts as. Left out, it works on the account of whoever
-    /// connects it.
+    /// The avatar it acts as. Left out, the one of whoever connects it.
     pub user: Option<&'static str>,
     pub name: &'static str,
-    pub level: Level,
-    /// The folders it may use, if not everything.
-    pub only: Option<&'static [&'static str]>,
 }
 
 enum What {
@@ -452,7 +448,7 @@ impl Stage {
             match what {
                 "ref" => self.refs.get(name).cloned(),
                 "user" => {
-                    let found = self.refs.get(&format!("/users/{name}"))?;
+                    let found = self.refs.get(&format!("/avatars/{name}"))?;
                     found.strip_prefix("node:").map(str::to_owned)
                 }
                 "got" => {
@@ -502,11 +498,7 @@ impl Stage {
     async fn play(&mut self, who: &str, what: What) -> Did<Value> {
         let answer = match what {
             What::Join { by, name, browser } => {
-                let new = op::AddUser {
-                    name,
-                    handle: None,
-                    avatar: false,
-                };
+                let new = op::AddAvatar { name, handle: None };
                 let user = self.ask(&by, new).await?;
                 let invite = op::Invite {
                     user: user.handle,
@@ -528,15 +520,12 @@ impl Stage {
                 Value::Null
             }
             What::Connect { by, ai } => {
-                let only = ai
-                    .only
-                    .map(|all| all.iter().map(|one| one.parse()).collect::<Did<_>>());
                 let connect = op::Connect {
                     user: ai.user.map(str::to_owned),
                     name: ai.name.into(),
-                    kind: ConnectionKind::Ai,
-                    level: ai.level,
-                    only: only.transpose()?,
+                    kind: ConnectionKind::Mcp,
+                    level: None,
+                    only: None,
                     until: None,
                 };
                 let connected = self.ask(&by, connect).await?;
@@ -586,7 +575,7 @@ impl Stage {
         // An avatar is made in one step, without signing in.
         if let (Some(handle), Some(id)) = (answer["handle"].as_str(), answer["id"].as_str()) {
             self.refs
-                .insert(format!("/users/{handle}"), format!("node:{id}"));
+                .insert(format!("/avatars/{handle}"), format!("node:{id}"));
         }
         Ok(answer)
     }
@@ -605,14 +594,15 @@ impl Stage {
             until: None,
         };
         let (_, key) = self.tree.admit(&user.id, browser).await?;
-        // They all sit in front of what they do, so nobody asks a vault in vain.
+        // They are there all day, so whatever asks for them gets an answer, such as a
+        // vault.
         let caller = Caller {
             proved: Some(Duration::ZERO),
             ..self.tree.enter(&key, None).await?
         };
         self.callers.insert(who.into(), caller);
         self.refs.insert(
-            format!("/users/{}", user.handle),
+            format!("/avatars/{}", user.handle),
             format!("node:{}", user.id),
         );
         Ok(())

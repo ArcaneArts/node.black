@@ -5,6 +5,8 @@
 //! gets to see it.
 
 use crate::Result;
+use crate::rules::Known;
+use nbk_link::words::Who;
 use nbk_link::{Pair, Public};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -128,35 +130,38 @@ impl Home {
         }
     }
 
-    /// Which ID was behind each handle when it first came here.
-    pub(crate) fn people(&self) -> BTreeMap<String, String> {
+    /// Who was behind each handle when it first came here.
+    pub(crate) fn people(&self) -> BTreeMap<String, Known> {
         let text = std::fs::read(self.0.join("people.json")).unwrap_or_default();
         serde_json::from_slice(&text).unwrap_or_default()
     }
 
-    pub(crate) fn set_people(&self, people: &BTreeMap<String, String>) -> Result<()> {
+    pub(crate) fn set_people(&self, people: &BTreeMap<String, Known>) -> Result<()> {
         let text = serde_json::to_vec_pretty(people).map_err(|e| e.to_string())?;
         self.write("people.json", &text)
     }
 
-    /// Writes down which ID was behind a handle, if no other was first, and gives the
-    /// ID that is bound to it now. The file decides, under a lock, so that the parts
+    /// Writes down who was behind a handle, if nobody else was first, and gives whoever
+    /// is bound to it now. The file decides, under a lock, so that the parts
     /// of the program that each keep their own copy do not lose what another learned.
-    pub(crate) fn remember(&self, handle: &str, id: &str) -> Result<String> {
+    pub(crate) fn remember(&self, handle: &str, who: &Who) -> Result<Known> {
         let place = self.0.join("people.lock");
         let mut options = OpenOptions::new();
         let options = options.write(true).create(true).truncate(false);
         let lock = options.open(&place).map_err(at(&place))?;
         lock.lock().map_err(at(&place))?;
         let mut all = self.people();
-        let bound = all
-            .entry(handle.to_owned())
-            .or_insert_with(|| id.to_owned())
-            .clone();
-        if bound == id {
+        let before = all.get(handle);
+        if let Some(known) = before.filter(|it| !it.is(who) || it.person.is_some()) {
+            return Ok(known.clone());
+        }
+        // Nobody told the person at first. From now on it counts.
+        let them = Known::of(who);
+        if before != Some(&them) {
+            all.insert(handle.to_owned(), them.clone());
             self.set_people(&all)?;
         }
-        Ok(bound)
+        Ok(them)
     }
 
     /// What others with an account on this computer can change, if there is

@@ -1,13 +1,14 @@
 //! Bytes on their way in, from someone who may be slow, may send far too much,
 //! or may be gone halfway.
 
+use crate::passing::{Frames, Passing, Seal};
 use crate::reply::{Fail, Reply};
 use axum::body::Body;
 use axum::http::StatusCode;
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use nbk_core::Error;
-use std::io::{self, Cursor, Seek};
+use std::io::{self, Cursor};
 use std::path::Path;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
@@ -72,29 +73,37 @@ impl Arriving {
 
     /// All of it, however large. The core only hears about it once it is here,
     /// so nobody can make it wait by sending slowly.
-    pub(crate) async fn hold(mut self, folder: &Path) -> Reply<Held> {
+    pub(crate) async fn hold(mut self, folder: &Path, seal: &Seal) -> Reply<Held> {
         let mut memory = Vec::new();
         while let Some(piece) = self.next().await? {
             memory.extend_from_slice(&piece);
             if memory.len() > IN_MEMORY {
-                return self.hold_in_file(memory, folder).await;
+                return self.hold_in_file(memory, folder, seal).await;
             }
         }
         Ok(Held::Memory(memory))
     }
 
-    async fn hold_in_file(mut self, first: Vec<u8>, folder: &Path) -> Reply<Held> {
+    async fn hold_in_file(mut self, first: Vec<u8>, folder: &Path, seal: &Seal) -> Reply<Held> {
         let folder = folder.to_owned();
         // It has no name, so it is gone with us, whatever happens.
         let file = crate::wait(move || tempfile::tempfile_in(folder)).await?;
         let mut file = tokio::fs::File::from_std(file.map_err(disk)?);
-        file.write_all(&first).await.map_err(disk)?;
+        // Nobody else can name it, so whose it is does not matter.
+        let mut frames = Frames::after(seal, "", 0);
+        let mut long = first.len() as u64;
+        let sealed = frames.add(&first).map_err(disk)?;
+        file.write_all(&sealed).await.map_err(disk)?;
         while let Some(piece) = self.next().await? {
-            file.write_all(&piece).await.map_err(disk)?;
+            long += piece.len() as u64;
+            let sealed = frames.add(&piece).map_err(disk)?;
+            file.write_all(&sealed).await.map_err(disk)?;
         }
+        let sealed = frames.rest().map_err(disk)?;
+        file.write_all(&sealed).await.map_err(disk)?;
         file.flush().await.map_err(disk)?;
-        let mut file = file.into_std().await;
-        let file = crate::wait(move || file.rewind().map(|()| file)).await?;
+        let (file, seal) = (file.into_std().await, seal.clone());
+        let file = crate::wait(move || Passing::open(&seal, "", file, long)).await?;
         Ok(Held::File(file.map_err(disk)?))
     }
 }
@@ -103,8 +112,8 @@ impl Arriving {
 pub(crate) enum Held {
     /// Short ones.
     Memory(Vec<u8>),
-    /// Long ones, from the start of the file.
-    File(std::fs::File),
+    /// Long ones, from the start.
+    File(Passing),
 }
 
 impl Held {

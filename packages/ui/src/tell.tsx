@@ -43,7 +43,12 @@ export function NoticeHost() {
       last.undo?.();
     };
     addEventListener('keydown', listen);
-    return () => removeEventListener('keydown', listen);
+    return () => {
+      removeEventListener('keydown', listen);
+      // The app went, such as when somebody was signed out. Taking something back was
+      // theirs, and says what they did to whoever comes next.
+      notices.set((all) => all.filter((one) => !one.undo));
+    };
   }, []);
   return (
     <div className="nb-notices" role="status">

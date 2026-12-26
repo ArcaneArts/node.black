@@ -69,6 +69,9 @@ pub enum NoPlace {
     /// that too or threw it away. A copy beside it would be open to everybody who can
     /// open the folder, so it is up to you where it goes.
     Closed,
+    /// The server was put back from a backup that does not have it, and you may not
+    /// put it back yourself, or not without showing it to others.
+    Restored,
 }
 
 /// All notes, oldest first, by number.

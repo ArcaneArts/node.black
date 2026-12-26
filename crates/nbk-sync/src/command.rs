@@ -26,6 +26,9 @@ pub struct Sync {
     pub decide: Option<Decision>,
     /// Do not keep it in step any more. Both sides stay as they are.
     pub forget: bool,
+    /// Somebody looked at who can open what, after the server was put back from a
+    /// backup. So it gets what only this computer still has: [`Device::give_back`].
+    pub give_back: bool,
     /// What people call this computer.
     pub name: String,
 }
@@ -41,6 +44,9 @@ pub enum Line {
     Progress(String),
     /// What cannot be kept in step, whenever that is different.
     Problems(Vec<crate::Problem>),
+    /// So many things are only here, because the server was put back from a backup and
+    /// forgot who lost access since. See [`Sync::give_back`].
+    Held(usize),
     /// Something people should know.
     Note(crate::Note),
     /// Something did not work, and is tried again.
@@ -78,6 +84,12 @@ pub fn sync(
     for thread in threads {
         // A thread that ended in a panic has said so on its own.
         let _ = thread.join();
+    }
+    if matches!(done, Err(Error::NoAccess { .. })) {
+        // The folder stays as it is. What we had of it besides that goes now, also half of
+        // a file, because nobody may start this again for a long time.
+        device.it.live().clear_at = Duration::ZERO;
+        device.it.clear_useless()?;
     }
     done
 }
@@ -129,6 +141,7 @@ fn follow(
     let began = Instant::now();
     let mut last: Option<Folder> = None;
     let mut said = String::new();
+    let mut held = 0;
     let mut notes = device
         .status()?
         .notes
@@ -167,6 +180,18 @@ fn follow(
             // its way.
             return Err(why_out(device)?);
         }
+        if status.held && what.give_back {
+            device.give_back()?;
+            continue;
+        }
+        let now_held = match status.held {
+            true => status.stuck.iter().filter(|one| one.held).count(),
+            false => 0,
+        };
+        if now_held > 0 && held == 0 {
+            say(Line::Held(now_held));
+        }
+        held = now_held;
         for (number, note) in status.notes {
             if number > notes {
                 notes = number;

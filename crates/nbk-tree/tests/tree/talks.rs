@@ -202,12 +202,12 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
     say(&stage, &stage.dana, "/work/plan.txt", "about the plan").await;
     say(&stage, &stage.dana, "/work", "about the folder").await;
     say(&stage, &stage.dana, deep, "about the deal").await;
-    let diary = json!({ "in": "/users/sam", "name": "diary.txt" });
+    let diary = json!({ "in": "/avatars/sam", "name": "diary.txt" });
     stage.ok(&sam, "create", diary).await;
-    say(&stage, &sam, "/users/sam/diary.txt", "about me").await;
+    say(&stage, &sam, "/avatars/sam/diary.txt", "about me").await;
 
     // `r` for reading, `w` for writing as well, on four things.
-    let places = ["/work", "/work/plan.txt", deep, "/users/sam/diary.txt"];
+    let places = ["/work", "/work/plan.txt", deep, "/avatars/sam/diary.txt"];
     let may = async |who: &Caller| {
         let mut out = String::new();
         for at in places {
@@ -228,12 +228,12 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
     assert_eq!(may(&bot).await, "rrr-");
     stage.share("/work", "bot", "write").await;
     assert_eq!(may(&bot).await, "www-");
-    // An AI on somebody's account has no more than was chosen for it.
+    // A key has no more than was chosen for it.
     let limited = stage
-        .connected(&stage.dana, None, "write", Some(&["/work/legal"]))
+        .key(&stage.dana, "write", Some(&["/work/legal"]))
         .await;
     assert_eq!(may(&limited).await, "--w-");
-    let reads = stage.connected(&stage.dana, None, "read", None).await;
+    let reads = stage.key(&stage.dana, "read", None).await;
     assert_eq!(may(&reads).await, "rrr-");
 
     let limit = json!({ "ref": "/work/legal", "on": true });
@@ -262,7 +262,7 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
 
     // Something from another node is not found here, and nothing tells where it
     // is.
-    let other = say(&stage, &sam, "/users/sam/diary.txt", "secret").await;
+    let other = say(&stage, &sam, "/avatars/sam/diary.txt", "secret").await;
     let id = text(&other["remarks"][0]["id"]);
     for (op, input) in [
         (
@@ -300,7 +300,7 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     stage.share("/work", "ada", "read").await;
     let id = async |name: &str| {
         let found = stage
-            .ok(&stage.dana, "users", json!({ "text": name }))
+            .ok(&stage.dana, "avatars", json!({ "text": name }))
             .await;
         text(&found["items"][0]["id"])
     };
@@ -374,15 +374,19 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     assert_eq!(told(&stage, &ada).await.len(), 1);
 }
 
-/// An AI on your account is not you, so you hear what it writes.
+/// What an AI writes as you is what you wrote, so nobody tells you about it.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_that_mentions_you_is_heard() {
+async fn an_ai_that_is_you_mentions_nobody() {
     let stage = office().await;
-    let ai = stage.connected(&stage.dana, None, "write", None).await;
+    let ai = stage.ai(&stage.dana, None).await;
     let mention = format!("Look, node:{}", stage.dana.user);
     let thread = say(&stage, &ai, "/work/plan.txt", &mention).await;
-    assert_eq!(thread["remarks"][0]["who"]["through"]["name"], "Claude");
-    assert_eq!(told(&stage, &stage.dana).await.len(), 1);
+    let who = &thread["remarks"][0]["who"];
+    assert_eq!(
+        (&who["user"]["name"], &who["through"]),
+        (&json!("Dana"), &Value::Null)
+    );
+    assert_eq!(told(&stage, &stage.dana).await.len(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -653,7 +657,7 @@ async fn a_comment_that_is_sent_twice_is_there_once() {
     // They are there after a start, and somebody who left is still named.
     let stage = stage.again();
     let off = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     let all = said(&stage, &stage.dana, "/work/plan.txt").await;
     assert_eq!(all[0], ["Sam: Once"]);
     assert!(stage.tree.account("sam").await.is_ok());

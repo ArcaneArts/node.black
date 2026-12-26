@@ -12,11 +12,11 @@ use std::time::Duration;
 /// [`Accounts::enter`] and never by hand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
-    /// The user whose access counts.
+    /// The avatar whose access counts.
     pub user: UserId,
     /// The connection they came through.
     pub connection: Option<String>,
-    /// Who it really is, if someone acts as that user. Checked again at every
+    /// Who it really is, if someone acts as that avatar. Checked again at every
     /// call, so it ends when their rights do.
     pub really: Option<UserId>,
     /// The time zone of the device they are at, such as `Europe/Berlin`, if it
@@ -110,12 +110,12 @@ pub type ChangeWayIn = Box<dyn FnOnce(&mut WayIn) -> Result<()> + Send>;
 /// whoever is at the door is nobody yet.
 ///
 /// There are no passwords. Passkeys and codes are checked by the door, and what
-/// it needs for that is the [`WayIn`] of an account. No operation ever shows it.
+/// it needs for that is the [`WayIn`] of an avatar. No operation ever shows it.
 /// Everything that is signed in is a [`Connection`] with a key.
 #[async_trait]
 pub trait Accounts: Send + Sync {
     /// Finds out who a key belongs to. [`Error::CutOff`] if somebody turned the
-    /// connection or the account off, and [`Error::SignedOut`] if the key ended by
+    /// connection or the avatar off, and [`Error::SignedOut`] if the key ended by
     /// itself or never was one.
     ///
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
@@ -136,7 +136,7 @@ pub trait Accounts: Send + Sync {
     /// [`Error::SignedOut`].
     async fn open_link(&self, key: &str) -> Result<Caller>;
 
-    /// Finds an account by the name of its folder or by its ID, for signing in.
+    /// Finds an avatar by the name of its folder or by its ID, for signing in.
     async fn account(&self, handle: &str) -> Result<User>;
 
     /// Whether nobody has signed in here yet. Whoever has the code from the
@@ -156,7 +156,7 @@ pub trait Accounts: Send + Sync {
     /// `change` begins with nothing.
     async fn accept(&self, code: &str, change: ChangeWayIn) -> Result<User>;
 
-    /// Makes a connection for a user the door has just checked, and gives its
+    /// Makes a connection for an avatar the door has just checked, and gives its
     /// key.
     async fn admit(&self, user: &UserId, new: Admit) -> Result<(Connection, String)>;
 
@@ -164,7 +164,7 @@ pub trait Accounts: Send + Sync {
     async fn way_in(&self, user: &UserId) -> Result<WayIn>;
 
     /// Changes it. An error if the last Admin of the organization could not sign
-    /// in any more, or if one of the passkeys opens another account.
+    /// in any more, or if one of the passkeys opens another avatar.
     async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()>;
 
     /// Whose way in has this [ID](WayIn::id).
@@ -173,11 +173,11 @@ pub trait Accounts: Send + Sync {
     /// Who kept a code for a bad day, by its [hash](WayIn::codes).
     async fn with_code(&self, hash: &str) -> Result<User>;
 
-    /// Something the door keeps about a user, such as the browsers they used
+    /// Something the door keeps about an avatar, such as the browsers they used
     /// before. No operation ever shows it. Null if there is nothing.
     async fn secret(&self, user: &UserId, name: &str) -> Result<Value>;
 
-    /// Keeps something about a user, or forgets it if it is null.
+    /// Keeps something about an avatar, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
 
     /// Whether a screen is in a call at this moment. Whoever passes a call on asks

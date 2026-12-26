@@ -55,8 +55,8 @@ pub enum Error {
         /// The folder.
         at: PathBuf,
     },
-    /// It was made when people still had passwords.
-    #[error("the demo in {} was made by an older version, and nobody could sign in to it. Make it again: nbk demo --reset", at.display())]
+    /// It was made when people still had passwords, or users were not avatars yet.
+    #[error("the demo in {} was made by an older version, and does not work with this one. Make it again: nbk demo --reset", at.display())]
     Old {
         /// The folder.
         at: PathBuf,

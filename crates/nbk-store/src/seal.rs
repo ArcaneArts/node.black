@@ -53,6 +53,14 @@ impl Seal {
         }
     }
 
+    /// Takes the key that was read already.
+    pub fn know(&self, key: &Key) -> Result<()> {
+        let cipher = XChaCha20Poly1305::new_from_slice(key.bytes());
+        let cipher = cipher.map_err(|_| self.wrong("this is not a key"))?;
+        *hold(&self.cipher) = Some(cipher);
+        Ok(())
+    }
+
     /// Seals a secret. Makes the key if there is none, unless `others` says that
     /// there are secrets already. Those were sealed with a key that is missing,
     /// and a new one must not hide that.

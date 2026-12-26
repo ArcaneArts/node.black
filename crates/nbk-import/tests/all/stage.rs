@@ -111,7 +111,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {
@@ -181,7 +185,7 @@ impl Stage {
     }
 
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();
@@ -190,7 +194,15 @@ impl Stage {
 
     /// An AI on somebody's account.
     pub async fn ai(&self, who: &Caller) -> Caller {
-        let new = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+        let new = json!({ "name": "Claude", "kind": "mcp" });
+        let made = self.ok(who, "connect", new).await;
+        let key = made["key"].as_str().unwrap();
+        self.tree.enter(key, None).await.unwrap()
+    }
+
+    /// A key that has less than whoever made it.
+    pub async fn key(&self, who: &Caller, level: &str) -> Caller {
+        let new = json!({ "name": "A script", "kind": "key", "level": level });
         let made = self.ok(who, "connect", new).await;
         let key = made["key"].as_str().unwrap();
         self.tree.enter(key, None).await.unwrap()

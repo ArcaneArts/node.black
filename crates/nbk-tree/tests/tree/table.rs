@@ -139,31 +139,40 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("shared", Anybody, json!({})),
         ("given", Anybody, json!({})),
         ("me", Anybody, json!({})),
-        ("users", Anybody, json!({})),
+        ("avatars", Anybody, json!({})),
         (
-            "add_user",
-            Manager,
+            "add_avatar",
+            Anybody,
             json!({ "name": format!("Nobody {n}") }),
         ),
-        ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        (
+            "set_avatar",
+            Manager,
+            json!({ "user": "lee", "name": "Lee" }),
+        ),
         ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
-            "turn_user",
+            "turn_avatar",
             Manager,
             json!({ "user": "newcomer", "on": true }),
         ),
         (
-            "remove_user",
+            "remove_avatar",
             Top,
             json!({ "user": "newcomer", "to": "lee" }),
         ),
         ("connections", Manager, json!({ "user": "lee" })),
-        // Not even whoever runs everything connects an AI to somebody else.
+        // Dana made it, and nobody signs in to it. Running everything is not enough.
         (
             "connect",
             Top,
-            json!({ "user": "helper", "name": "x", "kind": "ai", "level": "read" }),
+            json!({ "user": "helper", "name": "x", "kind": "mcp" }),
+        ),
+        (
+            "take_way_in",
+            Top,
+            json!({ "user": "helper", "way": "mcp" }),
         ),
         (
             "add_ssh_key",
@@ -231,6 +240,14 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Read,
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
+        ("meet", Anybody, json!({ "key": "0".repeat(64), "at": [] })),
+        ("near", Read, json!({ "ref": page, "hash": "0".repeat(64) })),
+        (
+            "piece_hashes",
+            Read,
+            json!({ "ref": page, "hash": "0".repeat(64) }),
+        ),
+        ("may_give", Anybody, json!({ "permits": [] })),
         ("join_code", Write, at.clone()),
         ("programs", Anybody, json!({})),
         ("cut_off", Write, at.clone()),
@@ -284,8 +301,8 @@ async fn every_operation_asks_for_its_level() {
     let (list, thing) = fill(&stage, &stage.dana, "/shared", "inner").await;
     stage.person("Lee").await;
     for name in ["Newcomer", "Helper"] {
-        let new = json!({ "name": name, "avatar": name == "Helper" });
-        stage.ok(&stage.dana, "add_user", new).await;
+        let new = json!({ "name": name });
+        stage.ok(&stage.dana, "add_avatar", new).await;
     }
     stage.make("/", "other", "folder").await;
 
@@ -308,7 +325,7 @@ async fn every_operation_asks_for_its_level() {
         people.push((name, level, caller));
     }
     // Max looks after the accounts and nothing else.
-    stage.share("/users", "max", "admin").await;
+    stage.share("/avatars", "max", "admin").await;
     people.push(("Dana", Some(Level::Admin), stage.dana.clone()));
 
     let rows_for = |n| rows("/shared/inner", &list, &thing, n);
@@ -349,7 +366,7 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
     let lee = stage.person("Lee").await;
     stage.share("/", "lee", "admin").await;
     let off = json!({ "user": "lee", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     for (id, _, input) in rows("/x", "/", "/", 0) {
         let answer = stage.run(&lee, id, input).await;
         assert_eq!(answer, Err(Error::SignedOut), "{id}");
@@ -358,7 +375,7 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
 
 /// Three folders with the same in them: an ordinary one, one that is closed to
 /// whoever can open what is above it, and one of somebody's own.
-const PLACES: [&str; 3] = ["/shared/inner", "/shared/closed", "/users/sam/mine"];
+const PLACES: [&str; 3] = ["/shared/inner", "/shared/closed", "/avatars/sam/mine"];
 
 /// Everybody who came to a level, or to none, in one way, and tries everything
 /// in the three places.
@@ -382,7 +399,7 @@ impl Ways {
         for (who, above, name) in [
             (&stage.dana, "/shared", "inner"),
             (&stage.dana, "/shared", "closed"),
-            (&sam, "/users/sam", "mine"),
+            (&sam, "/avatars/sam", "mine"),
         ] {
             there.push(fill(&stage, who, above, name).await);
         }
@@ -408,7 +425,7 @@ impl Ways {
             for (field, value) in more.as_object().into_iter().flatten() {
                 share[field] = value.clone();
             }
-            let theirs = at.starts_with("/users/sam");
+            let theirs = at.starts_with("/avatars/sam");
             let giver = if theirs { &self.sam } else { &self.stage.dana };
             self.stage.ok(giver, "share", share).await;
         }
@@ -421,10 +438,11 @@ impl Ways {
             self.tried += 1;
             for (id, from, input) in rows(place, list, thing, self.tried) {
                 let needs = match from {
-                    // It changes what its owner hears, and an AI that was
-                    // connected with Read changes nothing at all.
+                    // It changes what its owner hears, and a key with Read changes
+                    // nothing at all.
                     Lowest::Read
-                        if id == "silence" && ["an AI", "an AI for this folder"].contains(&way) =>
+                        if ["silence", "join_call", "signal_call"].contains(&id)
+                            && ["a key", "a key for this folder"].contains(&way) =>
                     {
                         Level::Write
                     }
@@ -449,7 +467,7 @@ impl Ways {
 
 /// Every operation at every level again, for each way to come to one: sharing
 /// at different depths, for a time, for one folder only, in what is closed, in a
-/// folder of one's own, and as an AI.
+/// folder of one's own, with a key, and as an AI.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_level_is_the_same_however_somebody_came_to_it() {
     use Level::{Admin, Read, Write};
@@ -515,7 +533,7 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
             ),
             (
                 "to look after accounts",
-                vec![("/users", level, plain())],
+                vec![("/avatars", level, plain())],
                 [None; 3],
             ),
         ] {
@@ -531,27 +549,29 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
         ways.stage.wait(hour);
         ways.expect("after that hour", &who, [None; 3]).await;
 
-        // An AI has no more than it was given, no more than whoever it is for, and
-        // never Admin on somebody's account.
-        let (some, closed) = (Some(level.min(Write)), closed.map(|_| Write));
+        // A key has no more than was chosen for it, and no more than whoever it is
+        // for.
         let text = serde_json::to_value(level).unwrap();
         let text = text.as_str().unwrap();
         let boss = ways.person(&[("/shared", Admin, plain())]).await;
-        let ai = ways.stage.connected(&boss, None, text, None).await;
-        ways.expect("an AI", &ai, [some, some, None]).await;
+        let key = ways.stage.key(&boss, text, None).await;
+        ways.expect("a key", &key, [some, some, None]).await;
         let there = Some(&[PLACES[0]][..]);
-        let ai = ways.stage.connected(&boss, None, text, there).await;
-        ways.expect("an AI for this folder", &ai, [some, None, None])
+        let key = ways.stage.key(&boss, text, there).await;
+        ways.expect("a key for this folder", &key, [some, None, None])
             .await;
         let small = ways.person(&[("/shared", level, plain())]).await;
-        let ai = ways.stage.connected(&small, None, "admin", None).await;
-        ways.expect("an AI of somebody", &ai, [some, closed, None])
+        let key = ways.stage.key(&small, "admin", None).await;
+        ways.expect("a key of somebody", &key, [some, closed, None])
             .await;
+        // What comes over MCP has exactly what they have.
+        let ai = ways.stage.ai(&small, None).await;
+        ways.expect("an AI", &ai, [some, closed, None]).await;
         let both = [("/shared", Admin, plain()), ("/other", Admin, plain())];
         let boss = ways.person(&both).await;
         let there = Some(&["/other"][..]);
-        let ai = ways.stage.connected(&boss, None, text, there).await;
-        ways.expect("an AI for another folder", &ai, [None; 3])
+        let key = ways.stage.key(&boss, text, there).await;
+        ways.expect("a key for another folder", &key, [None; 3])
             .await;
     }
     let (sam, dana) = (ways.sam.clone(), ways.stage.dana.clone());

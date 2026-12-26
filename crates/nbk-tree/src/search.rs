@@ -241,12 +241,12 @@ impl Inner {
     }
 }
 
-/// What an AI opens on somebody's account says nothing about what they like to open
+/// Where a person signs in, what an AI opens says nothing about what they like to open
 /// themselves. Nor does what a stranger opens with a link, or a driver looks at for
 /// them, or what somebody else does as them.
 fn is_themselves(me: &Me) -> bool {
     let others = me.really.is_some() || me.is_link() || me.looking;
-    !others && (!me.ai || me.person.account.avatar)
+    !others && !me.beside_a_person()
 }
 
 fn viewer(me: &Me) -> Viewer {
@@ -267,9 +267,7 @@ impl Reading<'_> {
         let place = tree.place_of(entry)?;
         let account = place.bag.user.as_ref();
         let gate = match account {
-            Some(account) => Gate::Personal {
-                avatar: account.avatar,
-            },
+            Some(_) => Gate::Personal,
             None if place.limited => Gate::Limited,
             None => Gate::Open,
         };
@@ -348,7 +346,7 @@ impl Reading<'_> {
         Ok(Some((in_short(&values), seen.rev)))
     }
 
-    /// Users that a record or its facts name.
+    /// Avatars that a record or its facts name.
     fn about(&self, scraped: &mut Scraped, record: Option<(&Record, &nbk_driver::Kind)>) {
         let everybody = self.0.everybody();
         let mut found = Vec::new();

@@ -354,44 +354,39 @@ impl Backup {
     fn blobs(&mut self, making: &mut Making<'_>, mentioned: Vec<[u8; 32]>) -> Result<Stream> {
         let mut list = Blobs::new();
         let mut mentioned = mentioned.into_iter().peekable();
+        let mut here = making.moment.blobs()?.into_iter().peekable();
         let (mut saved, mut lost) = (0, 0);
-        for start in 0..=255 {
-            let here = making.moment.blobs(start)?;
-            let mut here = here.into_iter().peekable();
-            loop {
-                making.go_on()?;
-                // Both are sorted, so this goes through them side by side.
-                let wanted = mentioned.next_if(|blob| {
-                    blob[0] == start && here.peek().is_none_or(|here| blob <= here)
-                });
-                let on_disk = match wanted {
-                    Some(wanted) => here.next_if_eq(&wanted),
-                    None => here.next(),
-                };
-                let Some(blob) = wanted.or(on_disk) else {
-                    break;
-                };
-                let name = self.seals.name(Kind::Blob, &blob);
-                let known = self.has(name)? && (!self.doubt || self.is_whole(name)?);
-                if on_disk.is_none() {
-                    // Something mentions it, and it is gone.
-                    if !known {
-                        lost += 1;
+        loop {
+            making.go_on()?;
+            // Both are sorted, so this goes through them side by side.
+            let wanted = mentioned.next_if(|blob| here.peek().is_none_or(|here| blob <= here));
+            let on_disk = match wanted {
+                Some(wanted) => here.next_if_eq(&wanted),
+                None => here.next(),
+            };
+            let Some(blob) = wanted.or(on_disk) else {
+                break;
+            };
+            let name = self.seals.name(Kind::Blob, &blob);
+            let known = self.has(name)? && (!self.doubt || self.is_whole(name)?);
+            if on_disk.is_none() {
+                // Something mentions it, and it is gone.
+                if !known {
+                    lost += 1;
+                    continue;
+                }
+                saved += 1;
+            } else if !known {
+                match self.blob(&making.moment, blob, name) {
+                    Err(Error::Store(e)) => {
+                        making.troubles.push(format!("a file is damaged: {e}"));
                         continue;
                     }
-                    saved += 1;
-                } else if !known {
-                    match self.blob(&making.moment, blob, name) {
-                        Err(Error::Store(e)) => {
-                            making.troubles.push(format!("a file is damaged: {e}"));
-                            continue;
-                        }
-                        kept => kept?,
-                    }
+                    kept => kept?,
                 }
-                making.counts.blobs += 1;
-                list.add(self, blob)?;
             }
+            making.counts.blobs += 1;
+            list.add(self, blob)?;
         }
         if saved > 0 {
             making.made_good.push(match saved {

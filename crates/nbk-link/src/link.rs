@@ -97,6 +97,8 @@ struct Entry {
 }
 
 struct Shared {
+    /// How much one stream may have on its way.
+    room: usize,
     streams: Mutex<HashMap<u32, Entry>>,
     /// What waits its turn. Few, so that it stays short.
     usual: mpsc::Sender<Vec<u8>>,
@@ -175,7 +177,7 @@ impl Shared {
 
     fn add(self: &Arc<Self>, id: u32) -> Stream {
         let (to, from) = mpsc::unbounded_channel();
-        let (room, unread) = (Arc::new(Semaphore::new(ROOM)), Arc::default());
+        let (room, unread) = (Arc::new(Semaphore::new(self.room)), Arc::default());
         let entry = Entry {
             to,
             room: room.clone(),
@@ -221,6 +223,17 @@ impl Shared {
 /// open at once. Whoever reads what is [`Heard`] must not wait for a stream
 /// meanwhile.
 pub fn start(shaken: Shaken, side: Side, they_may_open: usize) -> (Link, mpsc::Receiver<Heard>) {
+    start_with(shaken, side, they_may_open, ROOM)
+}
+
+/// The same with another [`ROOM`] for each stream. Both ends have to have the same,
+/// so this is only for lines where nobody is older or newer.
+pub fn start_with(
+    shaken: Shaken,
+    side: Side,
+    they_may_open: usize,
+    room: usize,
+) -> (Link, mpsc::Receiver<Heard>) {
     let Shaken {
         them,
         id,
@@ -234,6 +247,7 @@ pub fn start(shaken: Shaken, side: Side, they_may_open: usize) -> (Link, mpsc::R
         Side::Computer => 1,
     };
     let shared = Arc::new(Shared {
+        room,
         streams: Mutex::default(),
         usual,
         urgent,
@@ -395,7 +409,8 @@ impl Reading {
                 let more = u32::from_be_bytes(more) as usize;
                 if let Some(entry) = hold(&self.shared.streams).get(&id) {
                     // Nobody has more room to give than there is.
-                    if more > ROOM || entry.room.available_permits() + more > ROOM {
+                    let most = self.shared.room;
+                    if more > most || entry.room.available_permits() + more > most {
                         return Err(Error::Nonsense("more room than there is"));
                     }
                     entry.room.add_permits(more);
@@ -463,7 +478,7 @@ impl Reading {
         }
         entry.ended = piece == Piece::End;
         let size = if entry.ended { 0 } else { bytes + EACH };
-        if entry.unread.fetch_add(size, Ordering::AcqRel) + size > ROOM {
+        if entry.unread.fetch_add(size, Ordering::AcqRel) + size > self.shared.room {
             return Err(Error::Nonsense("more than there was room for"));
         }
         let _ = entry.to.send((size, Ok(piece)));
@@ -655,7 +670,7 @@ impl In {
         // In this order, or they could send more than there seems to be room for.
         self.unread.fetch_sub(size, Ordering::AcqRel);
         self.owed += size;
-        if self.owed >= ROOM / 4 {
+        if self.owed >= self.open.shared.room / 4 {
             let more = (self.owed as u32).to_be_bytes();
             self.owed = 0;
             let urgent = &self.open.shared.urgent;

@@ -4,7 +4,7 @@
 //! the main one and holds the list of its plugins meanwhile. A command that then changes a window
 //! hears of that at once on Windows, needs the same list, and waits for itself for good.
 
-use super::{desk::Desk, driven, tray};
+use super::{desk::Desk, driven, near, tray};
 use crate::line;
 use nbk_desktop::{Does, Pause, Tray};
 use std::path::PathBuf;
@@ -46,7 +46,8 @@ pub(super) fn plugin() -> TauriPlugin<Wry> {
             open_folder,
             close,
             quit,
-            fits
+            fits,
+            direct
         ])
         .build()
 }
@@ -60,13 +61,21 @@ fn now(desk: State<'_, Desk>) -> Tray {
 #[derive(serde::Serialize)]
 struct Settings {
     starts: bool,
+    near: near::Nearby,
 }
 
 #[tauri::command(async)]
 fn settings(app: AppHandle) -> Settings {
     // Asked of the system each time, because people can change it there as well.
     let starts = app.autolaunch().is_enabled().unwrap_or(false);
-    Settings { starts }
+    let near = near::state();
+    Settings { starts, near }
+}
+
+/// Whether computers in the same network and this one pass files to each other.
+#[tauri::command(async)]
+fn direct(desk: State<'_, Desk>, on: bool) {
+    desk.pass_directly(on);
 }
 
 /// Whether the app starts with the computer.
@@ -129,6 +138,7 @@ fn do_it(app: AppHandle, desk: &Desk, what: Does) -> Done {
         Does::LetGo { folder } => return desk.let_go(folder).inspect(|()| desk.look()),
         Does::PutAway { folder } => desk.engine()?.put_away(folder),
         Does::Again => desk.engine()?.again(),
+        Does::GiveBack => desk.engine()?.give_back(),
         Does::Dismiss { note } => desk.engine()?.dismiss(note),
     };
     desk.look();

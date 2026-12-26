@@ -4,6 +4,7 @@ use crate::settings::{EVERYBODY, Settings};
 use crate::{Home, Result};
 use nbk_link::words::jobs::Ask;
 use nbk_link::words::{Facts, Gives, Open, Who, what};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -17,9 +18,53 @@ pub struct Rules {
 #[derive(Debug)]
 struct Now {
     settings: Result<Settings>,
-    /// Which ID was behind a handle when it first asked for something. Somebody
-    /// else who is called the same later is somebody else.
-    people: BTreeMap<String, String>,
+    /// Who was behind a handle when it first asked for something. Somebody else who is
+    /// called the same later is somebody else, and so is whoever signs in to the same
+    /// avatar after them.
+    people: BTreeMap<String, Known>,
+}
+
+/// Who was behind a handle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Kept")]
+pub(crate) struct Known {
+    /// The avatar.
+    id: String,
+    /// Which person signed in to it, if the server said so. See [`Who::person`].
+    pub(crate) person: Option<String>,
+}
+
+/// The same, or only the ID, which was all there was at first.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    Id(String),
+    Whole { id: String, person: Option<String> },
+}
+
+impl From<Kept> for Known {
+    fn from(kept: Kept) -> Self {
+        let (id, person) = match kept {
+            Kept::Id(id) => (id, None),
+            Kept::Whole { id, person } => (id, person),
+        };
+        Self { id, person }
+    }
+}
+
+impl Known {
+    pub(crate) fn of(who: &Who) -> Self {
+        Self {
+            id: who.id.clone(),
+            person: who.person.clone(),
+        }
+    }
+
+    /// Whether this is the same avatar, with the same person, as far as anybody said.
+    pub(crate) fn is(&self, who: &Who) -> bool {
+        let same = self.person.is_none() || who.person.is_none() || self.person == who.person;
+        self.id == who.id && same
+    }
 }
 
 /// What somebody may do, for as long as the settings stay as they are.
@@ -78,13 +123,13 @@ impl Rules {
     /// computer in.
     pub fn knows(&self, who: &Who) -> Result<()> {
         let handle = who.handle.to_lowercase();
-        let bound = self.home.remember(&handle, &who.id)?;
+        let bound = self.home.remember(&handle, who)?;
         self.now().people.insert(handle, bound);
         Ok(())
     }
 
-    /// Whether somebody is on a list. A handle can be given to somebody else, and
-    /// an ID never is.
+    /// Whether somebody is on a list. A handle can be given to somebody else, and an
+    /// ID never is. Whoever writes an ID means that avatar, and not who signs in to it.
     fn is_on(now: &mut Now, home: &Home, list: &[String], who: &Who) -> Result<bool> {
         if who.id.is_empty() || who.handle.is_empty() {
             return Err("nobody said who asks".into());
@@ -98,20 +143,21 @@ impl Rules {
         }
         // The one we already know is ours needs no file. Otherwise the file decides,
         // so that two parts of the program agree and a reused handle is refused.
-        if now.people.get(&handle) == Some(&who.id) {
+        let known = now.people.get(&handle);
+        if known.is_some_and(|known| known.is(who) && known.person.is_some()) {
             return Ok(true);
         }
-        let bound = home.remember(&handle, &who.id)?;
-        now.people.insert(handle, bound.clone());
-        if bound == who.id {
-            Ok(true)
-        } else {
-            Err(format!(
+        let bound = home.remember(&handle, who)?;
+        let same = bound.is(who);
+        now.people.insert(handle, bound);
+        match same {
+            true => Ok(true),
+            false => Err(format!(
                 "{} was somebody else here before. If this is right, put {} in the settings of \
                  this computer",
                 called(who),
                 nbk_link::words::tidy(&who.id)
-            ))
+            )),
         }
     }
 

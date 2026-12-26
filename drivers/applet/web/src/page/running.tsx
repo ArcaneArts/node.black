@@ -55,7 +55,7 @@ export function Running({ node, app, places, me, users }: { node: Entry; app: Ap
       if (given || e.source !== box.contentWindow || e.data?.t !== 'here') return;
       given = true;
       const { users, colors } = now.current;
-      const open: ToFrame = { t: 'open', code: app.code, people: users.map(({ id, name }) => ({ id, name })), avatars: users.filter((one) => one.avatar).map((one) => one.id), me, colors, device };
+      const open: ToFrame = { t: 'open', code: app.code, people: users.map(({ id, name }) => ({ id, name })), me, colors, device };
       // Its origin is none, so there is no name to send it to.
       box.contentWindow?.postMessage(open, '*', [theirs]);
     };

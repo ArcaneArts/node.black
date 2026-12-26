@@ -274,7 +274,7 @@ pub fn write(s: &mut Script) {
             [("mika", 73), ("dana", 200)],
         ),
     ] {
-        let folder = format!("/users/{owner}/Messages");
+        let folder = format!("/avatars/{owner}/Messages");
         s.folder(s.at(days, 8, 50), owner, &folder);
         let path = format!("{folder}/{name}");
         let people = json!({ "people": [format!("{{{{user {other}}}}}")] });

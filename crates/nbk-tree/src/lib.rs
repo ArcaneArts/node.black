@@ -28,8 +28,10 @@ mod host;
 mod ids;
 mod jobs;
 mod keys;
+mod later;
 mod links;
 mod live;
+mod near;
 mod nodes;
 mod notices;
 mod older;
@@ -97,9 +99,9 @@ pub struct Setup {
 pub struct Kinds {
     /// The top of the tree, and every plain folder.
     pub top: String,
-    /// The folder that every account is in.
+    /// The folder that every avatar is in.
     pub users: String,
-    /// An account.
+    /// An avatar.
     pub user: String,
     /// A file whose ending no driver knows.
     pub file: String,
@@ -141,6 +143,10 @@ pub(crate) struct Inner {
     safe: OnceLock<Arc<dyn Safekeeping>>,
     /// Whether the disk with all of it is still there.
     disk: disk::Watched,
+    /// Another one each time a tree is opened.
+    this_start: String,
+    /// See `mark_key`.
+    mark_key: Mutex<Option<String>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

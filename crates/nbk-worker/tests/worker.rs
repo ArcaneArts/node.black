@@ -35,6 +35,7 @@ fn who(handle: &str) -> Who {
         id: format!("id-{handle}"),
         handle: handle.into(),
         name: handle.to_uppercase(),
+        person: Some(format!("person-{handle}")),
     }
 }
 
@@ -175,6 +176,53 @@ async fn somebody_else_with_the_same_name_is_somebody_else() {
     other.who.id = "id-another".into();
     let why = both.ask(other).await.unwrap_err();
     assert!(why.contains("somebody else"), "{why}");
+}
+
+/// Sam wrote `to = ["sam"]` and meant themselves. Later somebody else signs in to that
+/// avatar, or nobody does and an AI works as it.
+#[tokio::test]
+async fn whoever_signs_in_to_the_same_avatar_later_is_somebody_else() {
+    let both = Both::new(SAM).await;
+    let as_sam = |person: &str| {
+        let mut open = open(what::TERMINAL, "sam");
+        open.who.person = Some(person.into());
+        open
+    };
+    both.ask(as_sam("one")).await.unwrap();
+    for person in ["two", ""] {
+        let why = both.ask(as_sam(person)).await.unwrap_err();
+        assert!(why.contains("put id-sam in the settings"), "{why}");
+    }
+    both.ask(as_sam("one")).await.unwrap();
+    // By its ID, the avatar itself is meant, whoever signs in to it.
+    let mut lee = open(what::TERMINAL, "lee");
+    for person in ["one", "two"] {
+        lee.who.person = Some(person.into());
+        both.ask(lee.clone()).await.unwrap();
+    }
+}
+
+/// What a computer kept before there were persons in it, and a server from then.
+#[tokio::test]
+async fn a_computer_that_only_knows_the_avatar_learns_the_person() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::open(folder.path()).unwrap();
+    std::fs::write(home.settings(), SAM).unwrap();
+    std::fs::write(folder.path().join("people.json"), r#"{"sam": "id-sam"}"#).unwrap();
+    let rules = Rules::open(&home).unwrap();
+    let may = |person: Option<&str>| {
+        let mut open = open(what::TERMINAL, "sam");
+        open.who.person = person.map(str::to_owned);
+        rules.may(&open).map(drop)
+    };
+    may(None).unwrap();
+    may(Some("one")).unwrap();
+    assert!(may(Some("two")).is_err());
+    // It is on the disk, and not only in the program.
+    let rules = Rules::open(&home).unwrap();
+    let mut open = open(what::TERMINAL, "sam");
+    open.who.person = Some("two".into());
+    assert!(rules.may(&open).is_err());
 }
 
 #[tokio::test]

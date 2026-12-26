@@ -168,7 +168,7 @@ export function PickOne({ label, options, value, onPick, clears = false, none = 
   );
 }
 
-/** People and avatars, one or several. */
+/** Avatars, one or several. */
 export function PickPerson({ label, people, value, onPick, several = false, onDone, why, not }: {
   label: string;
   /** The IDs of everyone who could be picked. */
@@ -185,8 +185,7 @@ export function PickPerson({ label, people, value, onPick, several = false, onDo
 }) {
   const { person, me } = useHost();
   const options = useMemo(() => people.map((id): Pickable => {
-    const { name, is } = person(id);
-    return { id, name, face: id, note: id === me ? 'You' : is === 'avatar' ? 'Avatar' : undefined, not: why?.(id) };
+    return { id, name: person(id).name, face: id, note: id === me ? 'You' : undefined, not: why?.(id) };
   }).sort((a, b) => Number(a.not !== undefined) - Number(b.not !== undefined)), [people, person, me, why]);
   const names = value.map((id) => person(id).name);
   const [first] = value;

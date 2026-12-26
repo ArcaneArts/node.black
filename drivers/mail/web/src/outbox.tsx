@@ -26,7 +26,7 @@ function shortOut(out: Out, moment: (at: number) => string, name: string): strin
 export function Outbox({ inboxes, onEdit, onDraft }: { inboxes: readonly Entry[]; onEdit: (inbox: Entry, out: Out) => void; onDraft: (inbox: Entry, record: NodeRecord) => void }) {
   const client = useClient();
   const { moment, ago } = useWords();
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const of = (kind: string, by: string) => inboxes.map((one) => ({ ref: one.ref, query: { kind, sort: [{ field: by, down: true }], limit: 100 } }));
   const outs = useAskAll('query', of('outgoing', 'at')).flatMap(({ data }, i) => (data?.items ?? []).map((one): Going => {
     const out = outOf(one);

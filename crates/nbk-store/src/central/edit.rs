@@ -254,7 +254,7 @@ fn share(conn: &Connection, node: &str, user: &str, new: Option<Share>) -> Resul
 }
 
 fn account(conn: &Connection, node: &str, new: Option<Account>) -> Result<Option<Account>> {
-    let sql = "SELECT avatar, disabled FROM users WHERE node = ?1";
+    let sql = "SELECT disabled FROM users WHERE node = ?1";
     let was = conn
         .query_row(sql, [node], super::read::account)
         .optional()?;
@@ -264,9 +264,10 @@ fn account(conn: &Connection, node: &str, new: Option<Account>) -> Result<Option
             conn.execute("DELETE FROM users WHERE node = ?1", [node])?;
         }
         Some(account) => {
-            let sql = "INSERT INTO users VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET
-                       avatar = excluded.avatar, disabled = excluded.disabled";
-            conn.execute(sql, params![node, account.avatar, account.disabled])?;
+            // There were two kinds once, and the column for that is still there.
+            let sql = "INSERT INTO users (node, avatar, disabled) VALUES (?1, 0, ?2)
+                       ON CONFLICT DO UPDATE SET disabled = excluded.disabled";
+            conn.execute(sql, params![node, account.disabled])?;
         }
     }
     Ok(was)

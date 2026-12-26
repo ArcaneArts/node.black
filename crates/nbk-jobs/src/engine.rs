@@ -6,7 +6,6 @@ use nbk_core::{Error, Level, NodeId, Result, Time};
 use nbk_dial::Here;
 use nbk_link::words::{Having, Hello, jobs::Ask, tag, what};
 use nbk_link::words::{Open, Who};
-use nbk_tree::Asker;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -539,17 +538,6 @@ pub(crate) fn tags(all: &[String]) -> Result<Vec<String>> {
     out.sort();
     out.dedup();
     Ok(out)
-}
-
-/// The same person, to be asked for by the core.
-pub(crate) fn caller(who: &Asker) -> nbk_core::Caller {
-    nbk_core::Caller {
-        user: who.user.clone(),
-        connection: who.through.clone(),
-        really: None,
-        zone: None,
-        proved: None,
-    }
 }
 
 #[cfg(test)]

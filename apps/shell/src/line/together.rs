@@ -1,6 +1,6 @@
 //! One sign-in for all of our apps on a phone. Whoever signs in leaves it for the others, and an app in
 //! which nobody is signed in offers to go on with it. It is one key, so signing out in one of them
-//! signs out all of them, and an account has one line for the phone.
+//! signs out all of them, and an avatar has one line for the phone.
 
 use super::{Fail, Line, Now, Place, Reply, file, keys};
 use serde::{Deserialize, Serialize};

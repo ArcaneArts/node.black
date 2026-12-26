@@ -42,6 +42,10 @@ pub struct Who {
     pub handle: String,
     /// What people call it. Anybody can choose any.
     pub name: String,
+    /// Which person signs in to it: letters that are others for every other person,
+    /// and nothing if nobody does. A server from before this says none of it.
+    #[serde(default)]
+    pub person: Option<String>,
 }
 
 /// What a computer says about itself, once it is connected and whenever it

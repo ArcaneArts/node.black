@@ -23,7 +23,7 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 
 | Step | Do | Then |
 | --- | --- | --- |
-| APP-12 | Connect an AI to your account, with Write in a folder that has a table. Tell it in your own words what app you want for it | It makes a file that ends in `.applet`, tries it by itself and corrects it |
+| APP-12 | Connect an AI to an avatar of its own, and give that Write in a folder that has a table. Tell it in your own words what app you want for it | It makes a file that ends in `.applet`, tries it by itself and corrects it |
 | APP-13 | Open it, and tell the AI what should be different | The open app changes in front of you. It asks again only if it wants another place |
 | APP-14 | Press the button with the angle brackets | How the app is written, with its history at the bottom like any text |
 | APP-15 | In a folder press "Add", then "App". Open it | It says what to tell your AI. "Start with an example" makes an app that counts |
@@ -36,7 +36,7 @@ Lee has opened and allowed `out today` for these. Sam changes its code with the 
 | --- | --- | --- |
 | APP-16 | As Sam, change a word that the app shows, such as `Nobody is out` | Lee sees the new word, and a line at the top: Sam changed this app, and when |
 | APP-17 | As Sam, add `bugs: { at: '/booking/bugs' },` below the first line | Lee's app stops, and Lee is asked again |
-| APP-18 | Add `dana: { at: '/users/dana' },` as well | It is on the list that Lee sees, gray, with why it cannot be used |
+| APP-18 | Add `dana: { at: '/avatars/dana' },` as well | It is on the list that Lee sees, gray, with why it cannot be used |
 | APP-19 | Add `useEffect(() => { act('rows', 'add', { title: 'x', start: today() }); }, []);` in front of `const midnight`, and open the app | Nothing is added. It says that something can only change right after somebody pressed something |
 | APP-20 | Put `fetch('https://example.org');` in that place | The app says on which line it has a mistake, because there is no `fetch` |
 | APP-21 | Leave out a bracket | The page says what is wrong and on which line, with a way to the code |

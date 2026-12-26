@@ -53,7 +53,10 @@ export interface Seed {
   picture?: string | undefined;
   shares?: Record<string, Share> | undefined;
   limited?: boolean | undefined;
-  avatar?: boolean | undefined;
+  /** Nobody signs in to this avatar, so the Admins of its folder look after it. */
+  free?: boolean | undefined;
+  /** Since when it is the person who signs in to it now. */
+  came?: number | undefined;
   /** What people call a user. The name of the node is their handle. */
   called?: string | undefined;
   status?: Answer<'get_status'> | undefined;
@@ -130,7 +133,8 @@ interface Node {
   inside: number;
   shares: Map<string, Share>;
   limited: boolean;
-  avatar: boolean;
+  free: boolean;
+  came?: number | undefined;
   off?: boolean;
   /** Was removed. History still says their name. */
   gone?: boolean;
@@ -194,6 +198,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const onlineTells = new Set<() => void>();
   /** Servers in the network at home that an Admin allowed. */
   let allowed: string[] = [];
+  /** When the last backup was made. */
+  let backed = now() - 25 * 60_000;
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
@@ -236,7 +242,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       ?? [{ rev: 1, by: seed.by ?? me, at, text: seed.text, picture: seed.picture, bytes: seed.bytes ?? (seed.text === undefined ? undefined : new TextEncoder().encode(seed.text).length) }];
     const node: Node = {
       id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: seed.made ?? versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
-      shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
+      shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, free: seed.free ?? false, called: seed.called, link: undefined, trashed: undefined,
       records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), own: new Map(Object.entries(seed.personal ?? {}).map(([user, all]) => [user, new Map(all.map((one) => [`${one.kind}/${one.id}`, one]))])), versions, scraped: seed.scraped, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
     };
     nodes.set(node.id, node);
@@ -278,7 +284,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     let above: Reach = { here: 0, below: 0, beside: 0 };
     for (const node of chain(id)) {
       let from = Math.max(above.below, holds(node) ? 0 : above.beside);
-      if (node.kind === 'user') from = node.id === user ? (node.avatar ? 2 : 3) : 0;
+      if (node.kind === 'user') from = node.id === user ? 3 : 0;
       else if (node.limited) from = from === 3 ? 3 : 0;
       const share = node.shares.get(user);
       const given = live(share);
@@ -336,7 +342,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   const userName = (id: string) => {
     const node = nodes.get(id);
-    return { id, name: node?.called ?? node?.name ?? id, avatar: node?.avatar ?? false };
+    return { id, name: node?.called ?? node?.name ?? id };
   };
   function whoIs(id: string, through?: string): Who {
     return { user: userName(id), through: through ? { id: through, name: through } : null, really: null };
@@ -525,7 +531,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         const found = share(user.id, up);
         if (found && !(found.only_here && holds(node)) && (!above || RANK[found.level] >= RANK[above.share.level])) above = { share: found, from: levelOf(up.id) ? crumb(up) : null };
       }
-      const connects = user.avatar ? [...user.shares].filter(([, one]) => one.level === 'admin').map(([id]) => userName(id)) : [];
+      const connects = user.free ? [...user.shares].filter(([, one]) => one.level === 'admin').map(([id]) => userName(id)) : [];
       const has = { user: userName(user.id), owner: way.some((one) => one.id === user.id), here, above, connects };
       const level = levelOf(node.id, user.id);
       if (level) out.push({ ...has, level });
@@ -536,12 +542,14 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
   const openLinks: (OpenLink & { on: boolean })[] = [];
   const statuses = new Map<string, NonNullable<Answer<'me'>['user']['status']>>();
+  /** What is connected to an avatar over MCP. There is one, or none. */
+  const mcpOf = (user: string) => connections.find((one) => one.user === user && one.kind === 'mcp' && one.on);
   const userOf = (node: Node): Answer<'me'>['user'] => {
     const status = statuses.get(node.id);
     return {
-      id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.gone ? 'gone' : node.off ? 'off' : 'on', picture: null, made: node.made,
+      id: node.id, handle: node.name, name: node.called ?? node.name, person: !node.free, since: node.free ? null : (node.came ?? 0), mcp: mcpOf(node.id) !== undefined, state: node.gone ? 'gone' : node.off ? 'off' : node.free && !mcpOf(node.id) ? 'new' : 'on', picture: null, made: node.made,
       status: status && (status.until === null || now() < status.until) ? status : null, quiet: (listens(node.id).until ?? 0) > now(),
-      connects: node.avatar ? [...node.shares].filter(([, share]) => share.level === 'admin').map(([id]) => userName(id)) : [],
+      connects: node.free ? [...node.shares].filter(([, share]) => share.level === 'admin').map(([id]) => userName(id)) : [],
     };
   };
   const peopleChanged = () => { for (const watcher of watchers) queueMicrotask(() => watcher.hear({ type: 'people' })); };
@@ -605,7 +613,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
 
   const connectionOf = (one: PlayedConnection): Connection => ({ id: one.id, kind: one.kind, name: one.name, user: userName(one.user), made: one.made, made_by: userName(one.by), used: one.used, until: one.until ?? null, on: one.on, limits: { level: one.level, only: one.only } });
-  /** Whoever may look after an account: that user, and the Admins of its node. */
+  /** Whoever may look after an avatar: whoever it is, and the Admins of its folder. */
   const looksAfter = (user: string): Node => {
     const node = nodes.get(user) ?? [...nodes.values()].find((one) => one.kind === 'user' && one.name === user);
     if (!node || node.kind !== 'user' || node.gone) return fail({ error: 'not_found', what: user });
@@ -613,7 +621,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (node.id !== caller && reach(node.id, caller) < 3 && (users === null || reach(users, caller) < 3)) return fail({ error: 'no_access', needs: 'admin' });
     return node;
   };
-  /** Turning an account off, and letting somebody in, is for whoever manages all of them. */
+  /** Turning an avatar off, and letting somebody in, is for whoever manages all of them. */
   const managed = (user: string): Node => {
     const node = looksAfter(user);
     if (node.parent === null || reach(node.parent, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
@@ -744,6 +752,21 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
       else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
+    },
+    get_backups: () => {
+      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      return {
+        key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [],
+        places: [
+          { path: '/mnt/copies/tidewater', every: 60, good: backed, states: 41, failing: null },
+          { path: '/Volumes/Drawer/tidewater', every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: '/Volumes/Drawer: is that connected?' } },
+        ],
+      };
+    },
+    backup_now: () => {
+      backed = now();
+      return {};
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
@@ -913,7 +936,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
       return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length, ...zoneOf(caller), ssh: { port: 4722, fingerprint: 'SHA256:jT8GDMZybA61kbQadQhRvMy2iXW6rmYht1x7xMkqWDs', key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ' } };
     },
-    users: ({ text, gone, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (gone || !one.gone) && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
+    avatars: ({ text, gone, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (gone || !one.gone) && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
     history: ({ ref, after, limit }) => {
       const node = need(ref, 'read');
       const [first] = node.versions;
@@ -929,13 +952,41 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         // Numbers are in the history of a node. This is only what was said.
         .map(({ it }) => ({ ...it, change: null, what: 'nothing' as const, rev: null, can_undo: false })).sort((a, b) => b.at - a.at), after, limit);
     },
-    connections: ({ user }) => connections.filter((one) => one.user === looksAfter(user ?? caller).id).map(connectionOf),
+    connections: ({ user }) => connections.filter((one) => !one.over && one.user === looksAfter(user ?? caller).id).map(connectionOf),
     connect: ({ name, kind, level, only, until, user }) => {
       const on = looksAfter(user ?? caller);
-      const one: PlayedConnection = { id: `with${(made += 1)}`, user: on.id, name, kind, by: caller, level: level === 'admin' && kind !== 'device' ? 'write' : level, only: only?.map((each) => find1(each).id) ?? null, made: now(), used: null, on: true, until: until ?? null };
+      if (kind === 'mcp' && (level || only)) fail({ error: 'bad_input', field: 'level', why: 'is only for a key. For less, make another avatar' });
+      const one: PlayedConnection = { id: `with${(made += 1)}`, user: on.id, name, kind, by: caller, level: level ?? 'admin', only: only?.map((each) => find1(each).id) ?? null, made: now(), used: null, on: true, until: until ?? null };
+      const before = kind === 'mcp' ? mcpOf(on.id) : undefined;
+      if (before) before.on = false;
       connections.push(one);
       did(on, 'account', 'connected {name}', { name }, () => { one.on = false; });
+      peopleChanged();
       return { connection: connectionOf(one), key: `nbk_${'4mT9wQzL7vXc2RkEo8JhYs5BnAf3UdPg'}` };
+    },
+    take_way_in: ({ user, way, to: other }) => {
+      const from = looksAfter(user ?? caller);
+      const to = other ? looksAfter(other) : undefined;
+      const mcp = mcpOf(from.id);
+      if (way === 'mcp' ? !mcp : from.free) fail({ error: 'refused', why: `${from.called ?? from.name} has no such way in` });
+      if (to && (way === 'mcp' ? mcpOf(to.id) : !to.free)) fail({ error: 'refused', why: `${to.called ?? to.name} has one already. Take that off first` });
+      if (way === 'mcp' && mcp) {
+        const { over: _, ...same } = mcp;
+        Object.assign(mcp, { on: false, over: true });
+        if (to) connections.push({ ...same, id: `with${(made += 1)}`, user: to.id, by: caller, on: true, opened: {}, changed: [] });
+      } else {
+        for (const one of connections) if (one.user === from.id && (one.kind === 'device' || one.kind === 'browser')) one.on = false;
+        from.free = true;
+        if (to) {
+          to.free = false;
+          to.came = now();
+          to.shares.clear();
+          from.shares.set(to.id, { level: 'admin', only_here: false, until: null });
+        }
+      }
+      did(from, 'account', way === 'mcp' ? 'took off what was connected over MCP' : 'took off what a person signs in with', {}, () => {});
+      peopleChanged();
+      return userOf(from);
     },
     add_ssh_key: ({ public_key, name, level, only, until, user }) => {
       const on = looksAfter(user ?? caller);
@@ -949,6 +1000,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     set_connection: ({ id, name, level, only, on }) => {
       const one = played(id);
+      if (one.kind === 'mcp' && (level || only)) fail({ error: 'bad_input', field: 'level', why: 'is only for a key' });
+      if (on && one.kind === 'mcp' && mcpOf(one.user) && mcpOf(one.user) !== one) fail({ error: 'refused', why: 'something else is connected over MCP, or this was taken off for good' });
       const was = { ...one };
       if (name) one.name = name;
       if (level) one.level = level;
@@ -960,26 +1013,25 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     opened_by: ({ user, through: by, since, after, limit }) => {
       const on = looksAfter(user ?? caller);
       const all = connections.filter((one) => one.user === on.id && (!by || one.id === by)).flatMap((one) => openedIn(one, now()).map((each) => ({
-        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, did: null, who: whoIs(one.user, one.name),
+        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, did: null, who: whoIs(one.user, one.kind === 'mcp' ? undefined : one.name),
         ref: refOf([...nodes.values()].find((node) => node.parent === each.in && node.name === each.name)?.id ?? each.in),
         ...(nodes.has(each.in) && { above: crumbsOf(each.in) }),
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
       return page(all, after, limit);
     },
-    add_user: ({ name, handle, avatar }) => {
+    add_avatar: ({ name, handle }) => {
       const folder = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user')) as Node;
-      if (reach(folder.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
       checkName(name);
       const free = freeName(folder.id, handle ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), false);
-      const node = add({ id: `made${(made += 1)}`, name: free, called: name, kind: 'user', parent: folder.id, by: caller, at: now(), avatar: avatar ?? false, shares: avatar ? { [caller]: { level: 'admin', only_here: false, until: null } } : {} });
-      did(node, 'made', 'made the account {name}', { name });
+      const node = add({ id: `made${(made += 1)}`, name: free, called: name, kind: 'user', parent: folder.id, by: caller, at: now(), free: true, shares: { [caller]: { level: 'admin', only_here: false, until: null } } });
+      did(node, 'made', 'made the avatar {name}', { name });
       return userOf(node);
     },
-    remove_user: ({ user, to: other, preview }) => {
+    remove_avatar: ({ user, to: other, preview }) => {
       const [node, to] = [looksAfter(user), looksAfter(other)];
       if (reach(top().id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
       if (node.id === caller) fail({ error: 'refused', why: 'somebody else has to remove you' });
-      if (to.id === node.id || to.avatar || to.off) fail({ error: 'bad_input', field: 'to', why: 'choose another person, who can use their account' });
+      if (to.id === node.id || to.off) fail({ error: 'bad_input', field: 'to', why: 'choose another avatar, which can be used' });
       const inside = listOf(node.id).map((id) => nodes.get(id) as Node);
       const shared = [...nodes.values()].filter((one) => one.id !== node.id && one.shares.has(node.id));
       // Not at the top, and not in what belongs to somebody else.
@@ -993,7 +1045,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (preview) return answer;
       const [parent, was] = [node.parent, shared.map((one) => new Map(one.shares))];
       const folder = inside.length === 0 ? undefined : add({ id: `made${(made += 1)}`, name: freeName(to.id, `From ${node.called ?? node.name}`, true), kind: 'folder', parent: to.id, by: caller, at: now(), limited: true });
-      did(node, 'account', 'removed the account {name}', { name: node.called ?? node.name }, () => {
+      did(node, 'account', 'removed the avatar {name}', { name: node.called ?? node.name }, () => {
         node.gone = false;
         place(node, parent);
         for (const one of inside) place(one, node.id);
@@ -1010,7 +1062,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return { ...answer, folder: folder ? entryOf(folder) : null };
     },
     invite: ({ user, days }) => ({ user: userOf(managed(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
-    set_user: ({ user, name, handle, zone }) => {
+    set_avatar: ({ user, name, handle, zone }) => {
       const node = nodes.get(user ?? caller) ?? fail({ error: 'not_found', what: 'this user' });
       if (node.id !== caller && levelOf(node.id) !== 'admin') fail({ error: 'no_access', needs: 'admin' });
       if (zone) {
@@ -1023,7 +1075,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'nothing', 'changed their account');
       return userOf(node);
     },
-    turn_user: ({ user, on }) => {
+    turn_avatar: ({ user, on }) => {
       const node = managed(user);
       node.off = !on;
       did(node, 'account', on ? 'turned the account on' : 'turned the account off', {}, () => { node.off = on; });
@@ -1221,7 +1273,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (!node) continue;
       change += 1;
       through.set(change, one.id);
-      log.push({ it: { change, ref: refOf(node.id), name: each.name, who: whoIs(one.user, one.name), at: each.at, what: 'contents', rev: null, said: [{ id: 'seed', text: `changed ${each.name}`, values: {}, holds: {} }], can_undo: true }, request: undefined, undo: () => {}, touches: node.id, who: one.user, since: each.since ?? null });
+      log.push({ it: { change, ref: refOf(node.id), name: each.name, who: whoIs(one.user, one.kind === 'mcp' ? undefined : one.name), at: each.at, what: 'contents', rev: null, said: [{ id: 'seed', text: `changed ${each.name}`, values: {}, holds: {} }], can_undo: true }, request: undefined, undo: () => {}, touches: node.id, who: one.user, since: each.since ?? null });
     }
   }
 

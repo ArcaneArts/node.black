@@ -92,6 +92,7 @@ impl Rig {
                 id: "id-of-sam".into(),
                 handle: "sam".into(),
                 name: "Sam".into(),
+                person: None,
             },
             ask: json!({}),
         };
@@ -486,6 +487,7 @@ async fn nobody_gets_to_the_folder_of_the_program() {
             id: "id-of-sam".into(),
             handle: "sam".into(),
             name: String::new(),
+            person: None,
         },
         ask: json!({}),
     };

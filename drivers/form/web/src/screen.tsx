@@ -71,7 +71,7 @@ function Answers({ node, may, count }: { node: Entry; may: boolean; count: numbe
   const [text, setText] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const { records, more, loading } = useRecords(node.ref, { kind: 'answer', sort: [{ field: 'at', down: true }], limit });
-  const { data: users } = useAsk('users', { gone: true });
+  const { data: users } = useAsk('avatars', { gone: true });
   const { data: bell } = useAsk('query', { ref: node.ref, query: { kind: 'bell', limit: 1 } });
   const { data: abouts } = useAsk('query', { ref: node.ref, query: { kind: 'about', limit: 1 } });
   const me = useMe();

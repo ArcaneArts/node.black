@@ -94,7 +94,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    Caller {
+        // They just did.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {
@@ -180,11 +184,25 @@ impl Stage {
     }
 
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();
         enter(self.dials.tree(), code.as_str().unwrap()).await
+    }
+
+    /// Somebody new signs in to an avatar that nobody does.
+    pub async fn comes_to(&self, user: &str) -> Caller {
+        let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
+        enter(self.dials.tree(), code.as_str().unwrap()).await
+    }
+
+    /// An AI on somebody's avatar.
+    pub async fn ai(&self, who: &Caller) -> Caller {
+        let new = json!({ "name": "Claude", "kind": "mcp" });
+        let key = self.ok(who, "connect", new).await["key"].clone();
+        let tree = self.dials.tree();
+        tree.enter(key.as_str().unwrap(), None).await.unwrap()
     }
 
     pub async fn make_as(&self, who: &Caller, folder: &str, name: &str, kind: &str) -> String {

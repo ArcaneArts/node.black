@@ -39,7 +39,7 @@ export function Below({ node, at }: { node: Entry; at: Exclude<Part, { kind: 'no
 export function AnswerPage({ node, answer }: { node: Entry; answer: NodeRecord }) {
   const address = useAddress();
   const { weekday, clock } = useWords();
-  const { data: people } = useAsk('users', { gone: true });
+  const { data: people } = useAsk('avatars', { gone: true });
   const remove = useRemoving(node);
   const back = { to: address(node), name: node.name };
   const by = people?.items.find((one) => one.id === answer.fields.by)?.name;

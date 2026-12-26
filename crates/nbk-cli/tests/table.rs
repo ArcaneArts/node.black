@@ -74,9 +74,17 @@ impl Server {
 
     /// Connects something to an account, and gives its key.
     fn connect(&self, user: &str, kind: &str, level: &str, only: Value) -> String {
-        let new = json!({"user": user, "name": "x", "kind": kind, "level": level, "only": only});
+        let new = connection(user, kind, level, only);
         let made = self.ok("connect", new);
         made["key"].as_str().expect("a key").to_owned()
+    }
+}
+
+/// What to connect. Only a key can have less than its avatar.
+fn connection(user: &str, kind: &str, level: &str, only: Value) -> Value {
+    match kind {
+        "key" => json!({"user": user, "name": "x", "kind": kind, "level": level, "only": only}),
+        _ => json!({"user": user, "name": "x", "kind": kind}),
     }
 }
 
@@ -85,8 +93,8 @@ struct Caller<'a> {
     server: &'a Server,
     name: &'static str,
     key: String,
-    /// Where an AI of theirs goes in.
-    mcp: &'static str,
+    /// Whether this is an AI. Then its key opens `/mcp` as well, and no other does.
+    mcp: bool,
     line: WebSocket<TcpStream>,
 }
 
@@ -94,7 +102,7 @@ struct Caller<'a> {
 type Said = Result<(), String>;
 
 impl<'a> Caller<'a> {
-    fn new(server: &'a Server, name: &'static str, key: String, mcp: &'static str) -> Self {
+    fn new(server: &'a Server, name: &'static str, key: String, mcp: bool) -> Self {
         let host = server.address.trim_start_matches("http://");
         let ask = format!("ws://{host}/v1/live");
         let mut ask = ask.into_client_request().expect("an address");
@@ -157,8 +165,12 @@ impl<'a> Caller<'a> {
             ("mcp-method", "tools/call"),
             ("mcp-name", tool.as_str()),
         ];
-        let url = format!("{}{}", self.server.address, self.mcp);
+        let url = format!("{}/mcp", self.server.address);
         let (status, got) = post(&url, &self.key, &headers, &body);
+        if !self.mcp {
+            assert_eq!(status, 401, "{}: {got}", self.name);
+            return Err("not here".into());
+        }
         assert_eq!(status, 200, "{}: {got}", self.name);
         let result = &got["result"];
         let text = result["content"][0]["text"].as_str().unwrap_or_default();
@@ -191,9 +203,9 @@ fn every_door_says_the_same() {
     server.ok("limit", json!({"ref": "/work/pay", "on": true}));
     // Ghost is only there to be given something.
     for name in ["Dana", "Lee", "Eve", "Ghost"] {
-        server.ok("add_user", json!({"name": name}));
+        server.ok("add_avatar", json!({"name": name}));
     }
-    server.ok("add_user", json!({"name": "Bot", "avatar": true}));
+    server.ok("add_avatar", json!({"name": "Bot"}));
     for (at, user, level) in [
         ("/work", "dana", "write"),
         ("/work/pay", "lee", "admin"),
@@ -207,34 +219,34 @@ fn every_door_says_the_same() {
         let code = server.ok("invite", json!({"user": user}))["code"].clone();
         let came = common::let_in(&server.address, code.as_str().expect("a code"));
         let key = came["key"].as_str().expect("a key").to_owned();
-        let new = json!({"name": "x", "kind": kind, "level": level, "only": only});
+        let new = connection(user, kind, level, only);
         let made = post(&format!("{}/v1/connect", server.address), &key, &[], &new).1;
         made["key"].as_str().expect("a key").to_owned()
     };
 
     // Nothing, Read, Write or Admin, for each of the places.
     let sam_key = server.connect("sam", "key", "admin", Value::Null);
-    let sam_ai = server.connect("sam", "ai", "admin", Value::Null);
-    let bot = server.connect("bot", "ai", "write", Value::Null);
+    let sam_ai = server.connect("sam", "mcp", "admin", Value::Null);
+    let bot = server.connect("bot", "mcp", "admin", Value::Null);
     let dana = own("dana", "key", "admin", Value::Null);
     let table = [
-        ("Sam, by a script", sam_key, "/mcp", "aaaaa"),
-        // An AI on the account of a person is never Admin.
-        ("Sam's AI", sam_ai, "/mcp", "wwwww"),
-        ("Dana", dana, "/mcp", "-ww--"),
+        ("Sam, by a script", sam_key, false, "aaaaa"),
+        // What comes over MCP can do what its avatar can.
+        ("Sam's AI", sam_ai, true, "aaaaa"),
+        ("Dana", dana, false, "-ww--"),
         (
             "Lee's AI",
-            own("lee", "ai", "admin", Value::Null),
-            "/mcp",
-            "---w-",
+            own("lee", "mcp", "admin", Value::Null),
+            true,
+            "---a-",
         ),
         (
             "Eve",
             own("eve", "key", "admin", Value::Null),
-            "/mcp",
+            false,
             "-----",
         ),
-        ("Bot", bot, "/mcp/bot", "-rr--"),
+        ("Bot", bot, true, "-rr--"),
     ];
     let mut wrong = Vec::new();
     for (name, key, mcp, levels) in table {
@@ -266,7 +278,10 @@ fn every_door_says_the_same() {
                     ("MCP", caller.over_mcp(op, &input)),
                 ];
                 for (door, got) in said {
-                    if got != want && !(door == "MCP" && begins) {
+                    let mcp = door == "MCP";
+                    if mcp && !caller.mcp {
+                        assert_eq!(got, Err("not here".into()));
+                    } else if got != want && !(mcp && begins) {
                         wrong.push(format!("{name}, {op} {at} over {door}: {got:?}"));
                     }
                 }

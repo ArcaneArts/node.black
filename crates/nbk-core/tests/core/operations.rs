@@ -155,7 +155,7 @@ fn a_mistake_names_the_field() {
         (field.as_str(), why.as_str()),
         ("hours[0].to", "is required")
     );
-    let input = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/", "api"] });
+    let input = json!({ "name": "x", "kind": "key", "level": "read", "only": ["/", "api"] });
     let (field, _) = wrong("connect", input);
     assert_eq!(field, "only[1]");
     let (field, _) = wrong("get", json!("/"));
@@ -204,6 +204,20 @@ fn times_say_what_they_count() {
             assert_eq!(says, is_time, "{}.{name}: {about}", op.id);
         }
     }
+}
+
+/// They are written for people who read our code, too. A link in there leads
+/// nowhere for anybody else.
+#[test]
+fn what_is_said_has_no_links_into_the_code() {
+    for op in OPERATIONS {
+        let schema = op.input_schema().to_string();
+        assert!(!schema.contains("[`"), "{}: {schema}", op.id);
+    }
+    let all = catalog().to_string();
+    assert!(!all.contains("[`") && !all.contains("](crate::"), "{all}");
+    // What is said around it stays.
+    assert!(all.contains("A moment, as `Time`."));
 }
 
 /// Nothing is left out of an answer, so clients need not check for it.

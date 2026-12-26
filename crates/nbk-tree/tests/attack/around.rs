@@ -11,7 +11,7 @@ async fn undo(ground: &Ground, who: &nbk_core::Caller, change: &Value) -> Result
 /// Carries something home as Sam and takes that back at once. Gives the change
 /// that took it back.
 async fn there_and_back(ground: &Ground, sam: &nbk_core::Caller, at: &str) -> Value {
-    let home = json!({ "ref": at, "to": "/users/sam" });
+    let home = json!({ "ref": at, "to": "/avatars/sam" });
     let moved = ground.send(sam, "move", home, Some("carry")).await;
     moved.unwrap();
     let undo = json!({ "changes": [], "requests": ["carry"] });

@@ -174,6 +174,7 @@ async fn open_pull(cx: &Cx, input: &Fields) -> Result<Outcome> {
     pull = pull
         .with("number", last.unwrap_or(0) + 1)
         .with("author", me)
+        .with(MARK, cx.caller.mark.as_str())
         .with("into", into)
         .with("head", head.to_string())
         .with("state", "open")

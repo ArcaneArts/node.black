@@ -336,7 +336,6 @@ async fn it_does_what_it_was_told_and_signs_it() {
     let last = &history["items"][0];
     assert_eq!(last["who"]["user"]["name"], "Dana");
     assert_eq!(last["who"]["through"]["name"], "Mail to bugs");
-
     // One request takes it back, by the numbers it wrote down.
     let notes = it.records(&it.robot, "note").await;
     let changes = notes[0]["fields"]["ran"]["changes"].clone();
@@ -348,6 +347,24 @@ async fn it_does_what_it_was_told_and_signs_it() {
         .ok(&it.stage.dana, "undo", json!({ "changes": changes }))
         .await;
     assert_eq!(it.count(&it.bugs).await, 0);
+}
+
+/// It works for Dana and is not Dana. What Dana does themselves is no news to them.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_it_works_for_hears_what_it_does() {
+    let it = Scene::new().await;
+    let dana = &it.stage.dana;
+    let tell = json!({ "ref": it.bugs, "action": "tell", "input": { "to": "everyone" } });
+    let told = async || {
+        let all = it.stage.ok(dana, "notices", json!({})).await;
+        all.to_string().contains("A boat")
+    };
+    it.stage.ok(dana, "call", tell.clone()).await;
+    assert!(!told().await);
+    it.teach(dana, "say", &tell).await;
+    it.on().await;
+    it.mail().await;
+    assert!(told().await);
 }
 
 /// The first thing somebody would try: change what it does, and let it use what
@@ -484,7 +501,7 @@ async fn it_stays_in_its_places_and_below_admin() {
         ("a", "call", add(&it.legal, "x")),
         ("b", "get", json!({ "ref": it.legal })),
         ("c", "share", share.clone()),
-        ("d", "add_user", json!({ "name": "Eve" })),
+        ("d", "add_avatar", json!({ "name": "Eve" })),
         (
             "e",
             "connect",
@@ -567,25 +584,19 @@ async fn it_ends_when_they_do() {
     it.stage.share("/shared", "lee", "write").await;
     assert_eq!(it.stopped().await, Value::Null);
     let off = json!({ "user": "lee", "on": false });
-    it.stage.ok(&it.stage.dana, "turn_user", off).await;
+    it.stage.ok(&it.stage.dana, "turn_avatar", off).await;
     assert_eq!(it.stopped().await, "gone");
     it.does_nothing().await;
 
-    // An AI on somebody's account has only some folders, and can be cut off.
+    // A key has only some folders, and can be cut off.
     let only = ["/shared", it.support.as_str()];
-    let ai = it
-        .stage
-        .connected(&it.stage.dana, None, "write", Some(&only))
-        .await;
+    let ai = it.stage.key(&it.stage.dana, "write", Some(&only)).await;
     let refused = it.act(&ai, "on", places.clone()).await;
     assert!(
         matches!(refused, Err(Error::NoAccess { .. })),
         "{refused:?}"
     );
-    let ai = it
-        .stage
-        .connected(&it.stage.dana, None, "write", None)
-        .await;
+    let ai = it.stage.key(&it.stage.dana, "write", None).await;
     it.act(&ai, "on", places).await.unwrap();
     let now = it.count(&it.bugs).await;
     it.mail().await;
@@ -614,7 +625,7 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     let refused = it.act(&as_dana, "on", places.clone()).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
 
-    // An avatar only for its Admins, as long as they are.
+    // Another avatar only for whoever looks after it, as long as they do.
     it.stage.avatar("Post").await;
     for at in ["/shared", &it.support, &it.bugs] {
         it.stage.share(at, "post", "write").await;
@@ -625,7 +636,7 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     let refused = it.act(&kay, "on", with.clone()).await;
     let needs = Level::Admin;
     assert_eq!(refused, Err(Error::NoAccess { needs }));
-    it.stage.share("/users/post", "kay", "admin").await;
+    it.stage.share("/avatars/post", "kay", "admin").await;
     // An avatar can be Admin somewhere. This is still not.
     it.stage.share(&it.bugs, "post", "admin").await;
     let clear = json!({ "ref": it.bugs, "action": "clear" });
@@ -639,7 +650,7 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
         .ok(&it.stage.dana, "history", json!({ "ref": it.bugs }))
         .await;
     assert_eq!(history["items"][0]["who"]["user"]["name"], "Post");
-    let gone = json!({ "ref": "/users/post", "user": "kay" });
+    let gone = json!({ "ref": "/avatars/post", "user": "kay" });
     it.stage.ok(&it.stage.dana, "unshare", gone).await;
     let top = json!({ "ref": "/", "user": "kay" });
     it.stage.ok(&it.stage.dana, "unshare", top).await;
@@ -647,11 +658,9 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     it.does_nothing().await;
 
     with["avatar"] = json!("jo");
+    // Jo signs in, so nobody else does anything as Jo.
     let refused = it.act(&it.stage.dana, "on", with).await;
-    assert!(
-        matches!(refused, Err(Error::BadInput { .. })),
-        "{refused:?}"
-    );
+    assert_eq!(refused, Err(Error::NoAccess { needs }));
 }
 
 /// Pressing a button on it gives nobody what Dana has either.
@@ -690,7 +699,7 @@ async fn by_hand_it_does_no_more_than_whoever_pressed() {
 async fn it_never_shares_or_connects_or_types_a_password() {
     let it = Scene::new().await;
     let connection = it.stage.dana.connection.clone();
-    let everywhere = json!({ "places": ["/", "/users", it.support, it.bugs] });
+    let everywhere = json!({ "places": ["/", "/avatars", it.support, it.bugs] });
     for (op, input) in [
         (
             "share",
@@ -709,8 +718,8 @@ async fn it_never_shares_or_connects_or_types_a_password() {
         ),
         ("set_settings", json!({ "ref": it.bugs, "own": { "n": 1 } })),
         ("invite", json!({ "user": "jo" })),
-        ("turn_user", json!({ "user": "jo", "on": false })),
-        ("remove_user", json!({ "user": "jo", "to": "dana" })),
+        ("turn_avatar", json!({ "user": "jo", "on": false })),
+        ("remove_avatar", json!({ "user": "jo", "to": "dana" })),
         ("delete", json!({ "ref": it.legal })),
         ("merge", json!({ "ref": it.bugs, "base": 0, "changes": [] })),
         // An action that asks for one.
@@ -779,12 +788,12 @@ async fn it_ends_with_whoever_is_removed() {
     let since = it.stage.now();
     it.stage.wait(1000);
     let remove = json!({ "user": "lee", "to": "dana" });
-    it.stage.ok(&it.stage.dana, "remove_user", remove).await;
+    it.stage.ok(&it.stage.dana, "remove_avatar", remove).await;
     it.does_nothing().await;
     let back = json!({ "since": since + 1 });
     it.stage.ok(&it.stage.dana, "undo_since", back).await;
     // Lee is really back, with an account that works.
-    let users = it.stage.ok(&it.stage.dana, "users", json!({})).await;
+    let users = it.stage.ok(&it.stage.dana, "avatars", json!({})).await;
     let mut all = users["items"].as_array().unwrap().iter();
     let there = all.find(|user| user["handle"] == "lee").unwrap();
     assert_eq!(there["state"], "on", "{there}");

@@ -1,5 +1,6 @@
 //! What somebody chose for themselves, such as their colors. It goes with the
-//! account and not with a device, and only they ever see it.
+//! avatar and not with a device, and only they ever see it. It is over when somebody
+//! else signs in to that avatar.
 //!
 //! Every name is kept by itself, with the moment it was chosen. So two devices
 //! that were both away can each bring what they have, and for the same name the
@@ -37,7 +38,10 @@ struct Chosen {
 
 /// What an Admin may choose for everybody. How bright it is and how strong the
 /// contrast is are for each person alone.
-const FOR_ALL: &[&str] = &["colors/accent", "colors/surface"];
+const FOR_ALL: &[&str] = &["colors/accent", "colors/surface", DIRECT];
+/// Whether devices in the same network may pass files to each other. False turns it
+/// off for everybody, and nobody can turn it on for themselves then.
+const DIRECT: &str = "files/direct";
 
 /// Whether something we know by its name is what it should be, so that whoever
 /// sets it hears so, and not nothing. Every other name is for whoever made it up.
@@ -63,7 +67,7 @@ fn check_known(name: &str, value: &Value) -> Result<()> {
                 false => wrong("a hue from 0 to 360 and a saturation from 0 to 100"),
             }
         }
-        ("colors/contrast", value) if !value.is_boolean() => wrong("true or false"),
+        ("colors/contrast" | DIRECT, value) if !value.is_boolean() => wrong("true or false"),
         ("colors/brightness", value) if !["light", "dark"].iter().any(|it| value == it) => {
             wrong("light or dark")
         }
@@ -111,7 +115,7 @@ impl Inner {
     pub fn set_defaults(&self, me: &Me, by: &By, ask: op::SetDefaults) -> Result<Choices> {
         for (name, value) in &ask.values {
             if !FOR_ALL.contains(&name.as_str()) {
-                let why = format!("can only be for {}", FOR_ALL.join(" and "));
+                let why = format!("can only be for {}", FOR_ALL.join(", "));
                 return Err(Error::bad_input("values", why));
             }
             check(name, value)?;
@@ -146,7 +150,7 @@ impl Inner {
                 continue;
             }
             let chosen = Chosen { value, at };
-            keep.push(self.as_kept(me, &name, Some(&chosen))?);
+            keep.push(self.as_kept(me.id(), &name, Some(&chosen))?);
             all.insert(name, chosen);
         }
         if keep.is_empty() {
@@ -156,7 +160,7 @@ impl Inner {
             return Err(Error::bad_input("values", "are too many"));
         }
         for name in forgotten(&all, me.now) {
-            keep.push(self.as_kept(me, &name, None)?);
+            keep.push(self.as_kept(me.id(), &name, None)?);
             all.remove(&name);
         }
         self.storage.keep(keep).map_err(|e| self.wrong(e))?;
@@ -175,12 +179,25 @@ impl Inner {
         Ok(read.collect())
     }
 
-    fn as_kept(&self, me: &Me, name: &str, chosen: Option<&Chosen>) -> Result<Keep> {
+    /// Somebody else signs in to an avatar now. What the one before liked is not
+    /// theirs, and neither are the keys that only the passkeys of that one open.
+    pub fn forget_choices(&self, user: &NodeId) -> Result<()> {
+        let one_at_a_time = hold(&self.choosing);
+        let all = self.chosen(user)?;
+        let gone = all.keys().map(|name| self.as_kept(user, name, None));
+        let gone = gone.collect::<Result<_>>()?;
+        self.storage.keep(gone).map_err(|e| self.wrong(e))?;
+        drop(one_at_a_time);
+        self.live.ring(Bell::Chose(user.clone()));
+        Ok(())
+    }
+
+    fn as_kept(&self, user: &NodeId, name: &str, chosen: Option<&Chosen>) -> Result<Keep> {
         let wrong = |e| Error::broken(format!("a choice cannot be written: {e}"));
         Ok(Keep {
             kind: CHOICE.into(),
-            key: format!("{}/{name}", me.id()),
-            owner: Some(me.id().to_string()),
+            key: format!("{user}/{name}"),
+            owner: Some(user.to_string()),
             value: chosen
                 .map(serde_json::to_value)
                 .transpose()

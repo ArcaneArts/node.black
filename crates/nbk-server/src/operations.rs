@@ -184,7 +184,9 @@ async fn answer(
                 uploads::begin(door, &caller, asked, body, &parts.headers).await
             }
             Some(body) => {
-                let held = body.hold(door.uploads.folder()).await?;
+                let held = body
+                    .hold(door.uploads.folder(), door.uploads.seal())
+                    .await?;
                 Ok(ok(&finish(door, &caller, asked, held).await?))
             }
             None => run(door, &caller, asked).await,

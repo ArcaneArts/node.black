@@ -3,18 +3,21 @@
 //!
 //! A program without a key is told where to get one. It sends the person to
 //! `/auth/authorize`, and they see a page of ours that says what wants in. If they
-//! say yes, the program gets a code that works once and for a minute, and trades
-//! it for a key. What it has then is a connection like any other: it is on the
-//! page of the account, with its name, and can be cut off there.
+//! say yes, they pick the avatar it becomes, and the program gets a code that works
+//! once and for a minute, and trades it for a key. What it has then is the one MCP
+//! connection of that avatar: it is on its page, with its name, and can be cut off
+//! there.
 //!
 //! Our own apps and `nbk` sign somebody in the same way, with `/auth/app`, so that
-//! nothing is ever typed into them that opens an account. They get everything the person can do.
+//! nothing is ever typed into them that opens an avatar. They get everything the person can do.
 //!
 //! Anybody can write any name into a request. So the page shows where the answer
 //! goes, and the answer only goes where the program said before that it lives.
 
 use crate::arriving::Arriving;
 use crate::door::{Door, hex, random_id};
+use crate::guard::Network;
+use crate::passkeys::too_many;
 use crate::reply::{Reply, json, ok};
 use crate::serve;
 use axum::extract::{Request, State};
@@ -23,10 +26,9 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use nbk_core::op::{Connect, SetConnection};
+use nbk_core::op::{Connect, GetMe, SetConnection};
 use nbk_core::{
-    Admit, Answer, Caller, Connected, Connection, ConnectionKind, Error, Level, Limits, Op, Target,
-    Time,
+    Admit, Answer, Caller, Connected, Connection, ConnectionKind, Error, Limits, Op, Time,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -43,6 +45,9 @@ const THINKING: Duration = Duration::from_secs(10 * 60);
 const FETCHING: Duration = Duration::from_secs(60);
 /// How many can wait at once. Then the ones that waited longest go.
 const MOST: usize = 1_000;
+/// How many of them from one network. Anybody can open one, and nobody pushes out what
+/// others were sent here with.
+const FROM_ONE: usize = 50;
 /// The longest text a program may send for one value.
 const LONGEST: usize = 2_000;
 /// The most a page about a program may be.
@@ -71,6 +76,7 @@ struct Wanted {
     /// What it can prove later that it is still the same program.
     challenge: String,
     state: Option<String>,
+    from: Network,
     at: Instant,
 }
 
@@ -80,7 +86,6 @@ enum What {
         client: String,
         /// The address it wants a key for.
         resource: String,
-        avatar: Option<String>,
     },
     /// An app of ours, by the name that it gave itself.
     App(String),
@@ -131,11 +136,9 @@ impl Connecting {
     fn wait(&self, wanted: Wanted) -> Result<String, Error> {
         let id = random_id()?;
         let mut open = self.hold();
-        if open.waiting.len() >= MOST {
-            let first = open.waiting.iter().min_by_key(|(_, one)| one.at);
-            if let Some(first) = first.map(|(id, _)| id.clone()) {
-                open.waiting.remove(&first);
-            }
+        let (of, from) = (|one: &Wanted| (one.at, one.from), wanted.from);
+        if let Some(goes) = too_many(&open.waiting, of, from, FROM_ONE, MOST) {
+            open.waiting.remove(&goes);
         }
         open.waiting.insert(id.clone(), wanted);
         Ok(id)
@@ -176,37 +179,24 @@ pub(crate) fn here(door: &Door, parts: &Parts) -> Result<String, Error> {
     Ok(url.origin().ascii_serialization())
 }
 
-/// The address of an AI's way in.
-fn path_of(avatar: Option<&str>) -> String {
-    let letters = percent_encoding::NON_ALPHANUMERIC;
-    match avatar {
-        Some(avatar) => format!(
-            "/mcp/{}",
-            percent_encoding::utf8_percent_encode(avatar, letters)
-        ),
-        None => "/mcp".into(),
-    }
-}
+/// Where an AI comes in.
+const MCP: &str = "/mcp";
 
 /// What to tell a program that has no key: where it can find out how to get one.
-pub(crate) fn how_to_get_in(door: &Door, parts: &Parts, avatar: Option<&str>) -> HeaderValue {
+pub(crate) fn how_to_get_in(door: &Door, parts: &Parts) -> HeaderValue {
     let here = here(door, parts).unwrap_or_default();
-    let how = format!(
-        r#"Bearer resource_metadata="{here}{PROTECTED}{}""#,
-        path_of(avatar)
-    );
+    let how = format!(r#"Bearer resource_metadata="{here}{PROTECTED}{MCP}""#);
     HeaderValue::try_from(how).unwrap_or(HeaderValue::from_static("Bearer"))
 }
 
-/// `/.well-known/oauth-protected-resource/mcp/claude`: who gives out keys for an
-/// address. It says nothing about whether there is such an avatar.
+/// `/.well-known/oauth-protected-resource/mcp`: who gives out keys for it.
 pub(crate) async fn protected(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let (parts, _) = request.into_parts();
     let here = here(&door, &parts)?;
     let path = parts.uri.path().strip_prefix(PROTECTED).unwrap_or_default();
-    let path = if path.is_empty() { "/mcp" } else { path };
+    let path = if path.is_empty() { MCP } else { path };
     let resource = format!("{here}{path}");
-    avatar_of(&here, &resource)?;
+    is_ours(&here, &resource)?;
     Ok(ok(&json!({
         "resource": resource,
         "resource_name": "node.black",
@@ -234,23 +224,21 @@ pub(crate) async fn about(State(door): State<Arc<Door>>, request: Request) -> Re
     })))
 }
 
-/// Which avatar an address is for. None for the one of people.
-fn avatar_of(here: &str, resource: &str) -> Result<Option<String>, Error> {
-    let wrong = || Error::bad_input("resource", format!("must be {here}/mcp, or one like it"));
-    let url = Url::parse(resource).map_err(|_| wrong())?;
-    let plain = url.query().is_none() && url.fragment().is_none();
-    if url.origin().ascii_serialization() != here || !plain {
-        return Err(wrong());
+/// An error if an address is not the one where an AI comes in.
+fn is_ours(here: &str, resource: &str) -> Result<(), Error> {
+    let url = Url::parse(resource).ok();
+    let right = url.is_some_and(|url| {
+        let plain = url.query().is_none() && url.fragment().is_none();
+        let path = url.path().trim_end_matches('/');
+        plain && path == MCP && url.origin().ascii_serialization() == here
+    });
+    match right {
+        true => Ok(()),
+        false => {
+            let why = format!("must be {here}{MCP}. The key says which avatar it is");
+            Err(Error::bad_input("resource", why))
+        }
     }
-    let path = url.path().trim_end_matches('/');
-    let rest = path.strip_prefix("/mcp").ok_or_else(wrong)?;
-    if rest.is_empty() {
-        return Ok(None);
-    }
-    let name = rest.strip_prefix('/').filter(|name| !name.contains('/'));
-    let name = name.ok_or_else(wrong)?;
-    let name = percent_encoding::percent_decode_str(name).decode_utf8();
-    Ok(Some(name.map_err(|_| wrong())?.into_owned()))
 }
 
 /// Named values, each once.
@@ -352,10 +340,10 @@ fn want(door: &Door, parts: &Parts) -> Result<String, Error> {
     let back = back.ok_or_else(|| Error::bad_input("redirect_uri", why))?;
     // Programs from before do not say what they want a key for.
     let resource = said.remove("resource");
-    let resource = resource.unwrap_or_else(|| format!("{here}/mcp"));
+    let resource = resource.unwrap_or_else(|| format!("{here}{MCP}"));
+    is_ours(&here, &resource)?;
     let what = What::Ai {
         client,
-        avatar: avatar_of(&here, &resource)?,
         resource: resource.trim_end_matches('/').to_owned(),
     };
     door.connecting.wait(Wanted {
@@ -363,6 +351,7 @@ fn want(door: &Door, parts: &Parts) -> Result<String, Error> {
         back,
         challenge,
         state: said.remove("state"),
+        from: serve::from(&parts.extensions, &parts.headers).into(),
         at: Instant::now(),
     })
 }
@@ -415,6 +404,7 @@ fn want_app(door: &Door, parts: &Parts) -> Result<String, Error> {
         back,
         challenge,
         state: said.remove("state"),
+        from: serve::from(&parts.extensions, &parts.headers).into(),
         at: Instant::now(),
     })
 }
@@ -635,14 +625,13 @@ pub(crate) async fn question(door: &Door, id: &str) -> Reply {
     let wanted = door.connecting.find(id)?;
     let app = name_of(&wanted).await?;
     let own = wanted.back.scheme() != "https" || is_this_computer(&wanted.back);
-    let (kind, avatar) = match &wanted.what {
-        What::Ai { avatar, .. } => (ConnectionKind::Ai, avatar.as_deref()),
-        What::App(_) => (ConnectionKind::Device, None),
+    let kind = match &wanted.what {
+        What::Ai { .. } => ConnectionKind::Mcp,
+        What::App(_) => ConnectionKind::Device,
     };
     Ok(ok(&json!({
         "kind": kind,
         "app": app,
-        "avatar": avatar,
         // The one thing here that nobody can make up. Null for a program on the
         // computer they are at.
         "goes_to": if own { None } else { wanted.back.host_str() },
@@ -655,9 +644,11 @@ pub(crate) async fn question(door: &Door, id: &str) -> Reply {
 pub(crate) struct Picked {
     pub(crate) id: String,
     pub(crate) yes: bool,
+    /// What to call it. Left out, what it calls itself.
     name: Option<String>,
-    level: Option<Level>,
-    only: Option<Vec<Target>>,
+    /// For an AI: the avatar that it becomes, by ID or by the name of its folder.
+    /// Left out, whoever says yes.
+    avatar: Option<String>,
     until: Option<Time>,
 }
 
@@ -723,8 +714,8 @@ async fn connect(
     app: String,
     it: Picked,
 ) -> Result<Connected, Error> {
-    let avatar = match &wanted.what {
-        What::Ai { avatar, .. } => avatar.clone(),
+    match &wanted.what {
+        What::Ai { .. } => {}
         What::App(_) => {
             let new = Admit {
                 name: app,
@@ -732,16 +723,20 @@ async fn connect(
                 limits: Limits::NONE,
                 until: None,
             };
+            // Whoever signs out everybody else holds this until they are out. So they
+            // are either still there now, or nobody comes in for them.
+            let _alone = door.changing.lock().await;
+            nbk_core::ask(&*door.core, caller, GetMe {}).await?;
             let (connection, key) = door.accounts.admit(&caller.user, new).await?;
             return Ok(Connected { connection, key });
         }
-    };
+    }
     let connect = Connect {
-        user: avatar,
+        user: it.avatar,
         name: it.name.unwrap_or(app),
-        kind: ConnectionKind::Ai,
-        level: it.level.unwrap_or(Level::Read),
-        only: it.only,
+        kind: ConnectionKind::Mcp,
+        level: None,
+        only: None,
         until: it.until,
     };
     let done = door.run(caller, nbk_core::Request::from(Op::from(connect)));

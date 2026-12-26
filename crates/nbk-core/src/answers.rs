@@ -29,14 +29,12 @@ answers! {
     /// It worked, and there is nothing more to say.
     struct Done {}
 
-    /// A user, by name.
+    /// An avatar, by name.
     struct UserName {
-        /// The user.
+        /// Its ID.
         pub id: UserId,
-        /// What people call them.
+        /// What people call it.
         pub name: String,
-        /// Whether this is an avatar, the account of an AI.
-        pub avatar: bool,
     }
 
     /// A connection, by name.
@@ -49,13 +47,13 @@ answers! {
 
     /// Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam".
     struct Who {
-        /// The user. Null when a node did it by itself.
+        /// The avatar. Null when a node did it by itself.
         pub user: Option<UserName>,
         /// The AI, script or device they used, if it has a name.
         pub through: Option<Through>,
-        /// Who it really was, if someone acted as this user.
+        /// Who it really was, if someone acted as this avatar.
         pub really: Option<UserName>,
-        /// What they are called if they have no account here, such as the author of
+        /// What they are called if they have no avatar here, such as the author of
         /// something that was brought in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub name: Option<String>,
@@ -225,7 +223,7 @@ answers! {
         Nodes,
         /// Only what others can be put in.
         Folders,
-        /// Only people and avatars.
+        /// Only avatars.
         People,
     }
 
@@ -237,7 +235,7 @@ answers! {
         pub name: String,
         /// Its kind. Empty for a person.
         pub kind: String,
-        /// Who it is, if it is a person or an avatar.
+        /// Who it is, if it is an avatar.
         pub user: Option<UserName>,
         /// The way to it, starting at the highest folder you can open. Empty for
         /// a person.
@@ -272,8 +270,16 @@ answers! {
     #[derive(Eq)]
     struct Backups {
         /// Whether somebody said that the key is written down somewhere else.
-        /// Without it no backup can be opened.
+        /// Without it nobody can read the files or open a backup.
         pub key_saved: bool,
+        /// The file with the key, on the computer that runs the server. The key
+        /// itself is only shown there, with `nbk key`.
+        pub key_at: String,
+        /// Whether that is on another disk than everything else. If it is not,
+        /// whoever has the disk has both.
+        pub key_apart: bool,
+        /// Whether files from before they were encrypted are still being encrypted.
+        pub encrypting: bool,
         /// Where backups go.
         pub places: Vec<BackupPlace>,
         /// What is damaged in the organization itself, in words. The backups keep it
@@ -336,6 +342,66 @@ answers! {
         pub rev: Rev,
         /// Whether there are more after the last one.
         pub more: bool,
+    }
+
+    /// What a device hears that said where it is.
+    struct Met {
+        /// Whether devices may pass anything to each other here. An Admin can turn
+        /// that off for everybody.
+        pub on: bool,
+        /// Whether somebody else is in the same network. Otherwise there is no
+        /// reason to listen.
+        pub near: bool,
+    }
+
+    /// Who may have what is in a file.
+    struct Nearby {
+        /// How long each piece is, in bytes. The last one is shorter.
+        pub piece: u64,
+        /// Whom to ask, the best first.
+        pub from: Vec<Giver>,
+    }
+
+    /// Another device in the same network.
+    struct Giver {
+        /// The public half of its key. Whoever answers has to have the other half.
+        pub key: String,
+        /// Where it listens, in networks that both are in.
+        pub at: Vec<String>,
+        /// What to show it. It is for this file, you and that device, and worth
+        /// nothing to anybody else.
+        pub permit: String,
+        /// Take it only if it has all of it. Otherwise it may have begun to look for
+        /// it after you did, and be waiting for you.
+        pub whole: bool,
+    }
+
+    /// The hashes of some pieces, in order.
+    struct PieceList {
+        /// SHA-256 of each, as 64 letters and digits.
+        pub hashes: Vec<String>,
+        /// Whether there are more, now or in a moment.
+        pub more: bool,
+    }
+
+    /// What somebody showed a device, to get something from it.
+    #[derive(Eq)]
+    struct Shown {
+        /// The permit.
+        pub permit: String,
+        /// The public half of the key they came with.
+        pub key: String,
+    }
+
+    /// Who may have something at this moment.
+    struct Allowed {
+        /// Another one after every start of the server. `at` counts from there.
+        pub run: String,
+        /// When the server looked, in milliseconds since it was started.
+        pub at: u64,
+        /// For each that was asked about, what to give, or nothing. Nobody says why
+        /// not.
+        pub permits: Vec<Option<Blob>>,
     }
 
     /// Records that changed, for a device that keeps a copy.
@@ -587,11 +653,12 @@ answers! {
         pub here: Option<Share>,
         /// What they have from above.
         pub above: Option<Above>,
-        /// For an avatar, who can connect AIs to it and so sees what it sees.
+        /// Who looks after this avatar as long as nobody signs in to it. They can
+        /// connect to it, and so see what it sees.
         pub connects: Vec<UserName>,
     }
 
-    /// A place that a user was given.
+    /// A place that an avatar was given.
     struct Given {
         /// The place.
         pub entry: Entry,
@@ -621,19 +688,26 @@ answers! {
         pub times: u32,
     }
 
-    /// Someone in the organization.
+    /// An avatar: somebody in the organization. A person signs in to it, or an AI
+    /// connects to it over MCP, or both. That makes no difference to anything
+    /// else.
     struct User {
-        /// Their ID. Their folder is the node with the same ID.
+        /// Its ID. Its folder is the node with the same ID.
         pub id: UserId,
-        /// The name of their folder, which is also what they sign in with.
+        /// The name of its folder, which a person also signs in with.
         pub handle: String,
-        /// What people call them.
+        /// What people call it.
         pub name: String,
-        /// Whether this is an avatar, the account of an AI.
-        pub avatar: bool,
-        /// Whether they can use their account.
+        /// Whether a person can sign in to it.
+        pub person: bool,
+        /// Since when it is the person who signs in to it now, if one does. Before
+        /// that it was somebody else, or nobody.
+        pub since: Option<Time>,
+        /// Whether something is connected to it over MCP.
+        pub mcp: bool,
+        /// Whether it can be used.
         pub state: UserState,
-        /// A picture, as a blob. Read it with `read`, the user as `ref` and this
+        /// A picture, as a blob. Read it with `read`, the avatar as `ref` and this
         /// as `blob`.
         pub picture: Option<String>,
         /// What they say they are up to, until it ends.
@@ -641,9 +715,10 @@ answers! {
         /// Whether they want to have quiet right now. Notices reach them without
         /// a sound.
         pub quiet: bool,
-        /// For an avatar, who can connect AIs to it and so sees what it sees.
+        /// Who looks after it as long as nobody signs in to it. They can connect to
+        /// it, and so see what it sees.
         pub connects: Vec<UserName>,
-        /// When the account was made.
+        /// When it was made.
         pub made: Time,
     }
 
@@ -657,21 +732,21 @@ answers! {
         pub until: Option<Time>,
     }
 
-    /// Whether someone can use their account.
+    /// Whether an avatar can be used.
     #[derive(Copy, Eq)]
     #[serde(rename_all = "snake_case")]
     enum UserState {
-        /// They were added, and have not signed in yet.
+        /// It was made, and has never had a way in.
         New,
         /// Everything is as usual.
         On,
         /// It was turned off.
         Off,
-        /// They were removed. Their name is kept for history.
+        /// It was removed. Its name is kept for history.
         Gone,
     }
 
-    /// What removing a user did, or would do.
+    /// What removing an avatar did, or would do.
     struct Removal {
         /// Who was removed.
         pub user: UserName,
@@ -691,16 +766,17 @@ answers! {
         pub closed: u64,
         /// How many things had been shared with them. All of that has ended.
         pub shares: u64,
-        /// How many browsers, devices, keys and AIs were cut off. Also the AIs
-        /// they had connected to avatars, because they still have those keys.
+        /// How many browsers, devices and keys were cut off. Also what they had
+        /// connected to avatars they looked after, because they still have those
+        /// keys.
         pub connections: u64,
-        /// The avatars that lost an AI that way.
+        /// The avatars that lost something that way.
         pub avatars: Vec<UserName>,
     }
 
     /// Who you are here.
     struct Me {
-        /// Your account.
+        /// Your avatar.
         pub user: User,
         /// What you are using.
         pub through: Option<Connection>,
@@ -710,11 +786,11 @@ answers! {
         pub top: Crumb,
         /// What you may do at the top. Null if you can only open things deeper.
         pub level: Option<Level>,
-        /// The folder everybody's account is in.
+        /// The folder everybody's avatar is in.
         pub users: Ref,
         /// Notices you have not seen.
         pub unseen: u64,
-        /// The time zone of your account, such as `Europe/Berlin`. It counts for
+        /// The time zone of your avatar, such as `Europe/Berlin`. It counts for
         /// what happens while you are away, such as reminders. For what you do
         /// yourself, that of your device counts.
         pub zone: String,
@@ -736,7 +812,7 @@ answers! {
 
     /// A way in for someone who cannot sign in yet.
     struct Invitation {
-        /// Whose account it opens.
+        /// Whose avatar it opens.
         pub user: User,
         /// The secret part of the link. It is shown once and works once.
         pub code: String,
@@ -744,11 +820,11 @@ answers! {
         pub until: Time,
     }
 
-    /// Something that acts as a user: an AI, a script, a device or a browser.
+    /// Something that acts as an avatar: a browser, a device, a key or MCP.
     struct Connection {
         /// Its ID.
         pub id: String,
-        /// Whose account it uses.
+        /// Whose avatar it uses.
         pub user: UserName,
         /// The name it was given.
         pub name: String,
@@ -756,7 +832,7 @@ answers! {
         pub kind: ConnectionKind,
         /// What it may use.
         pub limits: Limits,
-        /// Who connected it, which can be someone else for an avatar.
+        /// Who connected it, which can be whoever looks after the avatar.
         pub made_by: UserName,
         /// When.
         pub made: Time,
@@ -775,8 +851,10 @@ answers! {
     #[derive(Copy, Eq)]
     #[serde(rename_all = "snake_case")]
     enum ConnectionKind {
-        /// An AI app. It never gets Admin on a person's account.
-        Ai,
+        /// What an AI app comes through. An avatar has one, and it can do what the
+        /// avatar can.
+        #[serde(alias = "ai")]
+        Mcp,
         /// A key for a script.
         Key,
         /// A computer or phone that keeps copies.
@@ -786,6 +864,17 @@ answers! {
         /// A link that shows one thing to anybody who has it. Only `make_link`
         /// makes one.
         Link,
+    }
+
+    /// One of the two ways in that an avatar can have.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum WayKind {
+        /// What a person signs in with: passkeys, an authenticator app and the
+        /// codes they keep.
+        Person,
+        /// The one MCP connection.
+        Mcp,
     }
 
     /// A new connection, with the key to use it.
@@ -837,6 +926,27 @@ answers! {
         /// trash together with a folder you cannot see. `items` cannot say what,
         /// so look again at everything you keep.
         pub access: bool,
+        /// Stands for the change with the number `last`. Send it as `seen`,
+        /// together with that number.
+        #[serde(default)]
+        pub mark: String,
+        /// Whether the server was put back from a backup that does not have the
+        /// change you know. Then nothing is listed, and every revision you were told
+        /// may mean something else now. Look again at everything you keep. What is
+        /// missing here may be only on your device.
+        #[serde(default)]
+        pub restored: bool,
+        /// Whether somebody else may have lost access to something you can open. A
+        /// server that is put back from a backup from before this has forgotten it,
+        /// and lets them in again. So whatever is missing there then must not go
+        /// back by itself, or they would see what they never could.
+        #[serde(default)]
+        pub lost_access: bool,
+        /// Another one each time the server starts. If it is not the one you know,
+        /// the same goes for what other answers told you since you last asked for
+        /// changes, because no number stands for that yet.
+        #[serde(default)]
+        pub started: String,
     }
 
     /// What a change changed.
@@ -855,7 +965,7 @@ answers! {
         Settings,
         /// Who has access.
         Access,
-        /// The account it is.
+        /// The avatar it is.
         Account,
         /// It was put in the trash.
         Trashed,
@@ -1054,9 +1164,9 @@ answers! {
         pub at: Time,
         /// When it was last changed.
         pub edited: Option<Time>,
-        /// The text. Refs in it are links, and a ref to a user mentions them.
+        /// The text. Refs in it are links, and a ref to an avatar mentions them.
         pub text: String,
-        /// Users it mentions who cannot open this. They were not told.
+        /// Avatars it mentions who cannot open this. They were not told.
         pub cannot_open: Vec<UserName>,
         /// Emojis people put on it, in the order they were first used.
         pub reactions: Vec<Reaction>,
@@ -1633,8 +1743,8 @@ answers! {
         },
         /// What you can open has changed. Ask again for every list you show.
         Access,
-        /// A user has another name, picture or status, came or left. Ask again for
-        /// `users`.
+        /// An avatar has another name, picture or status, came or left. Ask again for
+        /// `avatars`.
         People,
         /// You chose something for yourself, on this device or another one, or an
         /// Admin did for everybody. Ask again for `get_choices`.

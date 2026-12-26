@@ -101,7 +101,7 @@ fn as_seen(pull: &Record) -> Value {
 /// only happens to be there.
 fn whose<'a>(pull: &'a Record, was: Option<&Value>, mover: Option<&'a str>) -> Option<&'a str> {
     let Some(was) = was else {
-        return Some(pull.text("author"));
+        return Some(pull.text("author")).filter(|who| !who.is_empty());
     };
     // With an older time in it, somebody took a change back, and what stands there about
     // who made it is about the time before.
@@ -189,6 +189,22 @@ pub async fn all_seen(cx: &Cx, mut out: Outcome) -> Result<Outcome> {
     Ok(out)
 }
 
+/// Who did something, for whoever looks at it now: a user, or nothing if nobody will go on
+/// with it. `mark` is how they came in then.
+///
+/// Another way in to the same avatar looks for itself, so that one is somebody else here.
+/// And if they left the avatar, whoever is on it now did not do it.
+async fn did(cx: &Cx, user: &str, mark: &str) -> Result<String> {
+    let same = mark.is_empty() || mark == cx.caller.mark;
+    if same || cx.caller.user.as_deref() != Some(user) {
+        return Ok(user.to_owned());
+    }
+    Ok(match cx.still_in(user, mark).await? {
+        true => format!("{user}/{mark}"),
+        false => String::new(),
+    })
+}
+
 /// Finds what is new, and makes a run of every workflow that waits for it.
 pub async fn look(cx: &Cx) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
@@ -217,11 +233,13 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
     let (mut fresh, mut main_moved) = (Vec::new(), None);
     for tip in cx.all(Query::of(TIP, 0)).await? {
         let (name, commit, by) = (tip.text("name"), tip.text("commit"), tip.text("by"));
+        let by = did(cx, by, tip.text(MARK)).await?;
+        let is_me = by == me;
         if let Some(branch) = name.strip_prefix(HEADS) {
-            movers.insert(branch.to_owned(), by.to_owned());
+            movers.insert(branch.to_owned(), by);
         }
         let was = seen.get(&*tip.id).and_then(|was| was.as_str());
-        if was == Some(commit) || by != me {
+        if was == Some(commit) || !is_me {
             continue;
         }
         out = out.put(Record::new(SEEN, tip.id.as_str()).with("was", json!(commit)));
@@ -285,11 +303,20 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
 
     for pull in cx.all(Query::of(PULL, 0)).await? {
         let was = seen.get(&*pull.id).copied();
-        let mover = movers.get(pull.text("from")).map(String::as_str);
         if was == Some(&as_seen(&pull)) {
             continue;
         }
-        let whose = whose(&pull, was, mover);
+        // The same for whoever touched it last. The mark is theirs, and says nothing about
+        // anybody else in there.
+        let mut asked = pull.clone();
+        let last = pull.text("touched");
+        for field in ["author", "touched", "by"] {
+            if pull.text(field) == last {
+                asked = asked.with(field, did(cx, last, pull.text(MARK)).await?);
+            }
+        }
+        let mover = movers.get(pull.text("from")).map(String::as_str);
+        let whose = whose(&asked, was, mover);
         // Somebody else did it, and will find it.
         if whose.is_some_and(|who| who != me) {
             continue;
@@ -533,6 +560,7 @@ impl<'a> Maker<'a> {
             .with("source", what.source.to_string())
             .with("state", WAITING)
             .with("who", me)
+            .with(MARK, cx.caller.mark.as_str())
             .with("at", cx.now)
             .with("attempt", 1)
             .with("inputs", inputs)
@@ -721,7 +749,8 @@ pub async fn times(cx: &Cx, repo: &Repo, at: Id, mut out: Outcome) -> Result<Out
             .with("path", path)
             .with("times", times)
             .with("file", file)
-            .with("who", me.as_str());
+            .with("who", me.as_str())
+            .with(MARK, cx.caller.mark.as_str());
         let new = next_time(cx, new);
         if let Some(next) = new.number("next") {
             out = out.wake_me(CLOCK, next);
@@ -748,20 +777,15 @@ fn next_time(cx: &Cx, it: Record) -> Record {
 /// Starts what runs by the clock, for whoever is asking.
 pub async fn clock(cx: &Cx) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
-    let Some(me) = cx
-        .caller
-        .user
-        .clone()
-        .filter(|_| settings.on && cx.caller.level >= Level::Write)
-    else {
+    if cx.caller.user.is_none() || !settings.on || cx.caller.level < Level::Write {
         return Ok(Outcome::default());
-    };
+    }
     let (repo, main, at) = plan::at(cx, "").await?;
     let mut maker = Maker::new(cx, &repo, &settings).await?;
     maker.all_at(at).await?;
     let (mut out, mut soonest) = (Outcome::default(), None::<Time>);
     for one in cx.all(Query::of(TIMES, 0)).await? {
-        if one.text("who") != me {
+        if !cx.caller.asked_for(&one, "who") {
             continue;
         }
         let due = one.number("next").is_some_and(|next| next <= cx.now);
@@ -799,7 +823,8 @@ pub fn take_over(cx: &Cx, it: &Record) -> Outcome {
     let it = next_time(
         cx,
         it.clone()
-            .with("who", cx.caller.user.clone().unwrap_or_default()),
+            .with("who", cx.caller.user.clone().unwrap_or_default())
+            .with(MARK, cx.caller.mark.as_str()),
     );
     let out = Outcome::default().say("times_kept", &it);
     let out = match it.number("next") {

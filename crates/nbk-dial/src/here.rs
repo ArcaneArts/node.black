@@ -86,11 +86,12 @@ pub(crate) struct Everybody {
 }
 
 /// How the other side is told who somebody is.
-pub(crate) fn who(asker: &Asker) -> Who {
+pub fn who(asker: &Asker) -> Who {
     Who {
         id: asker.user.to_string(),
         handle: asker.handle.clone(),
         name: tidy(&asker.name),
+        person: asker.person.clone(),
     }
 }
 

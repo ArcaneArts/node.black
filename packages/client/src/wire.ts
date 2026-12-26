@@ -11,6 +11,9 @@ export interface RunOptions {
   bytes?: Blob | undefined;
   signal?: AbortSignal | undefined;
   onProgress?: ((sent: number, all: number) => void) | undefined;
+  /** Whoever asks for this deals with it if somebody has to show who they are.
+   * Otherwise the app asks them, and then does it. */
+  provesItself?: boolean | undefined;
 }
 
 /** A connection for one text that several people have open. What is said on it
@@ -100,7 +103,7 @@ export function inWords(wrong: Wrong): string {
     case 'signed_out':
       return 'You are signed out';
     case 'cut_off':
-      return 'This was cut off from your account';
+      return 'This was cut off';
     case 'prove':
       return 'Show that it is you first';
     case 'not_found':

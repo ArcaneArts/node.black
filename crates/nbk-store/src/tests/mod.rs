@@ -25,6 +25,8 @@ mod older;
 mod power;
 mod random;
 mod saving;
+mod sealed;
+mod sealing;
 pub(crate) mod settings;
 mod shapes;
 mod steps;

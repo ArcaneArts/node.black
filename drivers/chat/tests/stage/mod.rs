@@ -54,7 +54,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 async fn run(tree: &Tree, who: &Caller, id: &str, input: Value) -> nbk_core::Result<Value> {
@@ -89,7 +93,7 @@ impl Stage {
         let mut people = Vec::new();
         for name in ["sam", "lee"] {
             let ok = async |op, input| run(&tree, &dana, op, input).await.unwrap();
-            ok("add_user", json!({ "name": name, "handle": name })).await;
+            ok("add_avatar", json!({ "name": name, "handle": name })).await;
             let code = ok("invite", json!({ "user": name })).await["code"].clone();
             people.push(enter(&tree, code.as_str().unwrap()).await);
         }
@@ -118,6 +122,12 @@ impl Stage {
         let new = json!({ "in": folder, "name": "talk", "kind": kind, "input": input });
         let made = self.ok(who, "create", new).await;
         made["entry"]["ref"].as_str().unwrap().to_owned()
+    }
+
+    /// Somebody new signs in to an avatar that nobody does.
+    pub async fn comes_to(&self, user: &str) -> Caller {
+        let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
+        enter(&self.tree, code.as_str().unwrap()).await
     }
 
     pub async fn share(&self, who: &Caller, at: &str, user: &str, level: &str) {

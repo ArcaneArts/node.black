@@ -33,9 +33,9 @@ const SUPPORT: &str = "/support";
 /// Whose inbox is where: who has it, its address, and the name on it.
 const INBOXES: [(&str, &str, &str, &str); 4] = [
     ("dana", SUPPORT, "support", "Tidewater"),
-    ("dana", "/users/dana/mail", "dana", "Dana"),
-    ("sam", "/users/sam/mail", "sam", "Sam"),
-    ("lee", "/users/lee/mail", "lee", "Lee"),
+    ("dana", "/avatars/dana/mail", "dana", "Dana"),
+    ("sam", "/avatars/sam/mail", "sam", "Sam"),
+    ("lee", "/avatars/lee/mail", "lee", "Lee"),
 ];
 
 /// The files that came with a letter.
@@ -182,7 +182,7 @@ pub fn sort(s: &mut Script) {
     // A note between colleagues, which can never end up in a mail.
     let note = json!({
         "ref": format!("{{{{ref {SUPPORT}}}}}#message/{{{{got school letter}}}}"),
-        "text": "[@Lee]({{ref /users/lee}}) could they have hull 5 to look at? We cannot sell it anyway.",
+        "text": "[@Lee]({{ref /avatars/lee}}) could they have hull 5 to look at? We cannot sell it anyway.",
     });
     s.run(now, "jo", "comment", note);
     let kit = "Building the kit in a living room";
@@ -214,7 +214,7 @@ pub fn sort(s: &mut Script) {
     });
     act(s, "claude", SUPPORT, "send", Value::Null, mud);
 
-    let dana = "/users/dana/mail";
+    let dana = "/avatars/dana/mail";
     let folder = json!({ "name": "Bank" });
     act(s, "dana", dana, "add_folder", Value::Null, folder);
     s.keep("folder bank", "/reply/id");

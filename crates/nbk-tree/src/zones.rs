@@ -1,7 +1,7 @@
 //! Where people are, as far as the clock goes.
 //!
 //! Every call can say the time zone of the device it comes from. "Today" is then
-//! the day that device shows. The account keeps one as well, for whatever happens
+//! the day that device shows. The avatar keeps one as well, for whatever happens
 //! with nobody there: a reminder, a rule at nine. It follows the device a person
 //! used last, until they choose one.
 
@@ -30,7 +30,7 @@ pub(crate) fn check(zone: &str) -> Result<String> {
 
 impl Me {
     /// The time zone for this call: of the device it comes from, or else of the
-    /// account. One that nobody knows is as good as none.
+    /// avatar. One that nobody knows is as good as none.
     pub fn zone(&self) -> String {
         let device = self.caller.zone.as_deref().and_then(known);
         device.unwrap_or_else(|| self.person.zone())
@@ -57,13 +57,13 @@ impl Me {
 }
 
 impl Inner {
-    /// Lets the account follow the device its owner is using.
+    /// Lets the avatar follow the device its owner is using.
     ///
     /// Somebody can have two, in two places. So after the first time it only
     /// counts if they do something with it. A screen that was left open says by
     /// itself that it is there, and is no sign of anybody.
     ///
-    /// Returns whether the account is different now.
+    /// Returns whether the avatar is different now.
     pub fn follow_zone(&self, me: &Me, op: &Op) -> bool {
         let Some(zone) = me.caller.zone.as_deref().and_then(known) else {
             return false;

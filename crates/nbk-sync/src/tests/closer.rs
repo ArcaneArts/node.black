@@ -12,31 +12,31 @@ use std::path::Path;
 use std::sync::MutexGuard;
 
 /// Two devices of Sam and one of Dana, all of them up to date.
-struct Desk(Play);
+pub struct Desk(pub Play);
 
-const MAC: usize = 0;
-const DANA: usize = 1;
-const PHONE: usize = 2;
+pub const MAC: usize = 0;
+pub const DANA: usize = 1;
+pub const PHONE: usize = 2;
 
 impl Desk {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let mut play = Play::new(1);
         play.begin().unwrap();
         Self(play)
     }
-    fn on(&mut self, who: usize) -> &mut Actor {
+    pub fn on(&mut self, who: usize) -> &mut Actor {
         &mut self.0.actors[who]
     }
-    fn device(&mut self, who: usize) -> Device {
+    pub fn device(&mut self, who: usize) -> Device {
         self.on(who).device()
     }
-    fn world(&self) -> MutexGuard<'_, World> {
+    pub fn world(&self) -> MutexGuard<'_, World> {
         crate::hold(&self.0.world)
     }
-    fn do_it(&mut self, who: usize, op: impl Into<Op>) -> Result<Ran, Error> {
+    pub fn do_it(&mut self, who: usize, op: impl Into<Op>) -> Result<Ran, Error> {
         self.device(who).run(Request::from(op.into()))
     }
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         for _ in 0..3 {
             for actor in &mut self.0.actors {
                 actor.settle().unwrap();
@@ -44,7 +44,7 @@ impl Desk {
         }
     }
     /// Makes a file, and gives its ID.
-    fn file(&mut self, who: usize, folder: &NodeId, name: &str, text: &str) -> NodeId {
+    pub fn file(&mut self, who: usize, folder: &NodeId, name: &str, text: &str) -> NodeId {
         let create = op::Create {
             r#in: folder.clone().into(),
             id: None,
@@ -58,7 +58,7 @@ impl Desk {
         };
         made(self.do_it(who, create).unwrap()).node
     }
-    fn folder(&mut self, who: usize, folder: &NodeId, name: &str) -> NodeId {
+    pub fn folder(&mut self, who: usize, folder: &NodeId, name: &str) -> NodeId {
         let create = op::Create {
             r#in: folder.clone().into(),
             id: None,
@@ -72,7 +72,7 @@ impl Desk {
         };
         made(self.do_it(who, create).unwrap()).node
     }
-    fn calendar(&mut self, who: usize, name: &str) -> NodeId {
+    pub fn calendar(&mut self, who: usize, name: &str) -> NodeId {
         let create = op::Create {
             r#in: id(TOP).into(),
             id: None,
@@ -86,10 +86,10 @@ impl Desk {
         };
         made(self.do_it(who, create).unwrap()).node
     }
-    fn write(&mut self, who: usize, node: &NodeId, text: &str) {
+    pub fn write(&mut self, who: usize, node: &NodeId, text: &str) {
         self.try_write(who, node, text, None).unwrap();
     }
-    fn try_write(
+    pub fn try_write(
         &mut self,
         who: usize,
         node: &NodeId,
@@ -104,7 +104,7 @@ impl Desk {
         };
         self.do_it(who, write)
     }
-    fn merge(&mut self, who: usize, node: &NodeId, changes: Vec<Change>) {
+    pub fn merge(&mut self, who: usize, node: &NodeId, changes: Vec<Change>) {
         let merge = op::Merge {
             r#ref: node.clone().into(),
             base: 0,
@@ -115,7 +115,7 @@ impl Desk {
         self.do_it(who, merge).unwrap();
     }
     /// The names in a folder, as a device shows them.
-    fn names(&mut self, who: usize, folder: &NodeId) -> Vec<String> {
+    pub fn names(&mut self, who: usize, folder: &NodeId) -> Vec<String> {
         let list = op::List {
             r#ref: folder.clone().into(),
             after: None,
@@ -126,7 +126,7 @@ impl Desk {
             other => panic!("{other:?}"),
         }
     }
-    fn text(&mut self, who: usize, path: &str) -> Result<String, Error> {
+    pub fn text(&mut self, who: usize, path: &str) -> Result<String, Error> {
         let read = op::Read {
             r#ref: path.parse().unwrap(),
             rev: None,
@@ -140,7 +140,7 @@ impl Desk {
             other => panic!("{other:?}"),
         }
     }
-    fn events(&mut self, who: usize, calendar: &NodeId) -> Vec<Record> {
+    pub fn events(&mut self, who: usize, calendar: &NodeId) -> Vec<Record> {
         let query = op::Records {
             r#ref: calendar.clone().into(),
             query: Query::of("event", 100),
@@ -150,13 +150,13 @@ impl Desk {
             other => panic!("{other:?}"),
         }
     }
-    fn notes(&mut self, who: usize) -> Vec<Note> {
+    pub fn notes(&mut self, who: usize) -> Vec<Note> {
         let notes = self.device(who).status().unwrap().notes;
         notes.into_iter().map(|(_, note)| note).collect()
     }
 }
 
-fn event(id: &str, title: &str) -> Change {
+pub fn event(id: &str, title: &str) -> Change {
     Change::Put(Record::new("event", id).with("title", title))
 }
 
@@ -966,7 +966,7 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 17] = [
+    let tests: [(&'static str, fn()); 18] = [
         (
             "lets two things have one name after sparing one",
             what_is_spared_shares_its_name_with_nothing,
@@ -990,6 +990,10 @@ fn flaws_are_noticed_one_by_one() {
         (
             "throws away what it does not know any more",
             a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it,
+        ),
+        (
+            "throws away what it does not know any more",
+            super::older::what_is_new_in_a_folder_that_was_never_opened_is_not_thrown_away,
         ),
         (
             "throws away what could not be moved out",
@@ -1584,6 +1588,167 @@ fn a_file_is_taken_over_and_says_how_far_it_is() {
     let (_, mut from) = desk.device(DANA).open_contents(read).unwrap();
     from.read_to_end(&mut there).unwrap();
     assert_eq!(there, bytes);
+}
+
+/// Without a connection, Dana renames a file and then moves it into a new folder.
+/// Meanwhile somebody else took the name. The server knows nothing of the folder yet,
+/// and the name was taken where the file still is.
+#[test]
+fn a_taken_name_is_looked_for_where_the_file_is() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let to = |to: Option<&NodeId>, name: Option<&str>| op::Move {
+        r#ref: plan.clone().into(),
+        to: to.map(|to| to.clone().into()),
+        name: name.map(Into::into),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, to(None, Some("work"))).unwrap();
+    let docs = desk.folder(DANA, &id(TOP), "docs");
+    desk.do_it(DANA, to(Some(&docs), Some("last.md"))).unwrap();
+    desk.file(MAC, &id(TOP), "work", "by Sam");
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    assert_eq!(desk.text(MAC, "/docs/last.md").unwrap(), "one");
+    assert_eq!(desk.text(DANA, "/work").unwrap(), "by Sam");
+}
+
+/// Dana changes a calendar, moves it into a folder and throws that away, all without
+/// a connection. Somebody else threw the folder away first. So the calendar stays
+/// where it was, and does not show an event that is only in the notes.
+#[test]
+fn what_is_only_in_the_notes_is_not_shown() {
+    let mut desk = Desk::new();
+    let calendar = desk.calendar(MAC, "team.cal");
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.merge(DANA, &calendar, vec![event("e1", "Lunch")]);
+    let into = op::Move {
+        r#ref: calendar.clone().into(),
+        to: Some(docs.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, into).unwrap();
+    for who in [DANA, MAC] {
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(who, trash).unwrap();
+    }
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let there = desk.world().nodes[&calendar].records.len();
+    assert_eq!(desk.events(DANA, &calendar).len(), there);
+    desk.0.look().unwrap();
+}
+
+/// Sam's Mac makes a file, and the answer gets lost. Dana writes in it. The Mac has
+/// thrown away the folder meanwhile, and only then hears that there is more in it
+/// than what it made.
+#[test]
+fn what_others_wrote_in_something_we_made_does_not_go_with_the_folder() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    desk.settle();
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    // It hears the news, sends the contents, and the answer to making it gets lost.
+    desk.on(MAC).line.breaks_in(2, true);
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).settle().unwrap();
+    desk.write(DANA, &plan, "by Dana");
+    desk.on(DANA).settle().unwrap();
+    let trash = op::Trash {
+        r#ref: docs.clone().into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    assert_eq!(desk.text(MAC, "/docs/plan.md").unwrap(), "by Dana");
+    assert_eq!(desk.text(DANA, "/docs/plan.md").unwrap(), "by Dana");
+}
+
+/// Without a connection, Dana changes a file, throws it away and makes a new one with
+/// another name. Somebody else changed the first one too and gave it that very name. It
+/// stays then, and Dana's new one has to step aside.
+#[test]
+fn a_file_that_comes_back_does_not_share_its_new_name() {
+    let mut desk = Desk::new();
+    let docs = desk.file(MAC, &id(TOP), "docs", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.write(DANA, &docs, "by Dana");
+    let trash = op::Trash {
+        r#ref: docs.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.file(DANA, &id(TOP), "a", "new");
+    desk.write(MAC, &docs, "by Sam");
+    let rename = op::Move {
+        r#ref: docs.clone().into(),
+        to: None,
+        name: Some("a".into()),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, rename).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    for _ in 0..200 {
+        let more = desk.on(DANA).step().unwrap();
+        assert_eq!(desk.on(DANA).twice(), None);
+        if !more {
+            break;
+        }
+    }
+    desk.settle();
+    desk.0.look().unwrap();
+    assert_eq!(desk.text(DANA, "/a").unwrap(), "by Sam");
+}
+
+/// Sam's phone puts a file in one folder and throws another one away. The Mac knows
+/// of neither, throws the first folder away and moves the file into the second. So
+/// both folders are gone, and nobody threw the file away.
+#[test]
+fn a_file_does_not_go_with_two_folders_that_it_was_moved_into() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let work = desk.folder(MAC, &id(TOP), "work");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    let to = |folder: &NodeId| op::Move {
+        r#ref: plan.clone().into(),
+        to: Some(folder.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    let trash = |folder: &NodeId| op::Trash {
+        r#ref: folder.clone().into(),
+        base: None,
+    };
+    desk.do_it(PHONE, to(&docs)).unwrap();
+    desk.do_it(PHONE, trash(&work)).unwrap();
+    desk.on(PHONE).settle().unwrap();
+    desk.do_it(MAC, trash(&docs)).unwrap();
+    desk.do_it(MAC, to(&work)).unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    assert!(!desk.world().is_trashed(&plan));
+    assert_eq!(desk.text(DANA, "/docs/plan.md").unwrap(), "one");
 }
 
 /// Only one program may work on what a device holds.

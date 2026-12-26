@@ -160,10 +160,10 @@ const PASSWORD: &str = "hunter22 of course";
 async fn a_private_server_takes_an_admin_of_everything() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
-    let claude = stage.connected(&stage.dana, None, "admin", None).await;
+    let claude = stage.avatar("Claude").await;
     let (port, heard) = server().await;
     // Sam is Admin of a phone, and still cannot look around in the network.
-    let new = json!({ "in": "/users/sam", "name": "phone", "kind": "phone" });
+    let new = json!({ "in": "/avatars/sam", "name": "phone", "kind": "phone" });
     let phone = stage.ok(&sam, "create", new).await["entry"]["ref"].clone();
     let phone = phone.as_str().unwrap();
     let to = |host: &str| {
@@ -181,6 +181,13 @@ async fn a_private_server_takes_an_admin_of_everything() {
     }
     let odd = json!({ "servers": ["http://x"] });
     assert!(stage.run(&stage.dana, "allow_servers", odd).await.is_err());
+    // What runs everything and is no person who is there right now does not open it.
+    let ai = stage.ai(&stage.dana, None).await;
+    let script = stage.key(&stage.dana, "admin", None).await;
+    for who in [&ai, &script] {
+        let e = stage.run(who, "allow_servers", one.clone()).await;
+        assert_eq!(e, Err(Error::Prove));
+    }
     allow(&stage, json!(["10.9.9.9", format!("127.0.0.1:{port}")])).await;
     stage.ok(&sam, "call", to("127.0.0.1")).await;
     assert_eq!(heard.lock().unwrap().len(), 1);
@@ -337,10 +344,10 @@ async fn a_password_only_goes_where_it_was_given_for() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_does_not_bring_a_server_back_with_undo() {
+async fn nobody_who_is_no_admin_brings_a_server_back_with_undo() {
     let stage = Stage::new().await;
     let claude = stage.avatar("Claude").await;
-    stage.share("/", "claude", "admin").await;
+    stage.share("/", "claude", "write").await;
     allow(&stage, json!(["10.9.9.9"])).await;
     allow(&stage, json!([])).await;
     let lines = stage
@@ -354,6 +361,10 @@ async fn an_ai_does_not_bring_a_server_back_with_undo() {
         .ok(&stage.dana, "get_settings", settings.clone())
         .await;
     assert_eq!(now["servers"], json!([]));
+    // An AI that runs everything does not either. It could close it.
+    let ai = stage.ai(&stage.dana, None).await;
+    let undone = stage.ok(&ai, "undo", undo.clone()).await;
+    assert_eq!(undone["changes"], json!([]), "{undone}");
     // A person who runs everything can.
     stage.ok(&stage.dana, "undo", undo).await;
     let now = stage.ok(&stage.dana, "get_settings", settings).await;

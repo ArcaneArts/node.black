@@ -8,7 +8,7 @@ import { newIdentity, publicOf, Unopened, unseal } from '../src/keys.ts';
 import { beginning, type Does, Older, type Said, Sealed } from '../src/sealed.ts';
 
 const VAULT = 'node:k29x';
-interface Holder { user: string; key: string; box: string | null; gen: number | null }
+interface Holder { user: string; key: string; box: string | null; gen: number | null; at: number }
 
 /** The driver, as far as it is about keys: `src/sealed.rs`. */
 class Server {
@@ -18,13 +18,16 @@ class Server {
   links: { gen: number; link: string }[] = [];
   file: { key: string; box: string } | null = null;
   access = new Set<string>();
+  now = 1;
+  /** Since when it is the same person who signs in, and nothing if nobody does. */
+  since = new Map<string, number | null>();
 
   said(user: string): Said {
     const own = this.holders.get(user);
     return structuredClone({
       gen: this.gen, people: this.people, links: this.links, file: this.file,
       me: own ? { key: own.key, box: own.box, gen: own.gen } : null,
-      holders: [...this.holders.values()].map((one) => ({ user: one.user, key: one.key, gen: one.box ? one.gen : null, had: one.gen })),
+      holders: [...this.holders.values()].map((one) => ({ user: one.user, key: one.key, gen: one.box ? one.gen : null, had: one.gen, at: one.at })),
     });
   }
   does = (user: string): Does => async (action, input) => {
@@ -34,8 +37,8 @@ class Server {
     if (['let_in', 'keep_file', 'turn'].includes(action) && input.seen !== this.people) conflict('who has a key');
     const there = this.holders.get(user);
     switch (action) {
-      case 'knock': this.holders.set(user, { user, key: key!, box: box ?? null, gen: box ? this.gen : there?.gen ?? null }); break;
-      case 'let_in': this.holders.set(String(input.user), { user: String(input.user), key: key!, box: box!, gen: this.gen }); this.people = people!; break;
+      case 'knock': this.holders.set(user, { user, key: key!, box: box ?? null, gen: box ? this.gen : there?.gen ?? null, at: this.now }); break;
+      case 'let_in': this.holders.set(String(input.user), { user: String(input.user), key: key!, box: box!, gen: this.gen, at: this.holders.get(String(input.user))?.at ?? this.now }); this.people = people!; break;
       case 'keep_file': this.file = { key: key!, box: box! }; this.people = people!; break;
       case 'turn':
         this.gen += 1;
@@ -61,7 +64,7 @@ class Person {
     this.name = name;
     this.client = {
       me: name,
-      wire: { run: async (op: string) => (op === 'get_access' ? { users: [...server.access].map((id) => ({ user: { id } })) } : { items: [], next: null }) },
+      wire: { run: async (op: string) => (op === 'get_access' ? { users: [...server.access].map((id) => ({ user: { id } })) } : { items: [...server.access].map((id) => ({ id, state: 'on', since: server.since.has(id) ? server.since.get(id) : 0 })), next: null }) },
       place: () => ({ get: async (key: string) => this.kept.get(key), set: async (key: string, value: unknown) => void this.kept.set(key, value), remove: async (key: string) => void this.kept.delete(key), keys: async () => [...this.kept.keys()] }),
     } as unknown as Client;
   }
@@ -75,7 +78,7 @@ async function world(...names: string[]): Promise<{ server: Server; people: Pers
   const [sam, ...others] = people as [Person, ...Person[]];
   const start = await beginning(VAULT, 'sam', sam.identity);
   server.people = start.people!;
-  server.holders.set('sam', { user: 'sam', key: start.key!, box: start.box!, gen: 1 });
+  server.holders.set('sam', { user: 'sam', key: start.key!, box: start.box!, gen: 1, at: 0 });
   for (const one of others) {
     assert.equal(await one.open(), null);
     await (await sam.must()).letIn({ user: one.name, key: await publicOf(one.identity) });
@@ -110,6 +113,38 @@ test('also if they left another key before that, and so had no box any more', as
   await server.does('lee')('knock', { key: await publicOf(await newIdentity()) });
   server.access.delete('lee');
   assert.equal(await opens(sam!, before), false);
+});
+
+test('also if somebody else signs in to their avatar, before that one was ever here', async () => {
+  const { server, people: [sam, lee] } = await world('lee');
+  const theirs = await lee!.must();
+  server.now = 5;
+  server.since.set('lee', 5);
+  assert.equal(await opens(sam!, theirs), false);
+  assert.deepEqual(Object.keys(server.holders.get('lee') ?? {}), [], 'the one before has no box any more');
+});
+
+test('and if nobody signs in to it any more', async () => {
+  const { server, people: [sam, lee] } = await world('lee');
+  const theirs = await lee!.must();
+  server.since.set('lee', null);
+  assert.equal(await opens(sam!, theirs), false);
+});
+
+test('whoever comes to an avatar after somebody is let in with a new key', async () => {
+  const { server, people: [sam, lee] } = await world('lee');
+  const before = await lee!.must();
+  server.now = 5;
+  server.since.set('lee', 5);
+  const next = new Person(server, 'lee');
+  next.identity = await newIdentity();
+  assert.equal(await next.open(), null, 'the new one is in without being let in');
+  const [knock] = await (await sam!.must()).knocking();
+  assert.deepEqual([knock?.user, knock?.key, knock?.again], ['lee', await publicOf(next.identity), true]);
+  await (await sam!.must()).letIn(knock!);
+  assert.equal((await next.must()).said.gen, 2);
+  assert.equal(await opens(sam!, before), false, 'the one before reads what comes next');
+  assert.deepEqual(await (await sam!.must()).knocking(), []);
 });
 
 test('also if letting them in was taken back', async () => {

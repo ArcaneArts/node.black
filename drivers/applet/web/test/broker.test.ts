@@ -195,11 +195,11 @@ test('nonsense is not answered, and nothing is after it closed', async () => {
 test('some places are never given, whoever agrees', () => {
   const entry = (more: object) => ({ ref: 'node:x', kind: 'table', name: 'x', level: 'write', trashed: false, above: [{ ref: 'node:top', name: '' }], ...more }) as unknown as Entry;
   const use = { name: 'x', at: '/x', may: 'write' } as const;
-  const known = { me: 'sam', users: new Set(['sam', 'dana']), top: 'node:top' };
+  const known = { me: 'sam', users: new Set(['sam', 'dana']), top: 'node:top', avatars: 'node:users' };
   const given = (more: object) => placeOf(use, entry(more), known).place !== undefined;
   assert.equal(given({}), true);
   assert.equal(given({ above: [{ ref: 'node:top' }, { ref: 'node:users' }, { ref: 'node:sam' }] }), true, 'something of my own');
-  for (const no of [{ above: [{ ref: 'node:top' }, { ref: 'node:users' }, { ref: 'node:dana' }] }, { above: [{ ref: 'node:dana' }] }, { ref: 'node:top', kind: 'folder' }, { name: 'users', kind: 'folder' }, { kind: 'user' }, { kind: 'inbox' }, { kind: 'direct' }, { kind: 'applet' }, { kind: 'automation' }, { kind: 'something new' }, { kind: 'constructor' }, { level: null }, { trashed: true }]) assert.equal(given(no), false, JSON.stringify(no));
+  for (const no of [{ above: [{ ref: 'node:top' }, { ref: 'node:users' }, { ref: 'node:dana' }] }, { above: [{ ref: 'node:dana' }] }, { ref: 'node:top', kind: 'folder' }, { ref: 'node:users', name: 'avatars', kind: 'folder' }, { kind: 'user' }, { kind: 'inbox' }, { kind: 'direct' }, { kind: 'applet' }, { kind: 'automation' }, { kind: 'something new' }, { kind: 'constructor' }, { level: null }, { trashed: true }]) assert.equal(given(no), false, JSON.stringify(no));
   assert.equal(placeOf(use, undefined, known).place, undefined);
 });
 
@@ -207,6 +207,8 @@ test('the server has the same kinds, for trying an app', () => {
   const look = readFileSync(new URL('../../src/look.rs', import.meta.url), 'utf8');
   const [, list = ''] = /const USABLE: [^=]*= \[([^\]]*)\]/.exec(look) ?? [];
   assert.deepEqual([...list.matchAll(/"(\w+)"/g)].map((one) => one[1]), [...USABLE]);
+  // And lets it ask who is here, or nothing of somebody else's would be closed to it.
+  assert.match(look, /"me" \| "avatars" \| "describe" => first/);
 });
 
 test('agreeing counts for these places, and is asked again for more', () => {

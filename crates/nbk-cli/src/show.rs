@@ -7,6 +7,9 @@ use nbk_core::{Access, Description, Entry, Hit, Job, Operation, Time, Who};
 use nbk_driver::{ActionDef, FieldDef, Holds, Undo};
 use serde_json::Value;
 
+/// The organization itself. It has this ID everywhere.
+const TOP: &str = "node:top";
+
 /// A text without anything that a terminal would obey.
 pub fn plain(text: &str) -> String {
     let safe = |c: char| match c {
@@ -187,12 +190,22 @@ pub fn job(job: &Job) -> String {
     table(&rows)
 }
 
+/// Where something is, so that it can be typed in the next command. Somebody who
+/// cannot open the top knows no whole path, only the way from the first folder
+/// that they can open. For them its ref comes first, which always works.
+fn place(it: &Entry) -> String {
+    let above = it.above.iter().map(|one| plain(&one.name));
+    let names: Vec<String> = above.chain([plain(&it.name)]).collect();
+    match it.above.first() {
+        None if it.r#ref.to_string() == TOP => "/".into(),
+        Some(first) if first.r#ref.to_string() == TOP => format!("/{}", names[1..].join("/")),
+        _ => format!("{}  {}", it.r#ref, names.join("/")),
+    }
+}
+
 pub fn hits(all: &[Hit]) -> String {
     let one = |hit: &Hit| {
-        let above = hit.entry.above.iter().skip(1).map(|one| plain(&one.name));
-        let mut place: Vec<String> = above.collect();
-        place.push(plain(&hit.entry.name));
-        let mut out = format!("/{}", place.join("/"));
+        let mut out = place(&hit.entry);
         if hit.title != hit.entry.name {
             out.push_str(&format!("  {}", plain(&hit.title)));
         }
@@ -242,31 +255,14 @@ pub fn access(access: &Access) -> String {
     }
 }
 
-/// A list to choose from, each once. A driver may take the name of a choice as
-/// well as its ID, and either will do.
-fn choices(all: &[String]) -> String {
-    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
-    let mut seen = std::collections::BTreeSet::new();
-    let once = all.iter().filter(|one| seen.insert(same(one)));
-    let once: Vec<String> = once.map(|one| plain(one)).collect();
-    once.join(", ")
-}
-
 /// What a field takes.
 fn holds(it: &Holds) -> String {
     match it {
-        Holds::Text => "text".into(),
-        Holds::Number => "a number".into(),
         Holds::Bool => "yes or no".into(),
         Holds::Time => "a time, such as 2027-01-08 09:00".into(),
-        Holds::Date => "a day, such as 2027-01-08".into(),
-        Holds::User => "the ID of a user".into(),
-        Holds::Node => "a ref".into(),
         Holds::Blob => "a file, as @photo.jpg from here or a ref from there".into(),
-        Holds::OneOf(all) => choices(all),
         Holds::Many(one) => format!("{}, as often as you like", holds(one)),
-        Holds::Any => "JSON".into(),
-        Holds::Secret => "a password or key".into(),
+        _ => plain(&it.to_string()),
     }
 }
 

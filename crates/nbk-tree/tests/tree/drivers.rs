@@ -35,7 +35,7 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         ("unknown line", "no line called invented"),
         ("half a line", "has no value for title"),
         ("contents", "has no contents of its own"),
-        ("one good and one bad", "expected Text"),
+        ("one good and one bad", "has to be text"),
     ] {
         let input = call(&list, "misbehave", Value::Null, json!({ "how": how }));
         let start = Instant::now();
@@ -328,7 +328,7 @@ async fn a_blob_belongs_to_whoever_uploaded_it() {
     };
     let answer = stage.run(&sam, "call", add(&blob)).await;
     assert!(matches!(answer, Err(Error::BadInput { .. })), "{answer:?}");
-    let new = json!({ "in": "/users/sam", "name": "mine.txt", "blob": blob });
+    let new = json!({ "in": "/avatars/sam", "name": "mine.txt", "blob": blob });
     let answer = stage.run(&sam, "create", new).await;
     assert!(matches!(answer, Err(Error::BadInput { .. })), "{answer:?}");
     let merge = json!({ "ref": list, "base": 0, "changes": [

@@ -72,7 +72,7 @@ pub(crate) async fn look(export: &Export) -> Did<Found> {
     leave(
         "accounts",
         Some(board.people.len() as u64),
-        "People stay names in a column. Nobody gets an account, and nobody is taken for somebody here.",
+        "People stay names in a column. Nobody gets an avatar, and nobody is taken for somebody here.",
     );
     leave(
         "cards that are in no list",

@@ -93,12 +93,12 @@ async fn a_notice_reaches_whom_it_is_for() {
     assert_eq!(told(&stage, &ada).await, NEW);
     see_all().await;
 
-    // What an AI does on Sam's account was not Sam.
-    let ai = stage.connected(&sam, None, "write", None).await;
+    // What an AI does as Sam is what Sam did.
+    let ai = stage.ai(&sam, None).await;
     stage
         .ok(&ai, "call", tell(&list, json!({ "to": "everyone" })))
         .await;
-    assert_eq!(told(&stage, &sam).await, NEW);
+    assert_eq!(told(&stage, &sam).await, QUIET);
     see_all().await;
 
     // Two about the same thing are one for each person.
@@ -269,13 +269,11 @@ async fn asking_tells_nobody_what_is_there() {
     let access = stage.ok(&stage.dana, "refuse_access", refuse).await;
     assert_eq!(access["asked"], json!([]));
 
-    // An AI on Sam's account that runs into the limits Sam set. Sam can change
-    // that, and it is nobody else's business.
-    let ai = stage
-        .connected(&sam, None, "read", Some(&["/users/sam"]))
-        .await;
+    // An AI that Sam works with runs into something. Sam decides whether to ask for
+    // it, so nobody hears of it. One that has an avatar of its own asks by itself.
+    let ai = stage.ai(&sam, None).await;
+    let bot = stage.avatar("Bot").await;
     stage.make("/", "open", "folder").await;
-    stage.share("/open", "sam", "read").await;
     for who in [&sam, &stage.dana] {
         stage.ok(who, "see_notices", json!({})).await;
     }
@@ -287,12 +285,16 @@ async fn asking_tells_nobody_what_is_there() {
         .run(&ai, "list", json!({ "ref": "/legal" }))
         .await
         .unwrap_err();
-    let expected = ["Claude would like to open this, on your account"];
-    assert_eq!(told(&stage, &sam).await, expected);
+    assert_eq!(told(&stage, &sam).await, QUIET);
     assert_eq!(told(&stage, &stage.dana).await, QUIET);
+    stage
+        .run(&bot, "list", json!({ "ref": "/open" }))
+        .await
+        .unwrap_err();
+    assert_eq!(told(&stage, &stage.dana).await, ["would like to open this"]);
     let open = json!({ "ref": "/open" });
     let access = stage.ok(&stage.dana, "get_access", open).await;
-    assert_eq!(access["asked"], json!([]));
+    assert_eq!(access["asked"][0]["user"]["name"], "Bot");
 }
 
 #[tokio::test(flavor = "multi_thread")]

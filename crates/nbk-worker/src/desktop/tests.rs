@@ -89,6 +89,7 @@ impl Rig {
                 id: "id-of-sam".into(),
                 handle: "sam".into(),
                 name: "Sam\nReed\u{202e}".into(),
+                person: None,
             },
             ask,
         };

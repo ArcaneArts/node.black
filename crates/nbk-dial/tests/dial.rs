@@ -332,7 +332,7 @@ async fn whoever_only_reads_from_now_on_is_too() {
 async fn and_whoever_is_removed() {
     cut_off_by(async |stage, _| {
         let off = json!({ "user": "sam", "on": false });
-        stage.ok(&stage.dana, "turn_user", off).await;
+        stage.ok(&stage.dana, "turn_avatar", off).await;
     })
     .await;
 }

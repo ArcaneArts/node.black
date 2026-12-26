@@ -40,7 +40,9 @@ pub(crate) fn found_older(conn: &Connection, reached: i64) -> Result<()> {
 /// `whole` is false if this file itself had to be taken from an older backup than
 /// the others.
 pub(crate) fn go_on(conn: &Connection, at: i64, whole: bool) -> Result<()> {
-    conn.execute("UPDATE about SET older = ?1", [!whole])?;
+    // Restoring seals every file, also if they were open in the backup.
+    let sql = "UPDATE about SET older = ?1, sealed = 2, key_mark = NULL";
+    conn.execute(sql, [!whole])?;
     for name in ["changes", "notices", "wakes"] {
         let sql = "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = ?1";
         let last: i64 = conn.query_row(sql, [name], |r| r.get(0))?;

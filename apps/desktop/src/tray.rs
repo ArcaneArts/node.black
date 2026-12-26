@@ -129,6 +129,8 @@ pub enum Does {
     },
     /// Tries again now.
     Again,
+    /// Gives a server that was put back from a backup what only this computer still has.
+    GiveBack,
     /// Asks where to put work that only this computer still has.
     Save {
         /// The note about it.
@@ -382,7 +384,9 @@ fn needs(status: &Status, home: Option<&Path>) -> Vec<Need> {
     for folder in &status.folders {
         all.extend(of_folder(folder, home));
     }
-    for (at, one) in status.stuck.iter().enumerate() {
+    all.extend(of_held(status));
+    let others = status.stuck.iter().enumerate();
+    for (at, one) in others.filter(|(_, one)| !one.held) {
         let open = one.node.clone().map(|node| match &one.why {
             nbk_core::Error::NoAccess { .. } => button("See who decides", Does::Sharing { node }),
             _ => button("Open", Does::Open { node }),
@@ -415,6 +419,34 @@ fn needs(status: &Status, home: Option<&Path>) -> Vec<Need> {
         need.name = say::short(&need.name);
     }
     all
+}
+
+/// The server was put back from a backup, and some of what is here is not there any more. All of
+/// it together, because one look at who can open the folders is enough.
+fn of_held(status: &Status) -> Option<Need> {
+    let held: Vec<_> = status.stuck.iter().filter(|one| one.held).collect();
+    let first = held.first()?;
+    let what = match held.len() {
+        1 => first.name.clone(),
+        many => format!("{} and {} more", say::short(&first.name), many - 1),
+    };
+    let look = held.iter().find_map(|one| one.node.clone());
+    let look = look.map(|node| button("See who can open it", Does::Sharing { node }));
+    Some(Need {
+        id: "held".into(),
+        name: "The server was put back from a backup".into(),
+        why: format!(
+            "It does not have {what} any more. Somebody may have access again who had lost it since, \
+             so that is still only on {}.",
+            say::HERE
+        ),
+        asks: true,
+        tells: true,
+        does: [button("Put it back", Does::GiveBack)]
+            .into_iter()
+            .chain(look)
+            .collect(),
+    })
 }
 
 fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
@@ -616,6 +648,11 @@ fn of_note(id: i64, note: &Note) -> Need {
                      would be open to them. Only {} has your version, so you decide where it goes.",
                     say::HERE
                 ),
+                NoPlace::Restored => format!(
+                    "The server was put back from a backup without it, and there it would be open to \
+                     others. Only {} has it, so you decide where it goes.",
+                    say::HERE
+                ),
             },
             true,
             vec![
@@ -712,6 +749,28 @@ mod tests {
         now.stuck = scene(Scene::Stuck).stuck;
         let paused = show(&now);
         assert_eq!((paused.glance, paused.asks()), (Glance::Paused, 1));
+    }
+
+    #[test]
+    fn what_a_restored_server_lacks_is_one_need() {
+        let mut now = scene(Scene::InStep);
+        let one = |name: &str| Stuck {
+            node: "k29x".parse().ok(),
+            name: name.into(),
+            why: nbk_core::Error::refused("no matter"),
+            held: true,
+        };
+        now.stuck = vec![one("plan.md"), one("budget.csv"), one("boat.jpg")];
+        let needs = show(&now).needs;
+        let [need] = &needs[..] else {
+            panic!("{needs:?}");
+        };
+        assert!(
+            need.asks && need.why.contains("plan.md and 2 more"),
+            "{need:?}"
+        );
+        assert_eq!(need.does[0].does, Does::GiveBack);
+        assert!(matches!(need.does[1].does, Does::Sharing { .. }));
     }
 
     #[test]
@@ -958,6 +1017,7 @@ mod tests {
         let mut now = scene(Scene::InStep);
         let node: NodeId = "budget".parse().unwrap();
         now.stuck = vec![Stuck {
+            held: false,
             node: Some(node.clone()),
             name: "budget.csv".into(),
             why: Error::NoAccess {

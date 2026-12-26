@@ -79,7 +79,7 @@ export function askPerson({ client, talks }: { client: Client; talks: readonly T
 }
 
 function Assign({ client, talks, onClose }: { client: Client; talks: readonly Talk[]; onClose: () => void }) {
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const inboxes = useMemo(() => [...new Set(talks.map((one) => one.inbox.ref))], [talks]);
   const access = useAskAll('get_access', inboxes.map((ref) => ({ ref })));
   // Whoever cannot open the inbox could not answer.

@@ -163,8 +163,8 @@ fn nobody_gets_out_what_they_cannot_open() {
         let text = json!({"in": format!("/{name}"), "name": "a.md", "text": format!("{name}\n")});
         server.ok("/v1/create", sam, &text);
     }
-    server.ok("/v1/add_user", sam, &json!({"name": "Dana Whitcombe"}));
-    let users = server.ok("/v1/users", sam, &json!({}));
+    server.ok("/v1/add_avatar", sam, &json!({"name": "Dana Whitcombe"}));
+    let users = server.ok("/v1/avatars", sam, &json!({}));
     let users = users["items"]
         .as_array()
         .unwrap_or_else(|| users.as_array().unwrap());

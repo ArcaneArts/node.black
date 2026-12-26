@@ -37,7 +37,7 @@ export function AskBeside({ auth, prove = false, onYes }: { auth: Auth; prove?: 
       <Scan rows={asked?.picture} code={asked?.code} label={prove ? 'Shows that it is you' : 'Signs this device in'} />
       <Text quiet small>{outside
         ? 'Say yes in the browser and come back. Or scan this with another device where you are signed in.'
-        : 'Point the camera of a phone at this where you are signed in, and say yes there. Without a camera, open your account on it, choose Let a device in, and type the code.'}</Text>
+        : 'Point the camera of a phone at this where you are signed in, and say yes there. Without a camera, open your own page on it, choose Let a device in, and type the code.'}</Text>
     </>
   );
 }

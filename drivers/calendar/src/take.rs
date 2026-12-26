@@ -364,7 +364,7 @@ async fn replies(book: &Book<'_>, found: Found, post: Post<'_>) -> Result<Outcom
                 true => out = say(out, "changed", &whole, &one),
                 false => out.activity.push(line),
             }
-            // Somebody with an account here said so themselves already.
+            // Somebody with an avatar here said so themselves already.
             let maker = whole.maker.as_ref().and_then(|m| m.user.clone());
             if let Some(user) = maker.filter(|_| guest.user.is_none()) {
                 let about = Some(format!("#event/{}", whole.series.line));

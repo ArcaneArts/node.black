@@ -12,7 +12,7 @@ Without a phone, `pnpm --dir apps/web dev` and a narrow window at `http://localh
 | --- | --- | --- |
 | ONE-1 | Open each app | No bar at the bottom. Chat shows channels and conversations with what is new first, Calendar today, Mail the inbox, Notes the latest ones, Code the repositories. The bell and your face stand at the top right, with a magnifier in Chat, Calendar and Code |
 | ONE-2 | In Chat, press the round button at the bottom right, and "New message" | Whom to write to |
-| ONE-3 | Press your face | "Your account", "What you hear about" and "Trash". Each opens, and the arrow leads back to the list |
+| ONE-3 | Press your face | "Your avatar", "What you hear about" and "Trash". Each opens, and the arrow leads back to the list |
 | ONE-4 | Open a channel, and in it a link to another channel. Press the arrow | The list, and not the first channel |
 | ONE-5 | On the list, swipe from the left edge | Nothing. It is the first page |
 | ONE-6 | Hold the icon of Chat and of Calendar on the home screen | "New message" and "New event". Each begins at once, also if the app was closed |

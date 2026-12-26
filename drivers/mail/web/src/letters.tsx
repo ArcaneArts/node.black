@@ -20,7 +20,7 @@ export function Letters({ talk, mute, folders, onAnswer, onEdit, writing }: { ta
   const { inbox } = talk;
   const { records, loading } = useRecords(inbox.ref, { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at' }], limit: 200 });
   const { records: outbox } = useRecords(inbox.ref, { kind: 'outgoing', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at' }], limit: 20 });
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const letters = useMemo(() => records.map((one) => letterOf(inbox, one)), [records, inbox]);
   const outs = useMemo(() => outbox.map(outOf), [outbox]);
 
@@ -124,7 +124,7 @@ function OutBody({ out, says }: { out: Out; says: string }) {
 
 /** Somebody else is writing an answer right now. */
 function Replying({ inbox, thread }: { inbox: Entry; thread: string }) {
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const client = useClient();
   const [who, setWho] = useState<{ user: string; at: number } | null>(null);
   useSignals(inbox.ref, (signal) => {

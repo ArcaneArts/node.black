@@ -17,7 +17,9 @@ pub struct Share {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum What {
     Folder,
+    /// The folder of an avatar that a person signs in to.
     Person,
+    /// And of one that nobody signs in to.
     Avatar,
     Text,
     Board,
@@ -60,7 +62,6 @@ pub struct Seat {
     pub name: &'static str,
     pub caller: Caller,
     pub user: Id,
-    pub ai: bool,
     pub most: Level,
     pub only: Option<BTreeSet<Id>>,
     /// Its connection, if somebody can cut it off.
@@ -121,12 +122,8 @@ impl Model {
             let at = &self.nodes[from];
             let mut given: Vec<Share> = at.shares.get(user).copied().into_iter().collect();
             if from == user {
-                let level = match at.what {
-                    What::Avatar => Level::Write,
-                    _ => Level::Admin,
-                };
                 given.push(Share {
-                    level,
+                    level: Level::Admin,
                     only_here: false,
                     until: None,
                 });
@@ -149,15 +146,11 @@ impl Model {
 
     /// The same for something that acts as a user.
     pub fn level(&self, seat: &Seat, id: &str) -> Option<Level> {
-        let mut most = seat.most;
-        if seat.ai && self.nodes[&seat.user].what == What::Person {
-            most = most.min(Level::Write);
-        }
         let inside = |only: &BTreeSet<Id>| self.up(id).iter().any(|above| only.contains(above));
         if !seat.only.as_ref().is_none_or(inside) {
             return None;
         }
-        Some(self.level_of(&seat.user, id)?.min(most))
+        Some(self.level_of(&seat.user, id)?.min(seat.most))
     }
 
     pub fn opens(&self, seat: &Seat, id: &str) -> bool {
@@ -278,6 +271,14 @@ impl Model {
         all.iter().any(&holds) && !left.any(holds)
     }
 
+    /// The way to something that somebody can open, as far up as they can. Whoever can
+    /// put a thing back sees where that is, also if the folder went to the trash with
+    /// it and they cannot put that back.
+    pub fn above(&self, seat: &Seat, id: &str) -> Vec<Id> {
+        let up = self.up(id).into_iter().skip(1);
+        up.take_while(|up| self.opens(seat, up)).collect()
+    }
+
     /// Every word somebody may know right now: names, texts and drafts. Each is
     /// used only once, so where it turns up says who told.
     pub fn words(&self, seat: &Seat) -> BTreeSet<String> {
@@ -287,6 +288,9 @@ impl Model {
                 out.extend(words_in(&node.name));
             }
             if self.sees(seat, id) && self.opens(seat, id) {
+                for up in self.above(seat, id) {
+                    out.extend(words_in(&self.nodes[&up].name));
+                }
                 for (there, name) in &node.past {
                     let stayed = node.parent.as_ref() == Some(there);
                     let there = self.nodes.contains_key(there).then_some(there);

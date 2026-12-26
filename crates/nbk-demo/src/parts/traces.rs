@@ -95,8 +95,8 @@ fn trash(s: &mut Script) {
     s.text(
         s.at(-4, 9, 0),
         "dana",
-        "/users/dana/list.md",
+        "/avatars/dana/list.md",
         "- bank\n- ring the harbor office\n- cake\n",
     );
-    s.trash(s.ago(55), "dana", "/users/dana/list.md");
+    s.trash(s.ago(55), "dana", "/avatars/dana/list.md");
 }

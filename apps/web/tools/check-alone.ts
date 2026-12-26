@@ -54,7 +54,7 @@ export const ALONE: Check[] = [
       await title(page, 'Notices');
       await arrow(page).tap();
       await title(page, name);
-      for (const [entry, page1] of [['Your account', /^\/at\/users\/sam/], ['Trash', /^\/trash$/]] as const) {
+      for (const [entry, page1] of [['Your avatar', /^\/at\/avatars\/sam/], ['Trash', /^\/trash$/]] as const) {
         await corner(page).getByRole('button', { name: 'Sam' }).tap();
         await page.getByRole('menuitem', { name: entry }).click();
         await until(page, async () => page1.test(path(page)), `${entry} does not open`);

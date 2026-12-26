@@ -34,10 +34,11 @@ fn public(fields: &Fields) -> Result<&str> {
     }
 }
 
-fn holder(user: &str, key: &str) -> Record {
+fn holder(cx: &Cx, user: &str, key: &str) -> Record {
     Record::new(HOLDER, user)
         .with("user", user)
         .with("key", key)
+        .with("at", cx.now)
 }
 
 /// The person who is asking. There is always one, because a runner never proved
@@ -53,7 +54,7 @@ pub(crate) async fn begin(cx: &Cx, about: Record, input: &Fields) -> Result<Outc
     let their_box = sent(input, "box", LONGEST_BOX)?;
     let people = sent(input, "people", LONGEST_PEOPLE)?;
     let about = about.with("gen", 1).with("people", people);
-    let first = holder(me(cx)?, key).with("box", their_box);
+    let first = holder(cx, me(cx)?, key).with("box", their_box);
     let first = first.with("gen", 1).with("had", 1);
     Ok(Outcome::default().put(about).put(first))
 }
@@ -146,6 +147,7 @@ impl Vault<'_> {
                 "gen": one.number("gen").filter(|_| has(one)),
                 // They still know that one, whatever became of the box.
                 "had": one.number("had"),
+                "at": one.number("at"),
             })
         };
         Ok(json!({
@@ -174,7 +176,7 @@ impl Vault<'_> {
     pub(crate) async fn knock(&self, call: &Call) -> Result<Outcome> {
         let key = public(&call.input)?;
         let user = me(self.cx)?;
-        let mut next = holder(user, key);
+        let mut next = holder(self.cx, user, key);
         let opened = call.input.get("box").is_some_and(|it| !it.is_null());
         if opened {
             let now = self.goes_with(call)?;
