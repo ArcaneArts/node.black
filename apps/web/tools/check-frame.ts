@@ -399,6 +399,7 @@ export const FRAME: Check[] = [
     async run(page) {
       const list = () => page.locator('.nb-split-side').evaluate((el) => (el as HTMLElement).offsetWidth);
       await page.locator('.nb-split > .nb-edge').waitFor();
+      await page.locator('.nb-screen > .nb-edge').waitFor();
       same(await list(), 264, 'at first');
       await pull(page, 60, '.nb-split > .nb-edge');
       same(await list(), 324, 'after pulling');
