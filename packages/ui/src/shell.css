@@ -1,10 +1,26 @@
 .nb-shell { display: grid; grid-template-columns: 212px minmax(0, 1fr); height: 100%; }
-.nb-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.nb-during { flex: none; padding: 0 10px 14px 14px; }
+.nb-left { position: relative; min-width: 0; min-height: 0; }
+.nb-side { height: 100%; }
+/* The places go under what stands at the top and at the bottom, which say how high they
+ * are. Like the bar of a screen, both leave the scrollbar alone. */
+.nb-side-list { height: 100%; overflow-y: auto; padding: calc(var(--over, 94px) + 1px) 10px calc(var(--below, 52px) + 8px) 14px; scroll-padding: calc(var(--over, 94px) + 14px) 0 calc(var(--below, 52px) + 30px); }
+.nb-side-top, .nb-side-foot { --rail: max(var(--scrollbar, 0px), 10px); position: absolute; z-index: 3; inset: 0 var(--rail) auto 0; padding: 16px calc(10px + var(--scrollbar, 0px) - var(--rail)) 0 14px; }
+.nb-side-foot { inset: auto var(--rail) 0 0; padding-block: 6px max(12px, env(safe-area-inset-bottom)); }
+.nb-side:not([data-over]) > .nb-side-top > .nb-feather, .nb-side:not([data-under]) + .nb-side-foot > .nb-feather { visibility: hidden; }
+/* Words go right behind other words here, and the last of them is at the edge. */
+.nb-side-top > .nb-feather, .nb-side-foot > .nb-feather { --tint: 98%; }
+.nb-side-top > .nb-feather { bottom: -20px; }
+.nb-shell[data-titlebar='mac'] .nb-side-top { padding-top: 0; }
+.nb-during { padding-bottom: 8px; }
 .nb-during:empty { display: none; }
-.nb-side { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 16px 10px 16px 14px; overflow-y: auto; }
-.nb-shell[data-titlebar='mac'] .nb-side { padding-top: 0; }
-.nb-titlebar { flex: none; height: 52px; -webkit-app-region: drag; }
+.nb-you { display: flex; align-items: center; gap: 2px; }
+.nb-you > .nb-place { height: 40px; }
+.nb-you > .nb-place:not(.nb-you-bell) { flex: 1; gap: 8px; padding: 0 4px; }
+.nb-you small { display: block; line-height: 14px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.nb-place > span:has(> small) { line-height: 17px; }
+.nb-you-bell { flex: none; gap: 4px; padding: 0 8px 0 7px; }
+.nb-you-bell > .nb-lead { margin: 0; }
+.nb-titlebar { display: block; height: 52px; -webkit-app-region: drag; }
 .nb-side-group { display: grid; gap: 1px; }
 .nb-side-group + .nb-side-group { margin-top: 20px; }
 .nb-side h2 { margin-bottom: 4px; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -39,8 +55,8 @@
 @media (min-width: 700px) { .nb-shell { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
 @media (max-width: 699px) {
   .nb-shell { display: block; }
-  .nb-left { display: contents; }
-  .nb-side { display: none; }
+  .nb-left, .nb-side-foot { display: contents; }
+  .nb-side, .nb-side-foot > :not(.nb-during) { display: none; }
   /* Above the tabs. Whatever ends above them makes room for this as well. */
   :root:has(.nb-during:not(:empty)) { --during: 60px; }
   .nb-during { position: fixed; inset: auto 10px calc(66px + env(safe-area-inset-bottom)); z-index: 21; padding: 0; }

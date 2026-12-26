@@ -627,14 +627,14 @@ const CHECKS: Check[] = [
   {
     name: 'notices: say who, lead there, and stop counting once seen', at: '/notices', on: desktop,
     async run(page) {
-      const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
-      same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
+      const place = page.locator('.nb-you').getByRole('link', { name: /^Notices/ });
+      same(await place.getAttribute('aria-label'), 'Notices, 3 new', 'count');
       await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
       await page.goBack();
-      await page.waitForFunction(() => /Notices\s*2/.test(document.querySelector('.nb-side')?.textContent ?? ''));
+      await page.waitForFunction(() => document.querySelector('.nb-you-bell .nb-count')?.textContent === '2');
       await page.getByRole('button', { name: 'Mark all as seen' }).click();
       await page.getByRole('button', { name: 'Mark all as seen' }).waitFor({ state: 'detached' });
       await page.locator('[role=option], [role=row]').filter({ hasText: 'mentioned you' }).click({ button: 'right' });

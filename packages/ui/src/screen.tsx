@@ -142,7 +142,7 @@ export function Screen<T = void>(props: {
   useOffer(acts, on as T, name);
   useTitle(name);
   const bar = useRef<HTMLElement>(null);
-  useBar(bar, scroller, room === 'full');
+  useBar(bar, scroller, { still: room === 'full' });
   useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
   const pulled = usePull(scroller, bar, first && room !== 'full' ? (pull ?? alone.again) : undefined);

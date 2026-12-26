@@ -97,7 +97,7 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-54 | Open your page in a second browser, and change a color in the first | The second follows by itself |
 | WHO-55 | Sign out, and sign in as Lee | The page to sign in is plain, and Lee sees nothing of yours |
 | WHO-59 | With a color of your own, open the link for anybody from LINK-1, and then `/invite/abc` | Both are plain, and your own pages still have your color |
-| WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
+| WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the bottom left goes away |
 
 ## Signing in
 
