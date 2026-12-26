@@ -31,6 +31,9 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-45 | Right-click a place in the sidebar that has no menu of ours, such as Mail, and choose "Copy link address". Press Calendar with ⌘ | The address is the one of Mail. Calendar opens in a tab of its own |
 | TREE-47 | In a wide window, rest with the mouse on the left edge of what stands beside a page. Pull it to both sides as far as it goes, open another page, and then press the edge twice | A thin line comes in. It goes from a little narrower to about half as wide again, and the page always keeps its room. The width is the same on the other page. Pressed twice, it is as before |
 | TREE-46 | Make the window low, press "Show more" at the left, and scroll there | Search and Tidewater stay at the top, your name and the bell at the bottom, and the list goes under both |
+| TREE-48 | As Dana, press "Dana" in the sidebar, then a note, a chat and the calendar | The parts of each page fade in from the top, quickly and one after the other. No gray shapes and no empty page in between. The sidebar and the title stand still |
+| TREE-49 | In a folder with pictures, such as "photos", click one file and then go through the others with the arrow keys | After the click the panel on the right comes in part by part. With the keys it just changes, and no picture flashes |
+| TREE-50 | Limit your browser to a slow line in its developer tools ("3G"), and open a page you have not opened yet | Nothing for half a second, then three small dots, then the page |
 
 ## Adding and naming
 
@@ -42,6 +45,22 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-15 * | Open "spring fair" and drop one of the two into the window again | It gets a number, such as `stand 2.txt`. Nothing is written over |
 | TREE-16 | Press a file once, press F2, type another name, press Enter. Press Undo | The new name, then the old one |
 | TREE-17 | Rename a file to the name of the one beside it | "There is something called stand.txt here already", and both are as before |
+
+## Colors, emoji and pictures
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-47 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a rocket, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
+| TREE-48 | Right-click "company", rest on Customize, press the blue dot. Press Undo | The folder is blue at once, and gray again |
+| TREE-49 | Right-click "company", Customize, "Customize…". Press the last dot, and drag both lines. Close it | The folder at the top of the window changes while you drag, once in the light and once in the dark. So does the one in the list. One Undo takes all of it back |
+| TREE-50 | Open the same window. Press Emoji, type `boat`, press one. Press Picture, and choose a photo, or drop one, or paste one | The emoji is on the folder. Then the middle of the photo is there in its place |
+| TREE-51 | Press "company", hold ⌘ and press "workshop", right-click one of them, Customize, the green dot. Press Undo once | Both are green, and both are as before |
+| TREE-52 | Give a file, a note and a calendar a color and an emoji | The color is in the icon, and the emoji in its place. In Calendar, the events of that calendar have its color |
+| TREE-53 | Keep the top open as Dana. In another browser, as Mika, change "launch" | Dana sees it at once: in the list, in the sidebar if it is pinned, with ⌘K, and at the top of its page |
+| TREE-54 | Make a folder in "launch", and look at it from "launch". Put a file in it, then throw the file away | Outline, full, outline. Also in a second browser that only shows "launch" |
+| TREE-55 | As Jo, right-click "company", or any folder where Jo has Read | Customize is there, and says "Needs Write" |
+| TREE-56 | On a phone, press the three dots of a folder, then Customize | The window with everything, straight away |
+| TREE-57 | In a terminal, `nbk look /company --color teal --emoji ⛵`, then `nbk look /company --color none --emoji none` | It looks that way in the browser, and then as before |
 
 ## Moving and throwing away
 

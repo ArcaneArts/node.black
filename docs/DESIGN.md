@@ -136,6 +136,18 @@ Every node has exactly one parent. To show it in a second place, create a link n
 
 Because saved pointers are refs, the server knows what points at what. Before you delete a file, it can list the documents that embed it.
 
+### How a node looks
+
+Any node can have a color, and an emoji or a small picture in front of its name. It belongs to the node, so everybody who sees the node sees it that way. `customize` changes it and needs Write. It is in the history like a new name, can be undone, and goes along with a copy, with a synced device and with a backup. An export of files has no place for it.
+
+- **A color is a hue and a saturation.** How light it is, is never kept. Whoever shows it works that out from what is behind it, see [UI.md](UI.md#colors-and-signs-of-things).
+- **A picture is a blob** of at most 256 KB and 1024 pixels: PNG, JPEG, WebP or GIF, by how it starts and not by its name. It counts in the storage like other contents, under `picture`. Whoever sees the node can read it, also with a link for anybody. Its hash gives it to nobody else. Every picture a node ever had stays as long as the node does, because undo needs it.
+- **It is in the row of the node** in the central database (`look`), so a list costs nothing more. No driver has anything to do with it.
+- **Not on an avatar**, which has a picture of its own (`set_avatar`), and not on what a driver lists, such as a file in a repository or an archive. Nor on what is inside a folder on another server.
+- A calendar has one color, and this is it, also for Apple's Calendar.
+
+**Whether a folder is empty** is in the answer too, as `filled`, because full folders are drawn full. It is about whoever asks: it is true exactly if a list of the folder would have anything for them. So it says nothing that the list does not. Somebody with a link does not hear of what is closed, and a folder with nothing else in it is empty for them. When something goes to another folder, whoever watches also hears which one it left.
+
 ### Three kinds of backing
 
 This decides what move, copy and delete mean, so every driver must declare it.
@@ -306,6 +318,7 @@ nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
 nbk link /press --until friday         # a link for anybody
+nbk look /projects --color teal --emoji ⛵   # how it looks, for everybody
 nbk import "Slack export.zip" /projects  # what another service gave you
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
@@ -1031,10 +1044,12 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 | --- | --- | --- |
 | Changed a file | Changed it too | Both stay. Ours is called `plan (from Sam's MacBook).md`. |
 | Made `plan.md` | Made `plan.md` | One file if they are the same, otherwise as above. Two folders become one. |
-| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name |
+| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name, as one file with everything that was written to it |
 | Threw away a folder | Changed something in it, or put something in | That stays, with the folders on the way to it. The rest goes. |
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
+| Moved something out of a folder, and threw the folder away | Closed the place it went to | It is back where it was, and that folder stays with it. The rest goes. |
+| Made something in a folder | Lets us only read that folder | It stays on this device until we may write there. If something else gets its name, ours gets another one. Thrown away, it is in the list of notes, because there is no trash it could be in. |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
 | Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
 | Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
@@ -1053,11 +1068,12 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 | Other contents | Its own | Both stay. Ours is called `plan (before the restore).md`, and there is one, however many devices have it. |
 | A record | Nothing | It goes back in, unless somebody touched it since |
 | A record | A different one, or somebody removed it | The server's stays. Ours is in the list of notes. |
-| Something that waits to go out | Any of these | It goes out after that, on top of what is there |
+| Something that waits to go out | Any of these | It goes out after that, on top of what is there. It changes only what somebody here changed. |
+| A folder that was thrown away, with something in it that cannot go out yet | It is still there | The folder waits as well, so that nothing goes along that was moved out of it first, or that somebody else wrote |
 | Something only we have, in a folder | Somebody threw the folder away | Files come back in a folder with the old name. Records are in the list of notes. |
 | Something that was closed to others, or that we could only read | Nothing | It stays on the device, in the list of notes. Nobody gets to see something because of a backup. |
 
-Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
+A folder that is made again becomes one with a folder of the same name that is there, as always. Then it is open to whoever can open that one. Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
 
 **Who lost access since the backup.** The server has forgotten that as well, so they are in again. That is for whoever restores it to look at, and `nbk restore` says so. What the devices bring back must not make it worse: Lee was taken out of a folder, Sam wrote something in it, and Lee must not find that there now. So with each answer about changes the server says whether somebody else may have lost access to something this person can open: a share that was taken back, a folder that was limited, something that was moved where fewer people get in, an account that was turned off, a link that was ended. It tells them nothing that they could not see under Sharing. A device remembers the last such change. After the server was put back it asks whether the server still knows that one.
 
@@ -1148,7 +1164,7 @@ nbk sync ~/Work /work --once   until both sides are the same
 nbk sync ~/Work /work --forget not any more, and both sides stay as they are
 ```
 
-It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
+If there is no such folder on the server, it is made. Several computers that do this at the same moment share one. It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
 
 ### In a browser and on a phone
 

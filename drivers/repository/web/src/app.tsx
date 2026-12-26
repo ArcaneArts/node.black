@@ -1,6 +1,6 @@
 // The Code app: every repository somebody can open, wherever it is.
 
-import { type AppScreen, go, toApp, useAddress, useKinds, useNodeActs, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, quickNode, toApp, useAddress, useKinds, useNodeActs, useOfflineStrip } from '@node-black/app';
 import { type Entry, nodeOf, partOf, pathOf, refOf, type Status, useAskAll, useList, useNode } from '@node-black/client';
 import { Ago, Browse, type Column, Loading, NotHere, Nothing, Screen, type Thing } from '@node-black/ui';
 import { useCallback, useEffect, useMemo } from 'react';
@@ -41,7 +41,7 @@ function All() {
   return (
     <Screen title="Code" strip={strip}>
       {loading ? <Loading /> : nodes.length === 0 ? <Nothing title="No repositories yet">Add one to any folder, and it shows up here for everybody who can open it.</Nothing>
-        : <Browse label="Repositories" things={nodes} draw={draw} columns={columns} acts={acts} onOpen={(one) => go(address(one))} />}
+        : <Browse label="Repositories" quick={quickNode} things={nodes} draw={draw} columns={columns} acts={acts} onOpen={(one) => go(address(one))} />}
     </Screen>
   );
 }

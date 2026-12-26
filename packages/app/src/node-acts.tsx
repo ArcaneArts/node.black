@@ -2,10 +2,12 @@
 
 import { type Entry, nodeOf, targetOf, TOP, useClient } from '@node-black/client';
 import { type Action, type Acts, acts, quoted, rename, say, show, useWidth } from '@node-black/ui';
-import { ArrowRight, CloudOff, Copy, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, Pin, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, CloudOff, Copy, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Palette, Pencil, Pin, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, readRoute, toApp, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
+import { sayDone } from './did.ts';
+import { customize, hasLook, moreLooks } from './customize.tsx';
 import { askWhereToCopy } from './copying.ts';
 import { usePins } from './places-side.tsx';
 import { pickFolder } from './places.tsx';
@@ -19,12 +21,12 @@ const moves = (node: Entry): boolean => node.level !== null && node.ref !== TOP 
 /** The same actions for rows that stand for a node: `actsOn(useNodeActs(), nodeOf)`. */
 export const actsOn = <T,>(all: Acts<Entry>, nodeOf: (one: T) => Entry): Acts<T> => all.map((one) => {
   if (one === '-') return one;
-  const { label, command, fits, not, on, does, ...rest } = one;
+  const { label, command, fits, not, on, more, does, ...rest } = one;
   return {
     ...rest,
     label: typeof label === 'string' ? label : (it: T) => label(nodeOf(it)),
     command: typeof command === 'function' ? (it: T) => command(nodeOf(it)) : command,
-    fits: fits && ((it: T) => fits(nodeOf(it))), not: not && ((it: T) => not(nodeOf(it))), on: on && ((it: T) => on(nodeOf(it))),
+    fits: fits && ((it: T) => fits(nodeOf(it))), not: not && ((it: T) => not(nodeOf(it))), on: on && ((it: T) => on(nodeOf(it))), more: more && ((it: T) => more(nodeOf(it))),
     does: (it: T) => does(nodeOf(it)),
   };
 });
@@ -34,7 +36,7 @@ export function useNodeActs(): Acts<Entry> {
   const client = useClient();
   const device = useDevice();
   const address = useAddress();
-  const { leadOf, offersOf } = useKinds();
+  const { leadOf, offersOf, kind } = useKinds();
   const { drivers, only } = useSetup();
   const links = useLinks();
   const calls = useCallActs();
@@ -60,6 +62,10 @@ export function useNodeActs(): Acts<Entry> {
         label: 'Pin to sidebar', icon: Pin, fits: (on) => beside && on.level !== null && on.ref !== TOP && on.trashed === null && !on.ref.includes('/'),
         on: (on) => pins.has(on.link ?? on.ref), command: (on) => `nbk op set_choices values='{"pins/${nodeOf(on.link ?? on.ref)}": 1}'`,
         does: (on) => { const it = { ref: (on.link ?? on.ref) as Entry['ref'], name: on.name }; if (pins.has(it.ref)) pins.unpin(it); else pins.pin(it); },
+      },
+      customize: {
+        label: 'Customize', icon: Palette, fits: (on) => hasLook(on, kind), not: mayWrite, command: (on) => `nbk look ${quoted(targetOf(on))} …`,
+        more: (on) => moreLooks(client, [on], leadOf), does: (on) => customize(client, [on], leadOf),
       },
       always: {
         label: 'Always sync', icon: RefreshCw, fits: (on) => device.keep !== undefined && on.level !== null, on: (on) => device.of(on.ref) === 'always',
@@ -109,7 +115,7 @@ export function useNodeActs(): Acts<Entry> {
           client, node: on, lead: leadOf(on), leadOf, top: me?.top.ref,
           onPick: (to) => {
             const it = client.do('move', { ref: on.ref, to: to.ref });
-            say(`${on.name} is now in ${to.name}`, it.undo);
+            sayDone(`${on.name} is now in ${to.name}`, [it]);
           },
         }),
       },
@@ -128,7 +134,7 @@ export function useNodeActs(): Acts<Entry> {
           const home = readRoute(address(on));
           if (home.is === 'app') { if (route.is === 'app' && route.app === home.app && route.query.get('open') === on.ref) go(toApp(route.app)); }
           else if (folder && location.pathname === address(on).split('?')[0]) go(address({ ...folder, above: on.above.slice(0, -1), kind: 'folder' }));
-          say(`${on.name} is in the trash`, it.undo);
+          sayDone(`${on.name} is in the trash`, [it]);
         },
       },
     });
@@ -142,8 +148,8 @@ export function useNodeActs(): Acts<Entry> {
     const offers = drivers.flatMap((one) => one.offers ?? []).map((one): Action<Entry> => ({
       id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
     }));
-    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.pin, all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, all.copyTo, '-', all.trash, forGood];
-  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route, pins, beside]);
+    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.pin, all.customize, all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, all.copyTo, '-', all.trash, forGood];
+  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, kind, me?.top.ref, route, pins, beside]);
 }
 
 /** Has the browser keep a file. */

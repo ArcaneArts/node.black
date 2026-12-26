@@ -2,17 +2,20 @@
 
 Two or more computers in the same network that keep the same folder in step. [The design](../DESIGN.md#straight-from-the-next-desk) says how it works.
 
-A script did every step without a star on 25 December, with the real program on one Mac, where up to four of them stood for computers. Only NEAR-13 it did over the API, and the switch itself was pressed in the made-up app. **With a star, you are the first to do it.** Those need two computers in one Wi-Fi.
+Every step without a star was done on 26 December, with the real program on one Mac, where up to three of them stood for computers. **With a star, you are the first to do it.** Those need two computers in one Wi-Fi.
 
 ## Three programs on one computer
 
 `NBK_DIRECT_ALONE=1` keeps all of it on this computer. Nothing listens in your network then.
 
-Start a server and make an account, as in [the guide](../QA.md). Then, in three terminals, each with a folder and a key of its own:
+Start the demo, as in [the guide](../QA.md). Each of the three stands for a computer, and a computer is told by its key. So make three keys on Sam's page: "Connect an AI", "A key for a script", "Also change them", and press Tidewater. Then, in three terminals, with `one`, `two` and `three` and another key in each:
 
 ```sh
-NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer one
+mkdir -p ~/try/one
+NBK_SERVER=http://localhost:4748 NBK_KEY=nbk_… NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer one
 ```
+
+Start the first alone. It makes `/Work`, and two that do that at the same moment [get in each other's way](../KNOWN.md#sync).
 
 | | Do this | And this happens |
 | --- | --- | --- |
@@ -22,6 +25,7 @@ NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer o
 | NEAR-4 | Start the third with `--no-direct`, and put in another film | The third gets it as well, from the server. It never says that it listens. |
 | NEAR-5 | End the first with Ctrl-C while the second is getting something large | The second goes on, and has all of it at the end |
 | NEAR-6 | End all but one, and wait two minutes | "No other computer is near. This one does not listen any more." |
+| NEAR-16 | Start two at the same moment, with new folders and `/New`, which is not on the server yet | One folder `New` is there, and both go on. Whatever was in either folder is in both. |
 
 ## Two computers
 
@@ -38,6 +42,6 @@ NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer o
 
 | | Do this | And this happens |
 | --- | --- | --- |
-| NEAR-13 | Open Settings of the organization, and turn off "Pass files directly" under Computers | It says "All files come from the server now", and offers to undo it |
+| NEAR-13 | As Dana, open the three dots of Tidewater and "Settings", and turn off "Pass files directly" under Computers | It says "All files come from the server now", and offers to undo it |
 | NEAR-14 | Look at the terminals from above | Within half a minute they say that this computer does not listen any more |
-| NEAR-15 | Take access to the folder away from somebody while a film goes to their computer from another one | It stops within a second, and what had come of the film is gone. Files that were complete before stay in a folder that they had themselves, as always. |
+| NEAR-15 | As Dana, limit `/Work` to Sam and Jo, give one of the three a key of Jo, and take Jo's access away while a film of a few hundred MB goes there | It stops within a second, and what had come of the film is gone. That program says "You cannot open this folder on the server any more". Files that were complete before stay in a folder that they had themselves, as always. |

@@ -2,7 +2,7 @@
 // the best times.
 
 import { useAsk, useAskAll } from '@node-black/client';
-import { Act, ActRow, Canvas, Dialog, List, Loading, OneOf, type Row, Section, show, SomeOf, Text } from '@node-black/ui';
+import { Act, ActRow, Canvas, Dialog, List, Loading, OneOf, type Row, Section, show, SomeOf, Text, tintColor } from '@node-black/ui';
 import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Listed } from './data.ts';
@@ -65,7 +65,7 @@ function FindTime({ calendars, day, minutes, zone, hour12, onPick, onClose }: As
             <div className="cal-sides">
               {[0, 4, 8, 12].map((hour) => <small key={hour} style={{ top: `${hour / HOURS * 100}%` }}>{timeOf((FIRST + hour) * HOUR, hour12)}</small>)}
               {chosen.map((one, i) => (
-                <section key={one.node.ref} style={{ '--own': `var(--tint-${one.tint})` } as React.CSSProperties} aria-label={one.node.name}>
+                <section key={one.node.ref} style={{ '--own': tintColor(one.tint) } as React.CSSProperties} aria-label={one.node.name}>
                   <h4>{one.node.name}</h4>
                   {busy[i]?.map(([a, b]) => [zone.toClock(a), zone.toClock(b)] as const).filter(([a, b]) => a < (shown + 1) * DAY && b > shown * DAY).map(([a, b]) => <i key={a} style={{ top: `${share(a)}%`, height: `${share(b) - share(a)}%` }} />)}
                 </section>

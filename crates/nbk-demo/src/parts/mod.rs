@@ -13,6 +13,7 @@ pub mod domain;
 mod files;
 mod formats;
 mod forms;
+mod looks;
 pub mod mail;
 pub mod nas;
 mod notices;
@@ -45,6 +46,7 @@ pub fn write(script: &mut Script) {
     let parts: &[Part] = &[
         ("file", files::write),
         ("file", formats::write),
+        ("file", looks::write),
         ("channel", chat::write),
         ("calendar", calendar::write),
         ("repository", repository::write),

@@ -47,8 +47,9 @@ impl Inner {
             let page = ask(server, changes, None)?;
             if page.restored && !broken!("does not notice that the server was put back") {
                 let forgot = self.forgot_who_lost_access()?;
+                let here = self.here();
                 self.note(|tx| {
-                    older::start_over(tx, true, forgot)?;
+                    older::start_over(tx, &here, true, forgot)?;
                     about::set_started(tx, &page.started)?;
                     // Nobody tells us what happened up to here since it was put back.
                     if !broken!("takes it that nobody lost access since") {
@@ -69,7 +70,7 @@ impl Inner {
                     && !broken!("does not doubt what it heard a moment ago")
                 {
                     // It knows everything that it told us about access.
-                    older::start_over(tx, false, false)?;
+                    older::start_over(tx, &here, false, false)?;
                 }
                 about::set_started(tx, &page.started)?;
                 if !page.more {
@@ -77,6 +78,7 @@ impl Inner {
                 }
                 let there: HashSet<_> = page.entries.iter().map(|e| e.r#ref.clone()).collect();
                 for entry in page.entries {
+                    nodes::may_have_filled(tx, &entry)?;
                     if hear::follows(tx, &entry)? {
                         hear::tell(tx, &here, entry, From::Others)?;
                     }
@@ -254,8 +256,10 @@ impl Inner {
                         return Ok(None);
                     }
                     if only_a_name && !gone {
+                        nodes::check_inside(tx, node)?;
                         return Ok(None);
                     }
+                    about::set_sent(tx)?;
                     if !gone {
                         clash::spare_closed(tx, &here, node)?;
                     }
@@ -279,7 +283,12 @@ impl Inner {
 
     /// Everything in a folder, from the server.
     pub fn list(&self, folder: &NodeId) -> Result<Vec<Entry>> {
-        let mut out = Vec::new();
+        let known = self.db.read(|c| find(c, folder))?;
+        let within = nbk_core::Crumb {
+            r#ref: folder.clone().into(),
+            name: known.map(|node| node.name).unwrap_or_default(),
+        };
+        let mut out: Vec<Entry> = Vec::new();
         let mut after = None;
         loop {
             let list = op::List {
@@ -291,6 +300,11 @@ impl Inner {
             out.extend(page.items);
             after = page.next;
             if after.is_none() {
+                // The server does not say where something is that is closed to us, but
+                // we know.
+                for entry in out.iter_mut().filter(|entry| entry.level.is_none()) {
+                    entry.above = vec![within.clone()];
+                }
                 return Ok(out);
             }
         }
@@ -312,24 +326,12 @@ impl Inner {
             let Some(node) = find(tx, folder)? else {
                 return Ok(());
             };
-            // Whoever threw a folder away never saw what we only find in it now. So that
-            // is news even if nobody ever opened the folder here, and stays.
-            let thrown_away = !nodes::is_live(tx, folder)?
-                && !broken!("throws away what it does not know any more");
-            let from = match node.listed || thrown_away {
+            let from = match node.listed {
                 true => From::Others,
                 false => From::FirstLook,
             };
             let there: HashSet<_> = listed.iter().map(|e| e.r#ref.node.clone()).collect();
-            for mut entry in listed {
-                if entry.level.is_none() {
-                    // The server does not say where it is, but we know.
-                    let folder = nbk_core::Crumb {
-                        r#ref: folder.clone().into(),
-                        name: node.name.clone(),
-                    };
-                    entry.above = vec![folder];
-                }
+            for entry in listed {
                 hear::tell(tx, &here, entry, from)?;
             }
             // Something that was here is somewhere else, gone or closed.

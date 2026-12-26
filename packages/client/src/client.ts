@@ -77,7 +77,7 @@ export interface ClientOptions {
 
 /** What may be made without a connection and sent later. Who has access is not
  * among them: a change that arrives hours late is worse than an error. */
-const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices', 'set_choices']);
+const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'customize', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices', 'set_choices']);
 /** These look at everything, so any change may matter to them. */
 const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'avatars', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
@@ -596,10 +596,12 @@ export class Client {
         const node = nodeOf(event.it.ref);
         const nodes = new Set([node]);
         if (event.parent) nodes.add(event.parent);
+        // It may be empty now, which is drawn in the folder that it is in.
+        if (event.from) nodes.add(event.from);
         // Every folder on the way says when something in it last changed.
         for (const one of this.entries.get(node)?.above ?? this.entries.get(event.parent ?? '')?.above ?? []) nodes.add(nodeOf(one.ref));
         const { what } = event.it;
-        const moves = what !== 'contents' && what !== 'records' && what !== 'nothing';
+        const moves = what !== 'contents' && what !== 'records' && what !== 'look' && what !== 'nothing';
         for (const held of this.held.values()) if (this.matters(held, nodes, true, moves ? node : undefined)) this.refresh(held, LOOSE.has(held.op) ? SLOW : FAST);
         return;
       }

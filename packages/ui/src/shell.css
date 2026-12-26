@@ -65,6 +65,8 @@
   .nb-tabbar {
     position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); isolation: isolate;
+    /* A finger that rests on one is no wish to copy its name. */
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   .nb-tabbar > .nb-feather[data-up] { top: -20px; }
   /* At the end of a list, or below a composer, nothing runs under the tabs. */

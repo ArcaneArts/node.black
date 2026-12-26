@@ -13,12 +13,13 @@ const now: KindWeb['now'] = (status) => {
   return unread > 0 ? { tone: 'quiet', text: `${unread} new` } : undefined;
 };
 const screen: KindWeb['screen'] = () => import('./src/channel.tsx');
+const quick: KindWeb['quick'] = () => import('./src/quick-look.tsx');
 
 export default driver({
   id: 'chat',
   kinds: {
-    channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' }, menu: ['topic', 'bring_in'] },
-    direct: { icon: MessageCircle, screen, now, useNames, menu: ['topic'] },
+    channel: { icon: Hash, screen, quick, now, adds: { label: 'Channel', name: 'talk' }, menu: ['topic', 'bring_in'] },
+    direct: { icon: MessageCircle, screen, quick, now, useNames, menu: ['topic'] },
   },
   apps: [{
     id: 'chat',

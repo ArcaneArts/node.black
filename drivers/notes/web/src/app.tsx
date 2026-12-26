@@ -1,7 +1,7 @@
 // The Notes app: every note somebody can open in one calm list, the latest
 // first, and the page of one beside it. On a phone it is one or the other.
 
-import { type AppScreen, replace, toApp, useEverywhere, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type AppScreen, replace, toApp, useEverywhere, useCustomizeMany, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { Act, ActRow, type Action, type Acts, acts, Browse, Compose, count, Dialog, Find, Loading, Nothing, NotHere, say, show as open, Split, Tabs, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { CalendarDays, Feather, Globe, NotebookPen, SquarePen, Trash2 } from 'lucide-react';
@@ -21,6 +21,7 @@ const forNote = (all: Acts<Entry>): Acts<Note> => all.map((one) => (one === '-' 
   fits: one.fits && ((it: Note) => one.fits?.(it.entry) ?? true),
   not: one.not && ((it: Note) => one.not?.(it.entry)),
   on: one.on && ((it: Note) => one.on?.(it.entry) ?? false),
+  more: one.more && ((it: Note) => one.more?.(it.entry) ?? { acts: [] }),
   does: (it: Note) => one.does(it.entry),
 }));
 
@@ -115,14 +116,18 @@ export default function NotesApp({ at, open: came }: AppScreen) {
     const use: Action<Note> = { id: 'note.use', label: 'New note from this', icon: SquarePen, fits: isTemplate, does: (one) => void fromTemplate(it, one, folder).catch(() => {}) };
     return [use, ...forNote(shared.filter((one) => one === '-' || one.id !== 'node.open'))];
   }, [shared, it, folder]);
+  const look = useCustomizeMany();
   const many = useMemo((): Acts<readonly Note[]> => [{
+    ...look, label: 'Customize', command: undefined, not: undefined, on: undefined, fits: (some) => look.fits?.(some.map((one) => one.entry)) ?? true,
+    more: (some) => look.more?.(some.map((one) => one.entry)) ?? { acts: [] }, does: (some) => look.does(some.map((one) => one.entry)),
+  }, '-', {
     id: 'note.trash', label: 'Move to trash', icon: Trash2, keys: 'Backspace',
     not: (some) => (some.some((each) => each.entry.level === 'read') ? 'Some need Write' : undefined),
     does: (some) => {
       const sent = some.map((each) => client.do('trash', { ref: each.id }));
       say(`${count(some.length, 'note')} moved to the trash`, () => { for (const one of sent) one.undo(); });
     },
-  }], [client]);
+  }], [client, look]);
 
   const draw = useCallback((one: Note): Thing => {
     const day = dayOfNote(one);

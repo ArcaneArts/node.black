@@ -5,6 +5,7 @@ import { CircleAlert, Diamond, File } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import './marks.css';
 import { keyOf, useHost, useWho, useWords } from './host.tsx';
+import { drawnAs, type Shade, tintColor } from './colors.ts';
 import type { Icon, Live, Sync, Tint, Who } from './types.ts';
 import { listed } from './words.ts';
 
@@ -121,9 +122,9 @@ export function Status({ live, wraps = false }: {
 }
 
 /** A word or two that sorts a thing, such as a label or a state. */
-export function Tag({ children, tint, icon: Shape, onRemove }: { children: string; tint?: Tint | undefined; icon?: Icon | undefined; onRemove?: () => void }) {
+export function Tag({ children, tint, icon: Shape, onRemove }: { children: string; tint?: Tint | Shade | undefined; icon?: Icon | undefined; onRemove?: () => void }) {
   return (
-    <span className="nb-tag" data-tint={tint} style={tint && { '--tint': `var(--tint-${tint})` }}>
+    <span className="nb-tag" data-tint={typeof tint === 'object' ? '' : tint} style={tint && { '--tint': tintColor(tint) }}>
       {Shape ? <Shape size={12} aria-hidden /> : tint && <i aria-hidden />}
       <span>{children}</span>
       {onRemove && <button type="button" aria-label={`Remove ${children}`} onClick={onRemove}>×</button>}
@@ -169,22 +170,67 @@ export interface Lead {
   icon?: Icon | undefined;
   /** The address of a small picture, or a drawing. */
   picture?: ReactNode;
-  tint?: Tint | undefined;
+  tint?: Tint | Shade | undefined;
+  /** A folder, which is drawn filled if there is something in it. */
+  folder?: 'filled' | 'empty' | undefined;
+  /** The color that somebody gave it. */
+  shade?: Shade | undefined;
+  /** The emoji that somebody gave it, or the address of the picture. On a folder it is
+   * on the front, and with anything else it stands in place of the icon. */
+  sign?: { emoji: string } | { picture: string } | undefined;
 }
+
+/** What `--shade` is for a thing of this color, for its style. */
+export const shadeStyle = (shade: Shade): CSSProperties => {
+  const { plain, strong } = drawnAs(shade);
+  return { '--shade-plain': plain, '--shade-strong': strong } as CSSProperties;
+};
 
 /** The mark of something whose picture cannot be shown. */
 export const bare = ({ picture: _, ...lead }: Lead): Lead => ({ ...lead, icon: lead.icon ?? File });
 
+const FRONT = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z';
+
+/** An emoji or a picture in place of an icon. */
+function Sign({ of, px, instead }: { of: NonNullable<Lead['sign']>; px: number; instead: ReactNode }) {
+  if ('emoji' in of) return <span className="nb-thumb" data-emoji style={{ width: px, height: px, fontSize: px * 0.82 }}>{of.emoji}</span>;
+  return <span className="nb-thumb" style={{ width: px, height: px }}><Shot src={of.picture} instead={instead} /></span>;
+}
+
+/** A folder: full if there is something in it, and only its outline if not. All of it is
+ * one drawing, so whatever has room for an icon has room for it. */
+function FolderMark({ lead: { folder, shade, sign }, size }: { lead: Lead; size: number }) {
+  const picture = sign && 'picture' in sign ? sign.picture : undefined;
+  const [broken, onError] = useBroken(picture);
+  // Below this there is no room in the front for anything that can be told apart. Then
+  // it is larger, and sticks out at the corner.
+  const [side, x, y] = size < 24 ? [16, 13, 11.5] : [13, 5.5, 7];
+  return (
+    <svg className="nb-lead nb-folder" data-folder={folder} data-shade={shade ? '' : undefined} viewBox="0 0 24 24" width={size} height={size} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={shade && { ...shadeStyle(shade), color: 'var(--own)' }} aria-hidden>
+      <path d={FRONT} />
+      {sign && 'emoji' in sign && <text x={x + side / 2} y={y + side * 0.79} fontSize={side * 0.84} textAnchor="middle">{sign.emoji}</text>}
+      {picture && !broken && (
+        <>
+          {size < 24 && <rect x={x - 1.6} y={y - 1.6} width={side + 3.2} height={side + 3.2} rx={5.4} />}
+          <image href={picture} x={x} y={y} width={side} height={side} preserveAspectRatio="xMidYMid slice" onError={onError} />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function LeadMark({ lead, size = 18 }: { lead: Lead; size?: number }) {
+  if (lead.folder) return <FolderMark lead={lead} size={size} />;
+  if (lead.sign) return <Sign of={lead.sign} px={size + 4} instead={<LeadMark lead={{ ...lead, sign: undefined }} size={size} />} />;
   if (lead.face) return <FaceAt who={lead.face} px={size + 4} />;
   if (lead.picture) {
     return (
-      <span className="nb-thumb" style={{ width: size + 4, height: size + 4 }}>
+      <span className="nb-thumb" data-shade={lead.shade ? '' : undefined} style={{ width: size + 4, height: size + 4, ...(lead.shade && shadeStyle(lead.shade)) }}>
         {typeof lead.picture === 'string' ? <Shot src={lead.picture} instead={<LeadMark lead={bare(lead)} size={size} />} /> : lead.picture}
       </span>
     );
   }
   const Shape = lead.icon;
-  if (Shape) return <Shape className="nb-lead" size={size} strokeWidth={1.6} aria-hidden style={lead.tint && { color: `var(--tint-${lead.tint})` }} />;
-  return lead.tint ? <i className="nb-swatch" style={{ background: `var(--tint-${lead.tint})` }} aria-hidden /> : null;
+  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? { ...shadeStyle(lead.shade), color: 'var(--own)' } : lead.tint && { color: tintColor(lead.tint) }} />;
+  return lead.tint ? <i className="nb-swatch" style={{ background: tintColor(lead.tint) }} aria-hidden /> : null;
 }

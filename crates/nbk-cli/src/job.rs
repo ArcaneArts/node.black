@@ -4,7 +4,7 @@
 use crate::show::{self, plain};
 use crate::there::{There, ask, words};
 use clap::{Args, Subcommand};
-use nbk_core::{Error, FileForJob, Hidden, Job, JobState, Target, op};
+use nbk_core::{Error, FileForJob, Hidden, Job, JobState, JobTurn, Target, op};
 use nbk_remote::Remote;
 use std::collections::BTreeMap;
 use std::io::{self, IsTerminal as _, Write as _};
@@ -237,24 +237,43 @@ fn news(job: &Job) -> String {
     }
 }
 
-/// Shows what a job prints until it is over. Gives how it ended.
+/// Which try this is, and where.
+fn trying(job: &Job, turn: &JobTurn) -> String {
+    let on = turn.computer.as_ref();
+    let on = on.map_or("a computer", |on| on.name.as_str());
+    let tried = job.turns.iter().filter(|one| !one.refused);
+    let tried = tried.take_while(|one| one.turn <= turn.turn).count();
+    match job.tries {
+        1 => format!("running on {on}"),
+        tries => format!("running on {on}, try {tried} of {tries}"),
+    }
+}
+
+/// Says something new about the job, and nothing twice in a row.
+fn tell(new: String, told: &mut String) {
+    if new != *told {
+        aside(&new);
+        *told = new;
+    }
+}
+
+/// Shows what a job prints until it is over, one try after the other. Gives how it
+/// ended.
 fn follow(remote: &Remote, id: &str, turn: Option<u32>) -> Result<Job> {
     let colors = io::stdout().is_terminal();
     let (mut at, mut after, mut told) = (turn.unwrap_or(0), 0, String::new());
+    let look = || ask(remote, op::GetJob { id: id.to_owned() });
     loop {
-        let job = match ask(remote, op::GetJob { id: id.to_owned() }) {
-            Ok(job) => job,
-            // The job does not care whether somebody reads along.
-            Err(Error::Unavailable { .. }) => {
-                std::thread::sleep(AGAIN);
-                continue;
+        if at == 0 || turn.is_some() {
+            match look() {
+                Ok(job) => tell(news(&job), &mut told),
+                // The job does not care whether somebody reads along.
+                Err(Error::Unavailable { .. }) => {
+                    std::thread::sleep(AGAIN);
+                    continue;
+                }
+                Err(e) => return Err(words(e)),
             }
-            Err(e) => return Err(words(e)),
-        };
-        let new = news(&job);
-        if new != told {
-            aside(&new);
-            told = new;
         }
         let printed = ask(
             remote,
@@ -275,6 +294,12 @@ fn follow(remote: &Remote, id: &str, turn: Option<u32>) -> Result<Job> {
             }
             Err(e) => return Err(words(e)),
         };
+        if at == 0 && printed.turn > 0 {
+            let job = look().map_err(words)?;
+            if let Some(first) = job.turns.iter().find(|one| one.turn == printed.turn) {
+                tell(trying(&job, first), &mut told);
+            }
+        }
         let mut out = io::stdout().lock();
         let shown = out
             .write_all(printed.text.as_bytes())
@@ -282,27 +307,28 @@ fn follow(remote: &Remote, id: &str, turn: Option<u32>) -> Result<Job> {
         drop(out);
         if shown.is_err() {
             // Whoever read this has had enough.
-            return Ok(job);
+            return look().map_err(words);
         }
         (at, after) = (printed.turn, printed.next);
         if !printed.over {
             continue;
         }
-        let is_over = !matches!(printed.state, JobState::Waiting | JobState::Running);
-        if turn.is_some() || is_over {
-            let job = ask(remote, op::GetJob { id: id.to_owned() }).map_err(words)?;
-            let last = news(&job);
-            if last != told {
-                aside(&last);
-            }
+        let job = match look() {
+            Err(Error::Unavailable { .. }) => continue,
+            job => job.map_err(words)?,
+        };
+        // There can be more tries by now, and all of them over already.
+        let next = job.turns.iter().find(|one| one.turn > at && !one.refused);
+        if let (None, Some(next)) = (turn, next) {
+            (at, after) = (next.turn, 0);
+            tell(trying(&job, next), &mut told);
+            continue;
+        }
+        tell(news(&job), &mut told);
+        if turn.is_some() || !matches!(job.state, JobState::Waiting | JobState::Running) {
             return Ok(job);
         }
-        // There will be another try.
-        let next = job.turns.iter().find(|one| one.turn > at && !one.refused);
-        match next {
-            Some(next) => (at, after) = (next.turn, 0),
-            None => std::thread::sleep(Duration::from_millis(500)),
-        }
+        std::thread::sleep(Duration::from_millis(500));
     }
 }
 

@@ -67,7 +67,7 @@ pub(crate) fn gone(shown: &str) -> Error {
 impl To<'_> {
     fn is_private(&self) -> Error {
         wrong(format!(
-            "{} is in a private network. An Admin of the organization has to allow it first",
+            "{} is in a private network. An Admin of the organization has to allow it first, under Settings",
             self.shown
         ))
     }

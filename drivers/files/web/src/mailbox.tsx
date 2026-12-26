@@ -1,7 +1,7 @@
 // The letters in a mailbox that is a file. It is listed page by page, however
 // long it is, and each letter opens like one that is a file of its own.
 
-import { go, useAddress } from '@node-black/app';
+import { go, quickNode, useAddress } from '@node-black/app';
 import { type Entry, partOf, useInside } from '@node-black/client';
 import { Ago, Browse, type Column, Loading, Nothing, type Thing } from '@node-black/ui';
 import { Mail } from 'lucide-react';
@@ -26,5 +26,5 @@ export function Mailbox({ holder, node, not }: {
   if (error) return not(whyNot(error));
   if (loading) return <Loading />;
   if (items.length === 0) return <Nothing title="No letters in it">This mailbox is empty.</Nothing>;
-  return <Browse label="Letters in this mailbox" things={items} draw={draw} columns={COLUMNS} onOpen={(one) => go(address(holder, { at: partOf(one.ref) }))} {...(more && { onEnd: bringMore })} />;
+  return <Browse label="Letters in this mailbox" quick={quickNode} things={items} draw={draw} columns={COLUMNS} onOpen={(one) => go(address(holder, { at: partOf(one.ref) }))} {...(more && { onEnd: bringMore })} />;
 }

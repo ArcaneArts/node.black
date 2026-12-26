@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, BackupPlace, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, BackupPlace, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Look, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -140,6 +140,7 @@ interface Node {
   gone?: boolean;
   called: string | undefined;
   link: string | undefined;
+  look?: Look | undefined;
   trashed: { by: string; at: number } | undefined;
   records: Map<string, NodeRecord>;
   /** The same for what only one person sees, by user. */
@@ -396,13 +397,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null, away: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, look: null, filled: null, trashed: null, total: null, away: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, name: calledFor(node, user), rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
       hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
-      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
+      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, look: node.look ?? null, filled: holds(node) ? inOrder(node.id).length > 0 : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
     };
   };
 
@@ -413,7 +414,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const names = path.split('/');
     const text = node.lists?.[path];
     const up = names.slice(0, -1).map((name, i) => ({ ref: refInto(node.id, names.slice(0, i + 1).join('/')), name }));
-    return { ...entry, ref: refInto(node.id, path), name: names.at(-1) ?? '', kind: text === undefined ? 'folder' : 'file', above: [...entry.above, { ref: entry.ref, name: entry.name }, ...up], rev: null, inside: null, bytes: text === undefined ? null : new TextEncoder().encode(text).length };
+    return { ...entry, look: null, filled: null, ref: refInto(node.id, path), name: names.at(-1) ?? '', kind: text === undefined ? 'folder' : 'file', above: [...entry.above, { ref: entry.ref, name: entry.name }, ...up], rev: null, inside: null, bytes: text === undefined ? null : new TextEncoder().encode(text).length };
   };
   const inLists = (node: Node, path: string): Entry[] => {
     const start = path && `${path}/`;
@@ -686,8 +687,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
         const at = like ? name.toLowerCase().search(new RegExp(`(?<![\\p{L}\\p{N}])${like.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}`, 'u')) : 0;
         if (at < 0) return [];
-        const { ref, above } = entryOf(one);
-        return [{ ref, name, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
+        const { ref, above, look, filled } = entryOf(one);
+        return [{ ref, name, look, filled, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
       };
       const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
       const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (!of || of.includes(one.kind)) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
@@ -742,6 +743,18 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         node.name = was.name;
         if (was.parent !== node.parent) place(node, was.parent);
       });
+      return entryOf(node);
+    },
+    customize: ({ ref, color, emoji, picture }) => {
+      const node = need(ref, 'write');
+      if (node.kind === 'user') fail({ error: 'refused', why: 'an avatar has a picture of its own. Change it with set_avatar' });
+      const was = node.look;
+      const next: Look = { color: null, emoji: null, picture: null, ...was };
+      if (color) next.color = color.saturation > 0 ? color : null;
+      if (typeof emoji === 'string') Object.assign(next, { emoji: emoji || null, ...(emoji && { picture: null }) });
+      if (typeof picture === 'string') Object.assign(next, { picture: picture || null, ...(picture && { emoji: null }) });
+      node.look = next.color || next.emoji || next.picture ? next : undefined;
+      did(node, 'look', 'changed how it looks', {}, () => { node.look = was; });
       return entryOf(node);
     },
     trash: ({ ref, base }) => {
@@ -1042,7 +1055,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const was = { ...one };
       if (name) one.name = name;
       if (level) one.level = level;
-      if (only !== undefined) one.only = only?.map((each) => find1(each).id) ?? null;
+      // Left out it stays as it is. The top is everything.
+      if (only) one.only = only.some((each) => each === '/' || find1(each).parent === null) ? null : only.map((each) => find1(each).id);
       if (on !== undefined && on !== null) one.on = on;
       did(nodes.get(one.user) as Node, 'account', one.on === was.on ? 'changed what {name} may do' : one.on ? 'let {name} back in' : 'cut off {name}', { name: one.name }, () => Object.assign(one, was));
       return connectionOf(one);

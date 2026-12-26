@@ -210,6 +210,15 @@ fn a_vault_gives_nothing_away_and_comes_back() {
     );
     let env = server.ok("/v1/call", script, &call("export", json!({ "as": "env" })));
     assert_eq!(env["reply"]["text"], "PORT=4747\n");
+    // In a terminal it is the file itself, so `> .env` makes one.
+    let mut typed = nbk();
+    typed.args(["do", "/Server", "export", "--as", "env"]);
+    typed
+        .env("NBK_SERVER", &server.address)
+        .env("NBK_KEY", script)
+        .env("NBK_LOGINS", home.path().join("logins.json"));
+    let typed = typed.output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&typed.stdout), "PORT=4747\n");
     let (_, refused) = server.ask("/v1/call", script, &call("add", json!({ "title": "x" })));
     assert_eq!(refused["error"], "prove", "{refused}");
 

@@ -82,7 +82,7 @@ export default function VaultScreen({ node, at, title, back }: KindScreen & InAp
   const add = (sort: Sort) => ({ id: `vault.add_${sort}`, label: NAMES[sort].one, icon: ICONS[sort], not: () => not, does: () => askEntry(session, sort, sections) });
   const adds: Acts<Node> = [add('login'), add('variable'), add('note'), '-', { id: 'vault.bring', label: 'From another program', icon: Import, not: () => not, does: () => askBring(session) }];
   const acts: Acts<Node> = isOpen ? [
-    { id: 'vault.lock', label: 'Lock it now', icon: Lock, fits: () => state.asks, does: () => session.lock() },
+    { id: 'vault.lock', label: 'Lock it now', icon: Lock, fits: () => state.asks, does: () => session.lockNow() },
     { id: 'vault.export', label: 'Export', icon: Download, not: () => (items.length === 0 ? 'There is nothing in it' : undefined), does: () => askExport(session, node.name, items.map((one) => ({ id: one.id, sort: one.seen.sort })), true) },
     { id: 'vault.rules', label: 'How it asks', icon: Timer, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askRules(session, state) },
     { id: 'vault.log', label: 'Who looked', icon: Eye, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askLog(session, node.ref, items) },
@@ -101,13 +101,13 @@ export default function VaultScreen({ node, at, title, back }: KindScreen & InAp
       node={node} at={at} acts={acts} room={split ? 'full' : 'normal'} {...(title !== undefined && { title })} {...(back && { back })}
       {...(split && phone && (one || group.length > 0) && { title: node.name, back: { to: address(node), name: node.name } })}
       main={isOpen && !(phone && chosen) ? <ActMenu main label="Add" icon={Plus} about="Add" acts={adds} on={node} /> : undefined}
-      tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lock() }} /> : undefined}
+      tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lockNow() }} /> : undefined}
       strip={isOpen && state.sealed ? <Asks session={session} sealed={state.sealed} can={can} /> : undefined}
       panel={{ name: 'Comments', icon: MessageSquare, narrow: 'menu', children: <><NodeComments node={node} /><Lately node={node} most={4} /><WhoHas node={node} /></> }}
     >
       {covered ? <Nothing icon={Lock} title={node.name} />
         : state.at === 'opening' ? <Loading />
-        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }} {...(state.older && { others: [{ label: 'It was brought back from a backup', does: () => void session.believe() }] })}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
+        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }} {...(state.older && { others: [{ label: 'That is right, open it', does: () => void session.believe() }] })}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
         : state.at === 'no-key' ? <NoKey session={session} hasFile={state.hasFile} name={node.name} />
         : state.at === 'waiting' ? <Waiting session={session} state={state} name={node.name} />
         : items.length === 0 ? <Nothing icon={KeyRound} title="Nothing in it yet" {...(can && { act: { label: state.asks ? 'Add a sign-in' : 'Add a variable', icon: Plus, does: () => askEntry(session, state.asks ? 'login' : 'variable', []) } })}>Add what you have to keep, or bring in what another password manager exported.</Nothing>

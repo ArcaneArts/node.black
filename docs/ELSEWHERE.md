@@ -37,7 +37,7 @@ The tree says how things should be. For each node we remember how it was over th
 
 - **Opening a folder the first time** waits for the server, but only until the page somebody asked for is full. The rest of a long folder comes after that.
 - **After that** a list comes at once from what is known, and the folder is looked at again. What is new shows up as it is found. `away.looked` says how old the list is.
-- **A folder that somebody has open** is looked at every 20 seconds.
+- **A folder that somebody has open** is looked at again after 20 seconds, or a second or two later if the computer is busy.
 - **Everything else** is gone around with nobody waiting: about 400 folders an hour for each server, however many there are, because some servers charge for each question. That way search knows names in folders nobody has opened. Beyond 100,000 things that nobody asked for it stops, and the rest shows up when somebody opens it.
 - **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`. With a link for anybody only what is known already is found, or a stranger could keep the other server busy with names they make up.
 - **What we took away a moment ago** is still there for a second. Neither a list that began before nor somebody who asks for the old path brings it back.

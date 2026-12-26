@@ -159,6 +159,7 @@ pub(crate) fn logged(conn: &Connection, lines: &[i64]) -> Result<()> {
 pub(crate) fn mentions(conn: &Connection, blob: Hash) -> Result<bool> {
     let sql = "SELECT 1 FROM contents WHERE blob = ?1 AND away = 0
                UNION ALL SELECT 1 FROM attached WHERE blob = ?1
+               UNION ALL SELECT 1 FROM pictured WHERE blob = ?1
                UNION ALL SELECT 1 FROM notices WHERE blob = ?1";
     Ok(conn.prepare_cached(sql)?.exists([blob])?)
 }

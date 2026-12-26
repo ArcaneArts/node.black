@@ -394,6 +394,46 @@ async fn a_computer_that_lies_fools_nobody_else() {
     assert!(read.is_err(), "{read:?}");
 }
 
+/// A copy looks like what it was made from, and has a picture of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_keeps_the_color_and_the_picture() {
+    let (stage, sam, _) = ready().await;
+    let make = async |at: &str, name: &str, kind: &str| {
+        let new = json!({ "in": at, "name": name, "kind": kind });
+        stage.ok(&sam, "create", new).await["entry"]["ref"].clone()
+    };
+    let boats = make("/work", "boats", "folder").await;
+    let list = make("/work/boats", "list.txt", "file").await;
+    make("/work", "copies", "folder").await;
+    let mut picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10".to_vec();
+    picture.resize(300, 1);
+    let blob = stage.send(&sam, "upload", json!({}), picture.clone()).await;
+    let blob = blob.unwrap()["id"].clone();
+    let teal = json!({ "hue": 180, "saturation": 100 });
+    let look = json!({ "ref": boats, "color": teal, "picture": blob });
+    stage.ok(&sam, "customize", look).await;
+    let look = json!({ "ref": list, "emoji": "\u{26f5}" });
+    stage.ok(&sam, "customize", look).await;
+
+    let done = copied(&stage, &sam, json!([boats]), "/work/copies").await;
+    assert_eq!(
+        (&done["why"], &done["left_out"]),
+        (&json!(null), &json!([]))
+    );
+    // What it was made from may be gone for good, with everything it had.
+    stage.ok(&sam, "trash", json!({ "ref": boats })).await;
+    let get = async |at: &str| stage.ok(&sam, "get", json!({ "ref": at })).await;
+    let copy = get("/work/copies/boats").await;
+    assert_eq!(
+        (&copy["look"]["color"], &copy["look"]["picture"]),
+        (&teal, &blob)
+    );
+    let read = json!({ "ref": copy["ref"], "blob": blob });
+    assert_eq!(stage.read(&sam, read).await.unwrap(), picture);
+    let inside = get("/work/copies/boats/list.txt").await;
+    assert_eq!(inside["look"]["emoji"], "\u{26f5}");
+}
+
 /// Somebody reads slowly, and may not any more. What is on its way arrives, and then it is
 /// over. The same for a copy into the tree.
 #[tokio::test(flavor = "multi_thread")]

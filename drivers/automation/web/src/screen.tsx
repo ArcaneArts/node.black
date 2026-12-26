@@ -2,65 +2,35 @@
 // whom, its steps, and its runs.
 
 import { type KindScreen, NodeScreen, useKinds, useMe } from '@node-black/app';
-import { type Description, type NodeRecord, Problem, useAsk, useAskAll, useClient, useList, useRecords } from '@node-black/client';
+import { Problem, useClient } from '@node-black/client';
 import { Act, ActMenu, ActRow, type Acts, Headline, List, Loading, Mark, Nothing, type Row, say, Section, Strip, Switch, Text } from '@node-black/ui';
 import { ArrowDown, ArrowUp, Clock, FilePlus, Files, Filter, FlaskConical, MessageSquare, Pencil, Play, Plus, Trash2, UserRound, Workflow } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { openConds } from './conds.tsx';
-import { addStep, allSteps, type Cond, type Does, freeId, moveStep, outOfOrder, type Plan, readPlan, type Start, type Step, withStep } from './model.ts';
+import { addStep, allSteps, type Cond, type Does, freeId, moveStep, outOfOrder, type Plan, type Start, type Step, withStep } from './model.ts';
 import { pickNode } from './pick.tsx';
 import { Runs } from './runs.tsx';
-import { type Names, sayInput, sayStart, sayStep } from './say.ts';
+import { sayInput, sayStart, sayStep } from './say.ts';
 import { openStart, type Picked, waitsAt } from './start-dialog.tsx';
 import { openStep } from './step-dialog.tsx';
 import { openTry } from './try-dialog.tsx';
-import { type KindsAt, putsBefore, thingsBefore, startRecord } from './values.ts';
+import { usePlan } from './use-plan.ts';
+import { putsBefore, thingsBefore } from './values.ts';
 
-const START = { kind: 'start', limit: 1 };
-const STEPS = { kind: 'step', limit: 200 };
-const TITLES = { kind: 'title', limit: 200 };
-const RUNS = { kind: 'run', sort: [{ field: 'at', down: true }], limit: 50 };
 const time = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const NONE: readonly NodeRecord[] = [];
 const EMPTY: Plan = { start: { when: 'hand' }, steps: [], on: false, behind: null };
-
-/** What is at every place it uses. A place that this person cannot open has
- * nothing. */
-function usePlaces(refs: readonly string[]): ReadonlyMap<string, Description> {
-  const inputs = useMemo(() => refs.map((ref) => ({ ref })), [refs]);
-  const all = useAskAll('describe', inputs);
-  return useMemo(() => new Map(refs.flatMap((ref, i) => { const data = all[i]?.data; return data ? [[ref, data] as const] : []; })), [refs, all]);
-}
 
 export default function Automation({ node }: KindScreen): ReactNode {
   const client = useClient();
   const me = useMe();
   const { leadOf } = useKinds();
-  const { items: users } = useList('avatars', {});
-  const start = useAsk('query', { ref: node.ref, query: START });
-  const steps = useAsk('query', { ref: node.ref, query: STEPS });
-  const titles = useRecords(node.ref, TITLES);
-  const { records: runs } = useRecords(node.ref, RUNS);
-  const first = start.data?.items ?? NONE;
-  const others = steps.data?.items ?? NONE;
+  const { users, plan, places, kinds, names, runs, loading, rev } = usePlan(node);
   /** What this person sees. Turning it on is about that, and not about what
    * somebody made of it a moment ago. */
   const [saved, setSaved] = useState({ at: '', rev: 0 });
   // Whoever saved it has seen all of it, also before the page has asked again.
-  const base = Math.max(saved.at === node.ref ? saved.rev : 0, Math.min(start.data?.rev ?? 0, steps.data?.rev ?? 0));
-  const records = useMemo(() => [...first, ...others, ...titles.records], [first, others, titles.records]);
-  const plan = useMemo(() => readPlan(records), [records]);
-  const refs = useMemo(() => (first[0]?.fields.places ?? []) as string[], [first]);
-  const places = usePlaces(refs);
-  const kinds: KindsAt = useMemo(() => Object.fromEntries([...places].map(([ref, one]) => [ref, one.kind ?? undefined])), [places]);
-  const names: Names = useMemo(() => ({
-    place: (ref) => places.get(ref)?.entry.name,
-    action: (ref, action) => kinds[ref]?.actions.find((one) => one.id === action)?.name,
-    person: (id) => users.find((one) => one.id === id)?.name,
-    value: (ref, action, id) => kinds[ref]?.actions.find((one) => one.id === action)?.input.find((one) => one.id === id)?.name,
-    field: (id) => (plan ? startRecord(plan.start, kinds)?.fields.find((one) => one.id === id)?.name : undefined),
-  }), [places, kinds, users, plan]);
+  const base = Math.max(saved.at === node.ref ? saved.rev : 0, rev);
   const may = node.level === 'write' || node.level === 'admin';
   const not = () => (may ? undefined : 'Needs Write');
 
@@ -143,7 +113,7 @@ export default function Automation({ node }: KindScreen): ReactNode {
     { id: 'add.wait', label: 'Wait', icon: Clock, does: () => fresh('wait', { n: 1, unit: 'hours' }) },
   ];
 
-  if (start.loading || steps.loading) return <NodeScreen node={node}><Loading as="page" /></NodeScreen>;
+  if (loading) return <NodeScreen node={node}><Loading as="page" /></NodeScreen>;
   if (!plan) {
     return (
       <NodeScreen node={node} room="reading">

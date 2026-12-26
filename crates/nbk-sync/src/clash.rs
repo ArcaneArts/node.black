@@ -13,6 +13,7 @@ use crate::waiting::{self, Unsent, Wait, What};
 use crate::{NoPlace, Note, Result};
 use nbk_core::{LONGEST_NAME, NodeId, Time, free_name, name_key};
 use rusqlite::Connection;
+use std::collections::HashSet;
 
 /// What a step needs to know about this device.
 #[derive(Debug, Clone)]
@@ -55,26 +56,25 @@ pub(crate) fn name_with(name: &str, words: &str) -> String {
     format!("{}{words}{ending}", &stem[..end])
 }
 
-/// A name in a folder that nothing here has, and nothing that waits is going to
-/// have.
+/// A name in a folder that nothing here has, and nothing on the server. Something that
+/// was renamed here has two until that is sent.
 pub(crate) fn free_in(
     conn: &Connection,
     folder: &NodeId,
     name: &str,
     but: Option<&NodeId>,
 ) -> Result<String> {
-    let mut taken = Vec::new();
-    let sql = "SELECT key, id FROM nodes WHERE parent = ?1 AND gone = 0
-               UNION SELECT key, id FROM nodes WHERE told_parent = ?1
-                 AND json_extract(told, '$.trashed') IS NULL";
-    for (key, id) in all(conn, sql, &[&folder.as_str()], |r| {
+    let sql = "SELECT name, id FROM nodes WHERE parent = ?1 AND gone = 0
+               UNION SELECT json_extract(told, '$.name'), id FROM nodes
+                 WHERE told_parent = ?1 AND json_extract(told, '$.trashed') IS NULL";
+    let taken: HashSet<String> = all(conn, sql, &[&folder.as_str()], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
-        if but.is_none_or(|but| but.as_str() != id) {
-            taken.push(key);
-        }
-    }
-    Ok(free_name(name, |key| taken.iter().any(|one| one == key)))
+    })?
+    .into_iter()
+    .filter(|(_, id)| but.is_none_or(|but| but.as_str() != id))
+    .map(|(name, _)| name_key(&name))
+    .collect();
+    Ok(free_name(name, |key| taken.contains(key)))
 }
 
 /// Two things here ended up with the same name in the same folder, because one
@@ -112,6 +112,15 @@ pub(crate) fn make_way(tx: &Tx<'_>, here: &Here, folder: &NodeId, name: &str) ->
         } else {
             step_aside(tx, here, one, folder)?;
         }
+    }
+    Ok(())
+}
+
+/// A folder is back that was thrown away here. As long as it was gone, nobody cared
+/// whether two things in it had the same name.
+pub(crate) fn is_back(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<()> {
+    for (id, name) in nodes::twice_in(tx, folder)? {
+        make_way(tx, here, &id, &name)?;
     }
     Ok(())
 }
@@ -207,21 +216,7 @@ pub(crate) fn pass_by(tx: &Tx<'_>, here: &Here, seq: i64, folder: &NodeId) -> Re
         },
         _ => return Ok(()),
     };
-    // The server still has something under the name it had before we changed that.
-    let mut there = Vec::new();
-    for id in nodes::told_children(tx, folder)? {
-        let told = find(tx, &id)?.and_then(|node| node.told);
-        there.extend(told.map(|told| name_key(&told.name)));
-    }
-    let mut fresh = beside_name(wanted, &here.device);
-    loop {
-        fresh = free_in(tx, folder, &fresh, None)?;
-        let next = free_name(&fresh, |key| there.iter().any(|one| one == key));
-        if next == fresh {
-            break;
-        }
-        fresh = next;
-    }
+    let fresh = free_in(tx, folder, &beside_name(wanted, &here.device), None)?;
     let wanted = std::mem::replace(wanted, fresh);
     waiting::store(tx, &wait)?;
     for mut later in waiting::of_node(tx, &id)? {
@@ -247,9 +242,7 @@ fn adopt(tx: &Tx<'_>, here: &Here, ours: &Node, theirs: &Node) -> Result<()> {
         }
     }
     // Only if the server was put back, see `older`.
-    for child in nodes::told_children(tx, &ours.id)? {
-        nodes::todo(tx, "check", &child)?;
-    }
+    nodes::check_inside(tx, &ours.id)?;
     let (old, new) = (ours.id.as_str(), theirs.id.as_str());
     let sql = "INSERT OR REPLACE INTO alias (id, now) VALUES (?1, ?2)";
     run(tx, sql, &[&old, &new])?;
@@ -333,10 +326,7 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     make_way(tx, here, &folder, &name)?;
     // If we threw ours away after that, theirs is in sight again, perhaps with another
     // name that something of ours has by now.
-    let theirs = nodes::get(tx, id)?;
-    if let Some(parent) = &theirs.parent {
-        make_way(tx, here, parent, &theirs.name)?;
-    }
+    has_its_name(tx, here, id)?;
     if thrown {
         let ours = nodes::get(tx, &copy)?;
         crate::door::throw_away(tx, here, &ours, None)?;
@@ -444,7 +434,7 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
         waits.extend(waiting::of_node(tx, &id)?);
     }
     waits.sort_by_key(|wait| wait.seq);
-    skip_all(tx, node)?;
+    skip_all(tx, here, node)?;
     for wait in waits {
         // Something before it may have changed this one too.
         let Some(wait) = waiting::find(tx, wait.seq)? else {
@@ -464,24 +454,74 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
 
 /// Whatever was put in a folder that is gone now, and taken out again later,
 /// never goes there.
-pub(crate) fn skip_all(tx: &Tx<'_>, gone: &NodeId) -> Result<()> {
+pub(crate) fn skip_all(tx: &Tx<'_>, here: &Here, gone: &NodeId) -> Result<()> {
     for id in below(tx, gone)? {
         for wait in waiting::into(tx, &id)? {
-            skip_over(tx, &wait)?;
+            skip_over(tx, here, &wait)?;
         }
     }
     Ok(())
 }
 
-fn skip_over(tx: &Tx<'_>, wait: &Wait) -> Result<()> {
+/// Takes back a move, or something else that changed where a node is.
+fn take_back(tx: &Tx<'_>, here: &Here, wait: &Wait, node: &NodeId) -> Result<()> {
+    let was = find(tx, node)?.and_then(|node| node.parent);
+    waiting::remove(tx, wait.seq)?;
+    nodes::refresh(tx, node)?;
+    is_where_it_was(tx, node)?;
+    lands(tx, here, node, was.as_ref())
+}
+
+/// A change of ours is off the list, because it was sent or taken back, and the node is
+/// where the server has it. `was` is the folder that it was in here until now.
+///
+/// The folder that it is in now can be inside something that we moved into it. It can also
+/// be on its way to the trash, because we threw it away without this in it. Then it stays,
+/// because nobody wanted this to go. And something else can have its name there by now.
+pub(crate) fn lands(tx: &Tx<'_>, here: &Here, node: &NodeId, was: Option<&NodeId>) -> Result<()> {
+    crate::hear::break_circle(tx, here, node)?;
+    if let Some(now) = find(tx, node)?
+        && now.parent.as_ref() != was
+        && !is_live(tx, node)?
+        && !broken!("throws away what could not be moved out")
+    {
+        spare(tx, here, node, false)?;
+    }
+    has_its_name(tx, here, node)
+}
+
+/// A move is over, so something is in the folder again that the server has it in. If that
+/// is forgotten by now, somebody threw it away, and this went along or is somewhere else.
+fn is_where_it_was(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
+    if let Some(node) = find(tx, node)?
+        && let Some(folder) = node.told_parent()
+        && find(tx, folder)?.is_none()
+    {
+        nodes::todo(tx, "check", &node.id)?;
+    }
+    Ok(())
+}
+
+/// Something is where it was before, or can be seen again. Something new may have its
+/// name by now.
+pub(crate) fn has_its_name(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    if let Some(node) = find(tx, node)?
+        && let Some(folder) = &node.parent
+        && !node.gone
+    {
+        make_way(tx, here, folder, &node.name)?;
+    }
+    Ok(())
+}
+
+fn skip_over(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     let Some(id) = &wait.node else { return Ok(()) };
     let place = find(tx, id)?.and_then(|node| node.parent);
     if !place.is_some_and(|place| is_live(tx, &place) == Ok(true)) {
         return Ok(());
     }
     if !matches!(wait.what, What::Make { .. }) {
-        waiting::remove(tx, wait.seq)?;
-        return nodes::refresh(tx, id);
+        return take_back(tx, here, wait, id);
     }
     make_it_there(tx, id)?;
     Ok(())
@@ -547,12 +587,16 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     };
     match &wait.what {
         What::Make { .. } => {
-            if is_live(tx, id)? {
+            // Something new is in a folder that we know, all the way up. If that is missing,
+            // it was set aside a moment ago.
+            let way = nodes::way_up(tx, id)?;
+            let has_place = way.last().is_none_or(|top| top.parent.is_none());
+            if has_place && is_live(tx, id)? {
                 return Ok(());
             }
             if node.gone {
                 // Thrown away here as well, before it ever got to the server.
-                return set_aside(tx, here, wait);
+                return never_got_away(tx, here, id);
             }
             let folder = match &wait.into {
                 Some(into) => live_folder(tx, here, into)?,
@@ -570,6 +614,10 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
                 None => set_aside(tx, here, wait)?,
             }
         }
+        // What it was written to is new, and has a place by now. So this is the next
+        // version of that. Or it was only moved into what is gone, and is back where the
+        // server has it.
+        What::Write { .. } if node.told.is_none() || is_live(tx, id)? => {}
         What::Write { hash, bytes, .. } => {
             let folder = match &node.parent {
                 Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,
@@ -597,15 +645,7 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
         What::Move { .. } | What::Trash { .. } if node.told.is_some() => {
             let moved_out = matches!(wait.what, What::Move { .. }) && is_live(tx, id)?;
             if !moved_out {
-                waiting::remove(tx, wait.seq)?;
-                nodes::refresh(tx, id)?;
-                let moved = matches!(wait.what, What::Move { .. });
-                if moved && !is_live(tx, id)? && !broken!("throws away what could not be moved out")
-                {
-                    // Somebody else had moved it into something that was thrown away
-                    // here. Nobody wanted that to go.
-                    spare(tx, here, id, true)?;
-                }
+                take_back(tx, here, wait, id)?;
             }
         }
         _ => {}
@@ -677,8 +717,15 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
             nodes::refresh(tx, &id)?;
             continue;
         }
-        // Whatever was made in it here, or moved into it, goes along by itself.
+        // Whatever was made in it here, or moved into it, goes along by itself. Not what was
+        // taken out again. This could be in there by now, and each would wait for the other.
         for mut wait in waiting::into(tx, &id)? {
+            if let (What::Make { .. }, Some(made)) = (&wait.what, &wait.node)
+                && find(tx, made)?.is_some_and(|made| made.parent.as_ref() != Some(&id))
+                && make_it_there(tx, made)?
+            {
+                continue;
+            }
             wait.into = Some(copy.clone());
             waiting::store(tx, &wait)?;
             if let Some(moved) = &wait.node {
@@ -746,13 +793,10 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
         nodes::refresh(tx, &id)?;
     }
     for id in back {
-        // Something new may have its name by now.
-        if let Some(node) = find(tx, &id)?
-            && let Some(folder) = &node.parent
-            && !broken!("lets two things have one name after sparing one")
-        {
-            make_way(tx, here, folder, &node.name)?;
+        if !broken!("lets two things have one name after sparing one") {
+            has_its_name(tx, here, &id)?;
         }
+        is_back(tx, here, &id)?;
     }
     Ok(())
 }
@@ -783,19 +827,14 @@ pub(crate) fn let_go(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
         if wait.node.as_ref() == Some(id) {
             continue;
         }
-        if matches!(wait.what, What::Move { .. }) {
-            waiting::remove(tx, wait.seq)?;
-            if let Some(moved) = &wait.node {
-                nodes::refresh(tx, moved)?;
-            }
+        if let (What::Move { .. }, Some(moved)) = (&wait.what, &wait.node) {
+            take_back(tx, here, &wait, moved)?;
         } else if let Some(made) = &wait.node {
             let_go(tx, here, made)?;
         }
     }
     // Something deeper may have been shared with us by itself.
-    for child in nodes::told_children(tx, id)? {
-        nodes::todo(tx, "check", &child)?;
-    }
+    nodes::check_inside(tx, id)?;
     if node.told.is_some() {
         nodes::forget(tx, id)?;
     }
@@ -854,7 +893,26 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     if let Some(kept) = kept {
         note(tx, here, &kept)?;
     }
-    id.iter().try_for_each(|id| nodes::refresh(tx, id))
+    let Some(id) = id else { return Ok(()) };
+    nodes::refresh(tx, &id)?;
+    is_where_it_was(tx, &id)
+}
+
+/// Something was thrown away here that the server never had and does not take. What was
+/// in it is kept, because there is no trash it could be in. What was moved into it is
+/// still where the server has it.
+pub(crate) fn never_got_away(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
+    for inside in below(tx, id)?.into_iter().rev() {
+        let told = find(tx, &inside)?.is_some_and(|node| node.told.is_some());
+        for wait in waiting::of_node(tx, &inside)? {
+            match (told, &wait.what) {
+                (false, _) => set_aside(tx, here, &wait)?,
+                (true, What::Move { .. }) => take_back(tx, here, &wait, &inside)?,
+                (true, _) => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A change that does not wait any more is not shown in the records either.
@@ -882,6 +940,7 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
     let Some(id) = &wait.node else { return Ok(()) };
     let id = resolve(tx, id)?;
     nodes::refresh(tx, &id)?;
+    crate::hear::break_circle(tx, here, &id)?;
     if matches!(wait.what, What::Move { .. })
         && !is_live(tx, &id)?
         && !broken!("throws away what could not be moved out")
@@ -891,12 +950,11 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         spare(tx, here, &id, true)?;
     }
     // Whatever it was: after it, something may be in sight again.
-    if let Some(node) = find(tx, &id)?
-        && let Some(folder) = &node.parent
-        && !broken!("lets two things have one name after a refusal")
-    {
-        // It is back where it was, and something new may have its old name by now.
-        make_way(tx, here, folder, &node.name)?;
+    if !broken!("lets two things have one name after a refusal") {
+        has_its_name(tx, here, &id)?;
+    }
+    if matches!(wait.what, What::Trash { .. }) {
+        is_back(tx, here, &id)?;
     }
     Ok(())
 }

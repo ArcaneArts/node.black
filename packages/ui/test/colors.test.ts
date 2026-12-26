@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { type Colors, filled, paint, PLAIN, type Shade, shadeOf, side, TODAY } from '../src/colors.ts';
+import { type Colors, drawn, drawnAs, filled, paint, PLAIN, PRESETS, sameShade, type Shade, shadeOf, side, TODAY } from '../src/colors.ts';
 import { contrast, fromHex, hex, type Rgb } from '../src/oklch.ts';
+import { TINTS } from '../src/types.ts';
 
 const css = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
 /** The two values of a variable, as a style sheet says them. */
@@ -97,4 +98,38 @@ test('anything may be kept, and only a color is one', () => {
   assert.deepEqual(shadeOf({ hue: 30, saturation: 50 }), { hue: 30, saturation: 50 });
   assert.deepEqual(shadeOf({ hue: -30, saturation: 500 }), { hue: 330, saturation: 100 });
   for (const wrong of [null, undefined, 'blue', 7, [], {}, { hue: 'x', saturation: 1 }, { hue: Number.NaN, saturation: 1 }]) assert.equal(shadeOf(wrong), null);
+});
+
+test('a thing of any color can be seen wherever it stands', () => {
+  const shades = [...PRESETS.map((one) => one.shade), ...SHADES.filter((one) => one !== null)];
+  for (const strong of [false, true]) {
+    for (const which of SIDES) {
+      const colors = shades.map((shade) => ({ shade, color: drawn(which, shade, strong) }));
+      let [least, pressed] = [99, 99];
+      let at = '';
+      for (const { it } of ALL.filter((one) => one.which === which && one.colors.contrast === strong && one.colors.accent === null)) {
+        // On the page and in a panel, by itself, under the mouse and chosen.
+        for (const behind of (['ground', 'panel'] as const).flatMap((on) => [it[on], filled(which, it, on, 0), filled(which, it, on, 1)])) {
+          for (const { shade, color } of colors) {
+            const now = contrast(color, behind);
+            if (now < least) [least, at] = [now, `${which} ${hex(color)} on ${hex(behind)} ${JSON.stringify(shade)}`];
+          }
+        }
+        // For as long as its menu is open it is a little harder to see.
+        for (const on of ['ground', 'panel'] as const) for (const { color } of colors) pressed = Math.min(pressed, contrast(color, filled(which, it, on, 2)));
+      }
+      assert.ok(pressed >= 2.5, `${which}, with a menu: ${pressed.toFixed(2)}`);
+      assert.ok(least >= (strong ? 4.45 : 2.95), `${least.toFixed(2)}: ${at}`);
+    }
+  }
+});
+
+test('the colors to choose from can be told apart, and are the ones of labels', () => {
+  assert.deepEqual(PRESETS.map((one) => one.id).toSorted(), [...TINTS].toSorted());
+  for (const which of SIDES) {
+    const all = PRESETS.map((one) => hex(drawn(which, one.shade)));
+    assert.equal(new Set(all).size, all.length);
+  }
+  assert.ok(sameShade({ hue: 24, saturation: 82 }, PRESETS[0]?.shade) && !sameShade(null, PRESETS[0]?.shade) && sameShade(null, undefined));
+  assert.match(drawnAs({ hue: 24, saturation: 82 }).plain, /^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
 });

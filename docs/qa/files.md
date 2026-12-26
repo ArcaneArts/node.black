@@ -34,6 +34,26 @@ All steps were done on 26 December on a fresh demo, with a browser that a script
 | FILE-13 | Open `legal / call with the harbor office.rtf` | Headings, a list in a list, a table, a link, and a few words crossed out |
 | FILE-14 | Open `launch / how many kits to cut.ipynb` | A notebook: words, code in color, and what the code printed |
 
+## Quick look
+
+Click a file once, so it is gray, and press Space. On a phone it is "Quick look" in the menu of a thing.
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| FILE-75 | Choose a photo in a folder and press Space | It grows out of its row and fills nearly the whole window. The page behind it is dimmed, and the address stays |
+| FILE-76 | Press the arrow down a few times, and then hold it | The next things, one after the other. In the list behind it the gray row goes along. Whatever you stop at is what you see |
+| FILE-77 | Press Space. Open it again and press Escape, then the cross, then beside it, then Back in your browser | It goes back into its row each time, and the arrow keys work in the list right away. Back does not leave the folder |
+| FILE-78 | Choose a note, press Space, click in its text and write a sentence with spaces in it. Press Escape and open the note | The buttons for formatting are at the bottom, "Saving" stands at the top for a moment, and your sentence is in the note |
+| FILE-79 | Look at a long note and scroll | The text goes under the bar and gets blurred there |
+| FILE-80 | Choose three things with Command or Control, and press Space | "1 of 3" or so at the top. The arrows only go through those three |
+| FILE-81 | Look at a film, let it play, and press the arrow down | It began by itself, and there is a pause and a sound button at the top. Its sound ends when the next thing comes |
+| FILE-82 | Look at an inbox with unread mail and at a channel with new messages | You see both. They are still unread in the sidebar |
+| FILE-83 | Look at a folder, a calendar, a table, a repository, a form, an automation, a domain, a computer, a small app and a vault | Each shows what is in it or how it is doing. The vault only says its name |
+| FILE-84 | In the bar press Share, close that, and choose Move in the three dots | Both open above it, and it is still there afterwards |
+| FILE-85 | Press a file in the quick look of a folder | You are on the page of that file. Back leads to the list |
+| FILE-86 | Type the beginning of a name with a space in it, such as `launch b`, in a list | It finds it. No quick look opens |
+| FILE-87 | On a phone, open "Quick look" from the menu of a photo and pull it down | It fills the screen, follows your finger and is gone |
+
 ## Tables
 
 | ID | Do | What should happen |
@@ -130,6 +150,7 @@ More is in [KNOWN.md](../KNOWN.md), under "File formats".
 
 ## Never tested
 
+- A quick look with a real reader for the blind.
 - A real phone or tablet. Steps for a phone were done in a browser window of that size.
 - Photos and films from a real iPhone, and files of real cameras. The ones we tried were made by our own code, by macOS and by ffmpeg.
 - Files saved by a real Word, Excel or PowerPoint. The ones in the demo are made by our own code.

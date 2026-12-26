@@ -8,6 +8,7 @@ import './pick.css';
 import { Dialog } from './dialog.tsx';
 import { useHost, useWords } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
+import { type Shade, tintColor } from './colors.ts';
 import type { Tint } from './types.ts';
 import { PHONE, useMedia } from './width.ts';
 import { readClock } from './words.ts';
@@ -286,7 +287,7 @@ export function Month({ value, onPick, marks, min, at, band }: {
   /** Gets the first moment of the day. */
   onPick: (day: number) => void;
   /** The colors of what is on a day. */
-  marks?: (day: number) => readonly (Tint | 'none')[];
+  marks?: (day: number) => readonly (Tint | Shade | 'none')[];
   min?: number | undefined;
   /** Beside something that shows days, such as a week: any moment in the month
    * to turn to. It turns again when this changes. Today is solid then, since
@@ -347,7 +348,7 @@ export function Month({ value, onPick, marks, min, at, band }: {
           return (
             <button key={day} type="button" data-day aria-label={words.weekday(noon(day))} aria-pressed={day === picked} data-today={day === today || undefined} aria-current={day === today ? 'date' : undefined} data-band={from <= day && day <= to || undefined} data-from={day === from || i % 7 === 0 || undefined} data-to={day === to || i % 7 === 6 || undefined} data-outside={outside || undefined} tabIndex={day === focus || (!days.includes(focus) && day === month) ? 0 : -1} disabled={min !== undefined && day < words.midnight(min)} onClick={() => { setFocus(day); onPick(day); }}>
               {numberOf(day)}
-              {has.length > 0 && <i aria-hidden>{has.slice(0, 3).map((tint, i) => <u key={i} style={tint === 'none' ? undefined : { background: `var(--tint-${tint})` }} />)}</i>}
+              {has.length > 0 && <i aria-hidden>{has.slice(0, 3).map((tint, i) => <u key={i} style={tint === 'none' ? undefined : { background: tintColor(tint) }} />)}</i>}
             </button>
           );
         })}

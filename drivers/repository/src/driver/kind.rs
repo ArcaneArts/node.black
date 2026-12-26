@@ -607,7 +607,7 @@ fn notices() -> Vec<NoticeDef> {
         ("reviewed", "{who} wrote about {title}"),
         ("merged", "{title} was merged"),
         ("closed", "{title} was closed"),
-        ("failed", "{name} failed on {title}"),
+        ("failed", "reported that {name} failed on {title}"),
         ("mirror_stuck", "The copy at {address} is not in step"),
     ]
     .into_iter()

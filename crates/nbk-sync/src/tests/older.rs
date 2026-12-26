@@ -772,6 +772,363 @@ fn whoever_got_in_again_does_not_see_what_was_written_meanwhile() {
     });
 }
 
+/// After a restore, nothing of Sam's phone may go back yet. A folder that it threw away
+/// before has to wait too: something was moved out of it first, and is still in there on
+/// the server, with a new file by Dana.
+#[test]
+fn a_folder_does_not_go_before_what_is_held_back_in_it() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let inner = desk.folder(MAC, &docs, "inner");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        desk.names(PHONE, &docs);
+        desk.names(PHONE, &inner);
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        desk.settle();
+        desk.on(PHONE).line.plug(false);
+        let out = op::Move {
+            r#ref: inner.clone().into(),
+            to: Some(id(TOP).into()),
+            name: None,
+            base: None,
+            rename: false,
+        };
+        desk.do_it(PHONE, out).unwrap();
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(PHONE, trash).unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(DANA).settle().unwrap();
+        desk.file(DANA, &inner, "new.md", "Dana's");
+        desk.on(DANA).settle().unwrap();
+        desk.on(PHONE).line.plug(true);
+        desk.settle();
+        assert_eq!(desk.says("/docs/inner/new.md"), "Dana's");
+        for who in [MAC, DANA, PHONE] {
+            desk.device(who).give_back().unwrap();
+        }
+        desk.all_is_well();
+        assert_eq!(desk.there(), ["/inner", "/inner/new.md"]);
+        assert_eq!(desk.says("/inner/new.md"), "Dana's");
+    });
+}
+
+/// The same with a file that Dana changed after the restore. Sam's Mac wrote to it too,
+/// and may not send that yet. Sam throws the folder away, and never saw what Dana wrote.
+#[test]
+fn a_folder_does_not_go_with_a_version_that_nobody_here_saw() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let plan = desk.file(MAC, &docs, "plan.md", "one");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        desk.write(MAC, &plan, "Sam's");
+        desk.world().put_back(backup, skips);
+        desk.web_writes(&plan, "Dana's");
+        desk.on(MAC).line.plug(true);
+        desk.settle();
+        assert_eq!(desk.text(MAC, "/docs/plan.md").unwrap(), "Sam's");
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(MAC, trash).unwrap();
+        desk.settle();
+        assert_eq!(desk.says("/docs/plan.md"), "Dana's");
+        assert_eq!(desk.text(MAC, "/docs/plan.md").unwrap(), "Dana's");
+    });
+}
+
+/// Sam made a calendar in a folder without a connection, and moved it to another one.
+/// The server was put back and lost the first folder, and others threw the second away.
+/// The calendar is in a new folder with that name.
+#[test]
+fn what_was_moved_on_is_not_made_in_a_folder_that_is_gone() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let work = desk.folder(MAC, &id(TOP), "work");
+        desk.settle();
+        let backup = desk.world().clone();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        let calendar = desk.file(MAC, &docs, "team.cal", "");
+        let on = op::Move {
+            r#ref: calendar.clone().into(),
+            to: Some(work.clone().into()),
+            name: None,
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, on).unwrap();
+        desk.world().put_back(backup, skips);
+        // The Mac hears of the restore, and then of the folder that went. Only after that
+        // it asks for the other one.
+        desk.on(MAC).line.plug(true);
+        desk.device(MAC).nudge();
+        desk.on(MAC).step().unwrap();
+        let trash = op::Trash {
+            r#ref: work.clone().into(),
+            base: None,
+        };
+        desk.web(trash);
+        desk.all_is_well();
+        assert_eq!(desk.there(), ["/docs", "/work", "/work/team.cal"]);
+    });
+}
+
+/// Two folders changed places since the backup, and one of them got another name a few
+/// times. After the restore each is where it was, and has fewer revisions than before.
+/// A device that hears of one first must not take what it knew of the other for new.
+#[test]
+fn folders_that_changed_places_are_as_the_server_has_them() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let outer = desk.folder(MAC, &id(TOP), "outer");
+        let inner = desk.folder(MAC, &outer, "inner");
+        desk.settle();
+        let backup = desk.world().clone();
+        let to = |node: &NodeId, to: Option<&NodeId>, name: Option<&str>| op::Move {
+            r#ref: node.clone().into(),
+            to: to.map(|to| to.clone().into()),
+            name: name.map(Into::into),
+            base: None,
+            rename: false,
+        };
+        let top = id(TOP);
+        desk.do_it(MAC, to(&inner, Some(&top), None)).unwrap();
+        desk.do_it(MAC, to(&outer, Some(&inner), None)).unwrap();
+        for name in ["one", "two", "three"] {
+            for node in [&outer, &inner] {
+                desk.do_it(MAC, to(node, None, Some(name))).unwrap();
+            }
+            desk.settle();
+        }
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        for who in [MAC, DANA] {
+            assert_eq!(desk.names(who, &id(TOP)), ["outer"]);
+            assert_eq!(desk.names(who, &outer), ["inner"]);
+        }
+    });
+}
+
+/// The same with a folder that the Mac let go of: it was thrown away and closed, and the
+/// Mac found that out by itself.
+#[test]
+fn what_we_let_go_of_a_moment_ago_is_there_again() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(DANA, &id(TOP), "docs");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.web(op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        });
+        desk.world().limit(&docs, true);
+        let device = desk.device(MAC);
+        assert_eq!(device.it.check(&docs).unwrap(), None);
+        device.it.look(&id(TOP)).unwrap();
+        assert!(desk.names(MAC, &id(TOP)).is_empty());
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        assert_eq!(desk.names(MAC, &id(TOP)), ["docs"]);
+    });
+}
+
+/// Dana's device hears that a folder was made, and at the same time that it is in the trash
+/// by now. Then the connection ends, and the server is put back to when it was not.
+#[test]
+fn what_we_only_heard_of_in_the_trash_is_there_again() {
+    // The news comes in parts, and this ends after one of the first questions.
+    for questions in 0..4 {
+        both_ways(|skips| {
+            let mut desk = Desk::new();
+            let closed = desk.folder(MAC, &id(TOP), "closed");
+            desk.settle();
+            desk.world().limit(&closed, true);
+            desk.settle();
+            desk.on(DANA).line.plug(false);
+            let docs = desk.folder(MAC, &id(TOP), "docs");
+            desk.on(MAC).settle().unwrap();
+            // Nothing that Dana hears of, so there is nothing else to doubt.
+            for n in 0..9 {
+                let (into, node) = (Some(closed.as_str()), format!("hidden-{n}"));
+                desk.world().make(into, &node, &node, "folder", &id("sam"));
+            }
+            let backup = desk.world().clone();
+            let trash = op::Trash {
+                r#ref: docs.into(),
+                base: None,
+            };
+            desk.do_it(MAC, trash).unwrap();
+            desk.on(MAC).settle().unwrap();
+            desk.on(DANA).line.plug(true);
+            desk.on(DANA).line.breaks_in(questions, false);
+            desk.device(DANA).nudge();
+            desk.on(DANA).step().unwrap();
+            desk.world().put_back(backup, skips);
+            desk.on(DANA).line.plug(true);
+            desk.all_is_well();
+            assert!(desk.names(DANA, &id(TOP)).contains(&"docs".into()));
+        });
+    }
+}
+
+/// The server lost an event. Before the Mac could compare its own with what is there now,
+/// somebody threw away the folder that the calendar is in. The event is in the notes.
+#[test]
+fn an_event_that_was_not_compared_yet_does_not_go_with_the_folder() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let calendar = desk.file(MAC, &docs, "team.cal", "");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.merge(MAC, &calendar, vec![event("e1", "only here")]);
+        desk.settle();
+        desk.on(DANA).line.plug(false);
+        desk.on(PHONE).line.plug(false);
+        desk.world().put_back(backup, skips);
+        desk.device(MAC).nudge();
+        let is_there = |desk: &mut Desk| {
+            let read = |c: &_| crate::records::told(c, &calendar, "event", "e1");
+            desk.device(MAC).it.db.read(read).unwrap().is_some()
+        };
+        for _ in 0..30 {
+            if is_there(&mut desk) {
+                desk.on(MAC).step().unwrap();
+            }
+        }
+        assert!(!is_there(&mut desk));
+        desk.web(op::Trash {
+            r#ref: docs.into(),
+            base: None,
+        });
+        desk.on(MAC).settle().unwrap();
+        let notes = format!("{:?}", desk.notes(MAC));
+        assert!(notes.contains("only here"), "{notes}");
+    });
+}
+
+/// The Mac came across a folder that had just been closed to Sam, and before it heard of
+/// that change, the server was put back to a moment ago. The folder is open again.
+#[test]
+fn what_was_closed_a_moment_ago_is_open_again() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(DANA, &id(TOP), "docs");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().limit(&docs, true);
+        let look = |tx: &crate::db::Tx<'_>| crate::nodes::todo(tx, "look", &id(TOP));
+        desk.device(MAC).it.note(look).unwrap();
+        desk.on(MAC).step().unwrap();
+        let closed = |c: &_| Ok(crate::nodes::get(c, &docs)?.is_closed());
+        assert!(desk.device(MAC).it.db.read(closed).unwrap());
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        assert!(!desk.device(MAC).it.db.read(closed).unwrap());
+    });
+}
+
+/// The server is put back twice, and the Mac does not get to compare anything in
+/// between. An event that somebody changed after the first time is only on the Mac then.
+#[test]
+fn what_came_between_two_restores_is_kept() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let calendar = desk.calendar(MAC, "team.cal");
+        desk.merge(MAC, &calendar, vec![event("e1", "one")]);
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.file(MAC, &id(TOP), "later.md", "so there is a later change");
+        desk.settle();
+        desk.on(DANA).line.plug(false);
+        desk.on(PHONE).line.plug(false);
+        desk.world().put_back(backup.clone(), skips);
+        desk.web(op::Merge {
+            r#ref: calendar.clone().into(),
+            base: 0,
+            mine: None,
+            changes: vec![event("e1", "two")],
+            at: None,
+        });
+        // The Mac hears of the restore and of the change, and no more than that.
+        desk.device(MAC).nudge();
+        let title = |desk: &mut Desk| {
+            let read = |c: &_| crate::records::told(c, &calendar, "event", "e1");
+            let told = desk.device(MAC).it.db.read(read).unwrap().unwrap();
+            told["title"].as_str().unwrap().to_owned()
+        };
+        for _ in 0..30 {
+            if title(&mut desk) == "one" {
+                desk.on(MAC).step().unwrap();
+            }
+        }
+        assert_eq!(title(&mut desk), "two");
+        desk.world().put_back(backup, skips);
+        for who in [DANA, PHONE] {
+            desk.on(who).line.plug(true);
+        }
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "one");
+        let notes = format!("{:?}", desk.notes(MAC));
+        assert!(notes.contains("two"), "{notes}");
+    });
+}
+
+/// Dana gave an event another title. The server was put back and lost the event, and it
+/// was there again before Dana's device may send anything, with another place by Sam.
+/// Dana never touched the place.
+#[test]
+fn an_edit_of_a_lost_record_says_no_more_than_it_did() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let calendar = desk.calendar(MAC, "team.cal");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        let lunch = Record::new("event", "e1").with("title", "Lunch");
+        let lunch = lunch.with("place", "Kitchen");
+        desk.merge(MAC, &calendar, vec![Change::Put(lunch)]);
+        desk.settle();
+        assert_eq!(desk.events(DANA, &calendar).len(), 1);
+        desk.on(DANA).line.plug(false);
+        let title = Record::new("event", "e1").with("title", "Dinner");
+        desk.merge(DANA, &calendar, vec![Change::Patch(title)]);
+        desk.world().put_back(backup, skips);
+        desk.on(DANA).line.plug(true);
+        desk.settle();
+        assert!(desk.device(DANA).status().unwrap().held);
+        desk.world().share(TOP, "lee", None);
+        desk.device(MAC).give_back().unwrap();
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "Lunch");
+        let place = Record::new("event", "e1").with("place", "Garden");
+        desk.merge(MAC, &calendar, vec![Change::Patch(place)]);
+        desk.settle();
+        desk.device(DANA).give_back().unwrap();
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "Dinner");
+        let event = desk.events(MAC, &calendar).remove(0);
+        assert_eq!(event.text("place"), "Garden");
+    });
+}
+
 /// The server is put back twice. Lee loses access after the first time, before the Mac
 /// is online again, so the Mac never hears of that.
 #[test]

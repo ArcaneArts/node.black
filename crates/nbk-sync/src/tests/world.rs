@@ -73,6 +73,8 @@ pub struct World {
     ever_in: BTreeSet<(NodeId, String)>,
     /// Whether it was put back, and nobody said yet that everything may go back.
     is_older: bool,
+    /// Who can open what again only because the server was put back, and with which start.
+    back_in: BTreeMap<(UserId, NodeId), u64>,
     /// What somebody can read because the server was put back, and never could before.
     pub leaks: Vec<String>,
     /// Whole merges that arrived, and the ones that were done twice.
@@ -205,6 +207,15 @@ impl World {
         Reach::walk(spots, user)?.here.level(self.now)
     }
 
+    pub fn was_moved(&self, node: &NodeId) -> bool {
+        let moved = |done: &Done| done.node == *node && done.what == What::Place;
+        self.changes.iter().any(moved)
+    }
+
+    pub fn is_limited(&self, node: &NodeId) -> bool {
+        self.nodes.get(node).is_some_and(|node| node.limited)
+    }
+
     pub fn is_trashed(&self, node: &NodeId) -> bool {
         self.way(node)
             .iter()
@@ -264,6 +275,7 @@ impl World {
         for readers in self.readers.values_mut() {
             readers.insert(user.clone());
         }
+        self.back_in.retain(|(one, _), _| one != user);
     }
 
     /// Who lost access to something after the change that a device heard of last. All
@@ -295,6 +307,34 @@ impl World {
         }
     }
 
+    /// Everything that ever was in these nodes.
+    pub fn ever_in(&self, nodes: &[NodeId]) -> Vec<String> {
+        let all = self.ever_in.iter().filter(|(node, _)| nodes.contains(node));
+        all.map(|(_, what)| what.clone()).collect()
+    }
+
+    /// Somebody puts this somewhere now, and shows it to everybody there. But not to those
+    /// who are only there because the server was put back, unless it is new and their
+    /// device knew that when it last heard that the server `started`: then it goes out as
+    /// always.
+    pub fn shown_in(&mut self, node: &NodeId, what: &str, started: Option<&str>) {
+        let started = started.and_then(|started| started.parse().ok());
+        let started: u64 = started.unwrap_or(0);
+        let before = self.readers.get(what).cloned();
+        self.readable_in(node, what);
+        let back_in = &self.back_in;
+        let nobody_knew = |user: &UserId| {
+            let since = back_in.get(&(user.clone(), node.clone()));
+            since.is_some_and(|since| match &before {
+                Some(before) => !before.contains(user),
+                None => started < *since,
+            })
+        };
+        if let Some(readers) = self.readers.get_mut(what) {
+            readers.retain(|user| !nobody_knew(user));
+        }
+    }
+
     /// Remembers who can read what is here now.
     fn note_readers(&mut self) {
         let mut all: Vec<(NodeId, String)> = self.ever_in.iter().cloned().collect();
@@ -321,7 +361,15 @@ impl World {
         }
         if let Some(could) = self.readers.get(what).filter(|_| self.is_older) {
             let new = self.readers_of(node);
-            let new: Vec<_> = new.difference(could).filter(|one| *one != by).collect();
+            // Only those who are in again because of that. For everybody else it is as always:
+            // two folders with one name become one, and a move can be taken back.
+            let way = self.way(node);
+            let is_back = |user: &UserId| {
+                let mut at = way.iter().map(|up| (user.clone(), up.clone()));
+                at.any(|at| self.back_in.contains_key(&at))
+            };
+            let new = new.difference(could).filter(|one| *one != by);
+            let new: Vec<_> = new.filter(|one| is_back(one)).collect();
             if !new.is_empty() {
                 let way = self.way(node);
                 let leak = format!("{new:?} can read {what} in {way:?}, and could not before");
@@ -341,6 +389,7 @@ impl World {
     /// Somebody looked at who can open what, and let it all go back.
     pub fn nobody_minds(&mut self) {
         self.is_older = false;
+        self.back_in.clear();
     }
 
     /// Gives somebody access to a node, or takes it away.
@@ -386,6 +435,18 @@ impl World {
         older.readers = std::mem::take(&mut self.readers);
         older.ever_in = std::mem::take(&mut self.ever_in);
         older.leaks = std::mem::take(&mut self.leaks);
+        older.back_in = std::mem::take(&mut self.back_in);
+        for (user, opens) in older.everyone() {
+            let could = self.openable(&user);
+            // What was not there at all was closed to nobody.
+            let again = opens
+                .into_keys()
+                .filter(|node| self.nodes.contains_key(node));
+            let again = again.filter(|node| !could.contains_key(node));
+            for node in again {
+                older.back_in.insert((user.clone(), node), older.starts);
+            }
+        }
         // The other computers are where they were.
         older.room = self.room.take();
         older.is_older = true;
@@ -464,6 +525,11 @@ impl World {
             changed_by: None,
             limited: node.limited,
             link: None,
+            look: None,
+            filled: level.filter(|_| node.holds).map(|_| {
+                let mut all = self.nodes.values();
+                all.any(|it| it.parent.as_ref() == Some(at) && it.trashed.is_none())
+            }),
             trashed: trashed.map(|(by, at)| Trashed {
                 by: self.who(by),
                 at: *at,
@@ -730,11 +796,15 @@ impl World {
                 now.trashed = Some((user.clone(), time));
                 now.rev += 1;
                 self.did(&node, What::Trashed, user);
-                // Whoever can open something in it and not the folder does not
-                // hear of it, so has to look.
+                // Whoever can open something in it and not the folder, or not
+                // everything on the way there, does not hear of it, so has to look.
                 for (user, open) in self.everyone() {
-                    let within = open.keys().any(|id| self.way(id).contains(&node));
-                    if within && !open.contains_key(&node) {
+                    let hidden = |id: &NodeId| {
+                        let way = self.way(id);
+                        let mut within = way.iter().skip_while(|up| **up != node);
+                        within.any(|up| !open.contains_key(up))
+                    };
+                    if open.keys().any(hidden) {
                         self.access.push((self.last(), user));
                     }
                 }

@@ -132,7 +132,7 @@ export const SEARCH: Check[] = [
       await page.locator('[data-chosen] b').waitFor();
       same(await page.locator('[data-chosen] b').innerText(), name, 'where it was');
       await page.locator('[data-chosen]').click({ button: 'right' });
-      same(await menu(page), ['Open', 'Show in folder', 'Copy link'], 'menu');
+      same(await menu(page), ['Open', 'Quick look', 'Show in folder', 'Copy link'], 'menu');
     },
   },
   {

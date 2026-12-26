@@ -246,7 +246,6 @@ What GitHub does and we do not, or not the same:
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
-- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
 - An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
@@ -268,10 +267,15 @@ What GitHub does and we do not, or not the same:
 
 ## The look
 
+- The pages of a PDF, a terminal and the screen of a computer do not come in part by part. They are there at once.
+- While a page still waits for something, the one before it stays for up to 120 ms, and a press in that time counts for the page before.
+- Somebody who presses, types or scrolls while a page still loads gets the rest of it at once, without it fading in.
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
 - An app in the sidebar says to a screen reader that it opens up before anybody knows whether there is more than one thing in it. After it was opened once, it says so only if there is.
 - Below Code and Tables stand those that are among the last 50 places somebody was at. Whoever was at 50 other places since finds them in the list of the app.
+- The emoji on a folder is about 12 pixels high in a list. Simple ones can be told apart there, and faces hardly.
+- An emoji looks as the device draws it, so it is another drawing on Windows than on a Mac. A very new one is an empty box on an old device.
 - The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -395,6 +399,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Calendar
 
+- Apple's Calendar knows a few colors. It shows the one closest to what somebody chose here, and a color chosen there becomes the closest of our eight.
 - An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
 - Tasks in a calendar file (`VTODO`) are left out, and the import says so.
 - A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
@@ -423,6 +428,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
+- A person takes back what they just did with the "Undo" in the message about it, and no page offers that later. `nbk op history ref=/some/folder` shows the number of every change, and `nbk op undo changes=NUMBER` takes one back. The page of an AI or an avatar without a person has a line for that, for today.
+- Who opened a file is on no page. An Admin of it reads that with `nbk op opened ref=…`. What one avatar opened is on its page.
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
@@ -436,7 +443,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - The line that says there is no connection scrolls away with the page. In a window with a sidebar, "Offline" stays under your name.
 - In Firefox, the address of a link that was pressed stays in the corner until the mouse leaves it.
-- Nobody has seen the contents bounce under a bar that stands still. Browsers without a screen do not bounce. The checks make sure that the bar is not in what scrolls.
+- That the bar stands still while the contents bounce was seen in Safari on a simulated iPhone, and not on a Mac with a trackpad. The checks only make sure that the bar is not in what scrolls, because browsers without a screen do not bounce.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -495,6 +502,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## The tree
 
+- A color, an emoji or a picture cannot be given to what is inside a folder on another server, although those are nodes of ours and could keep it.
+- `nbk export` leaves colors, emoji and pictures out, because files have no place for them. A backup has them.
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
 - Asking for every node of a kind there is very much of, such as all files, goes through all of them, also for somebody who can open few. With 2 million files that took 17 seconds. No app asks that, but a program or an AI can.
 - What points at something from inside a text is found when the search index reads that text. So it can be a moment late, also when that text was just made private, and it is missing for texts above 8 MB.
@@ -518,6 +527,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
 - If you edit something on one device and remove it on another that was away, the edit is gone from the list, and still in history. Between two people the edit wins. Devices do not say yet which changes were their own.
+- A quick look shows a Word file as text, and a file with settings as it is written. Their pages show more.
+- Loading the page again while a quick look is open leaves one step for Back that seems to do nothing.
+- A picture that came with a message does not get larger from the quick look of its channel.
 
 ## Editor
 
@@ -563,6 +575,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Repositories
 
+- Checks that have to pass, approvals and ways to merge are for pull requests. Somebody can still push to that branch directly, unless "Changes only through a pull request" is on in the same form.
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
@@ -719,11 +732,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Sync
 
+- A folder you may not open shows the name it had when the folder around it was last looked at. If somebody moved it since, it is also still in its old place, or not there at all if you threw that one away.
+- If two computers are told at the same moment to sync with a folder that is not on the server yet, both make it, and one of them stops with "You cannot open this folder on the server any more" and "no access: this needs Read". It happened four times out of four with `nbk sync`. Nothing is lost, and starting that one again is enough.
 - A folder you may not open shows the name it had when the folder around it was last looked at.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
-- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
-- Very rarely, after several devices moved and threw away the same things without a connection, one of them still shows something that is in the trash on the server. One of a few thousand random plays ends like that, seed 320655.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it. The same goes for what is in a folder that somebody moves out of there in that moment, after putting something in it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.

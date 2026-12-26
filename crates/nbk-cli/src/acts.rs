@@ -13,7 +13,7 @@ use nbk_remote::Remote;
 use nbk_sync::Server as _;
 use serde_json::{Map, Value};
 use std::fs::File;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, IsTerminal as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, String>;
@@ -25,15 +25,24 @@ const LARGEST: u64 = 16 << 20;
 #[derive(Args, Clone)]
 pub struct How {
     #[command(flatten)]
-    there: There,
+    pub(crate) there: There,
     /// Print the answer as JSON, for a program
     #[arg(long, global = true)]
-    json: bool,
+    pub(crate) json: bool,
 }
 
 /// Something in the tree, by its path or its ref.
-fn target(text: &str) -> Result<Target> {
+pub(crate) fn target(text: &str) -> Result<Target> {
     text.parse().map_err(|e: Error| e.to_string())
+}
+
+/// Prints what came of something, in words or as it was answered.
+pub(crate) fn plain_or_json(
+    answer: &Answer,
+    json: bool,
+    told: impl FnOnce() -> String,
+) -> Result<()> {
+    say(answer, json, told)
 }
 
 fn say(answer: &Answer, json: bool, told: impl FnOnce() -> String) -> Result<()> {
@@ -661,10 +670,21 @@ impl Do {
         };
         let done = run(&remote, call.into()).map_err(words)?;
         let told = match &done {
-            Answer::Call(called) if !called.reply.is_null() => show::value(&called.reply),
+            Answer::Call(called) if !called.reply.is_null() => replied(&called.reply),
             _ => "Done".into(),
         };
         say(&done, json, || told)
+    }
+}
+
+/// What an action answers with. If that is a text and nothing else, such as the
+/// `.env` of a vault, it is printed as it is, so that `> .env` makes that file.
+fn replied(reply: &Value) -> String {
+    let only = reply.as_object().filter(|all| all.len() == 1);
+    match only.and_then(|all| all.get("text")) {
+        Some(Value::String(text)) if !io::stdout().is_terminal() => text.clone(),
+        Some(text @ Value::String(_)) => show::value(text),
+        _ => show::value(reply),
     }
 }
 
@@ -706,7 +726,7 @@ fn value(remote: &Remote, field: &FieldDef, holds: &Holds, text: &str) -> Result
 }
 
 /// Sends a file of this computer along, and gives what to mention it by.
-fn upload(remote: &Remote, path: &Path) -> Result<Value> {
+pub(crate) fn upload(remote: &Remote, path: &Path) -> Result<Value> {
     let wrong = |e: io::Error| format!("{}: {e}", path.display());
     let file = File::open(path).map_err(wrong)?;
     let op = op::Upload { label: None };

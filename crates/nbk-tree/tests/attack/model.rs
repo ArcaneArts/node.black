@@ -204,6 +204,14 @@ impl Model {
         inside
     }
 
+    /// Whether a folder says that there is something in it: exactly if a list of it would
+    /// have anything for them.
+    pub fn filled(&self, seat: &Seat, id: &str) -> Option<bool> {
+        let there = |child: &Id| !self.in_trash(id) || self.sees(seat, child);
+        self.holds_nodes(id)
+            .then(|| self.children(id).iter().any(there))
+    }
+
     pub fn below(&self, id: &str) -> Vec<Id> {
         let all = self.nodes.keys();
         all.filter(|one| self.is_in(one, id)).cloned().collect()

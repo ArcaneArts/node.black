@@ -4,9 +4,10 @@
 
 import { type Entry, Problem, TOP, useAsk, useNode } from '@node-black/client';
 import { Act, type Action, type Acts, Broken, Caught, closeLook, Embed, Loading, Nothing, QuickLook, QuickPage, size } from '@node-black/ui';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useOfNode, Within } from '../embed/embed.tsx';
 import { useNodeActs } from '../node-acts.tsx';
+import { Meanwhile } from '../later.tsx';
 import { Closed } from '../node-screen.tsx';
 import { isMade, load, useKinds } from '../setup.tsx';
 import { bytesOf } from '../tree/rows.ts';
@@ -74,12 +75,12 @@ export function NodeQuick({ node: chosen, acts: given }: {
     >
       {!rested ? <Waiting /> : (
         <Caught key={node.ref} broken={(wrong, again) => <QuickPage><Broken wrong={wrong} again={again} /></QuickPage>}>
-          <Suspense fallback={<Waiting />}>
+          <Meanwhile value={WAITING}>
             {closed ? <QuickPage><Closed node={node} /></QuickPage>
               : !isMade(node) ? <QuickPage><Nothing title="It is still on its way">Once it is there, you can look at it.</Nothing></QuickPage>
               : chosen.link && !data ? <Waiting />
               : <Within of={node.ref}><What node={node} /></Within>}
-          </Suspense>
+          </Meanwhile>
         </Caught>
       )}
     </QuickLook>
@@ -87,6 +88,7 @@ export function NodeQuick({ node: chosen, acts: given }: {
 }
 
 const Waiting = () => <QuickPage><Loading /></QuickPage>;
+const WAITING = <Waiting />;
 
 /** What its driver shows, or what there is for every kind. */
 function What({ node }: { node: Entry }) {

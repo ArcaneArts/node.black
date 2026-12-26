@@ -39,6 +39,8 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 
 Then it answers questions. Only the manifest is required.
 
+A color, an emoji and a picture are not among them. [Every node can have those](DESIGN.md#how-a-node-looks), and the core keeps them. Do not add a setting for a color to a kind: there would be two. On a screen, use `leadOf(node)`, or `node.look.color` with `tintColor` for what else has that color, as the events of a calendar do.
+
 | The core asks | When |
 | --- | --- |
 | `create` | Someone makes a node of this kind |
@@ -280,6 +282,7 @@ The contract stays at version 0 until files, a records driver, repositories and 
 ## Working on drivers in parallel
 
 - One driver is one folder in `drivers/`, screens included. Work on a driver stays in that folder.
+- What Space shows of a node of yours in a list is `quick` in `web/index.ts`. It begins with the small view that a note shows (`embed`), and a driver can say more. [How](../packages/app/README.md#looking-without-going-there).
 - It is in the program, `nbk`, once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
 - Drivers never use each other. If two need to meet, they do it through a shape such as `events`.
 - If the contract is missing something, that is a separate change to `nbk-driver`, reviewed by itself, before the driver that needs it.

@@ -7,15 +7,16 @@ use super::xml::{Writer, d};
 use super::{Calendar, Heard, Someone, XML, plain, save, with};
 use crate::Zones;
 use crate::book::Book;
-use nbk_driver::{Answer, Ask, Cx, Error, Result, Value};
+use nbk_driver::{Answer, Ask, Cx, Error, Result};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What the door says besides the request: where all of this is mounted, the
-/// revision of the calendar, and whether it wants only the part about this
+/// revision of the calendar, its color, and whether it wants only the part about this
 /// calendar, to put several together.
 pub const BASE: &str = "nbk-dav-base";
 pub const REVISION: &str = "nbk-dav-revision";
+pub const COLOR: &str = "nbk-dav-color";
 pub const PIECE: &str = "nbk-dav-piece";
 
 /// The versions of all events, by calendar and person, so a client that asks
@@ -49,6 +50,10 @@ pub struct Room<'a> {
 impl<'a> Room<'a> {
     pub fn new(cx: &'a Cx, zones: &'a Zones, known: &'a Known, ask: &Ask) -> Result<Self> {
         let revision = ask.header(REVISION).and_then(|r| r.parse().ok());
+        let color = ask.header(COLOR).and_then(|text| {
+            let (hue, saturation) = text.split_once(',')?;
+            Some((hue.parse().ok()?, saturation.parse().ok()?))
+        });
         Ok(Self {
             cx,
             book: Book::new(cx, zones),
@@ -58,6 +63,7 @@ impl<'a> Room<'a> {
                 name: cx.node.name.clone(),
                 level: cx.caller.level,
                 revision: revision.ok_or_else(|| Error::unsupported("this request"))?,
+                color,
             },
             me: Someone {
                 id: cx.caller.user.clone().unwrap_or_default(),
@@ -150,21 +156,10 @@ impl<'a> Room<'a> {
         Ok(with(207, XML, text))
     }
 
-    /// A calendar with its color, and whether it only follows another one.
+    /// The calendar, and whether it only follows another one.
     pub(super) async fn here(&self) -> Result<Here> {
-        let cx = self.cx;
-        let mine = cx
-            .find("mine", "mine")
-            .await?
-            .map(|m| m.text("color").to_owned());
-        let settings = cx.settings().await?;
-        let set = settings
-            .get("color")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let color = mine.filter(|c| !c.is_empty()).or(set).unwrap_or_default();
-        let follows = cx.find("feed", "feed").await?.is_some();
-        Ok(Here::calendar(self.calendar.clone(), color, follows))
+        let follows = self.cx.find("feed", "feed").await?.is_some();
+        Ok(Here::calendar(self.calendar.clone(), follows))
     }
 
     async fn get(&self, name: &str, ask: &Heard) -> Result<Answer> {

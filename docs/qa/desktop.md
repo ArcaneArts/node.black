@@ -2,7 +2,7 @@
 
 Everything here is for a Mac. The app also starts on Windows and Linux, and nobody has gone through these steps there.
 
-A script did every step without a star, on 25 December, in the real app on a real server ([`run.sh`](../../apps/desktop/real/run.sh)). It pressed the buttons itself and changed the files itself, and nobody looked at the windows meanwhile. **With a star, you are the first to do it.** Clicking, the menu of Finder and restarting need a person at a Mac.
+A script did every step without a star, on 26 December, in the real app on a real server ([`run.sh`](../../apps/desktop/real/run.sh), and DESK-37 in the same way). It pressed the buttons itself and changed the files itself, and nobody looked at the windows meanwhile. **With a star, you are the first to do it.** Clicking, the menu of Finder and restarting need a person at a Mac.
 
 ## Get the app
 

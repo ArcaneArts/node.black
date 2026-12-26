@@ -144,7 +144,7 @@ async fn open_pull(cx: &Cx, input: &Fields) -> Result<Outcome> {
         if repo.distance(target, head)?.0 == 0 {
             return Err(bad(
                 "from",
-                "has nothing in it that the other branch does not",
+                "has nothing in it that the other branch does not have",
             ));
         }
         Ok((into, head))

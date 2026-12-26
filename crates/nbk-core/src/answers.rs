@@ -67,6 +67,29 @@ answers! {
         pub name: String,
     }
 
+    /// A color without how light it is. That is for whoever shows it to work out, so
+    /// that it can be seen on what is behind it.
+    #[derive(Copy, Eq, Default)]
+    struct Shade {
+        /// The hue in degrees, up to 359, as in OKLCH: 30 is red, 145 green and 260 blue.
+        pub hue: u16,
+        /// How much of it there is, up to 100. With 0 there is no color.
+        pub saturation: u8,
+    }
+
+    /// How a node looks to everybody who sees it, where somebody chose that. It has an
+    /// emoji or a picture, and never both.
+    #[derive(Eq, Default)]
+    struct Look {
+        /// Its color.
+        pub color: Option<Shade>,
+        /// One emoji, in front of its name.
+        pub emoji: Option<String>,
+        /// A small picture, as a blob. Read it with `read`, the node as `ref` and this
+        /// as `blob`.
+        pub picture: Option<String>,
+    }
+
     /// A node, or something a driver lists inside one.
     struct Entry {
         /// What to point at it with.
@@ -106,6 +129,12 @@ answers! {
         pub limited: bool,
         /// Where it leads, if it is a link.
         pub link: Option<Ref>,
+        /// How it looks, if somebody chose that. See `customize`.
+        pub look: Option<Look>,
+        /// For a folder: whether you would find anything in it. Null if that is not
+        /// known, because nobody has looked into it on another server yet, and for
+        /// what a driver lists.
+        pub filled: Option<bool>,
         /// Set if it is in the trash, by itself or with a folder it is in.
         pub trashed: Option<Trashed>,
         /// What else its driver says about it. Only for something a driver
@@ -235,6 +264,10 @@ answers! {
         pub name: String,
         /// Its kind. Empty for a person.
         pub kind: String,
+        /// How it looks, if somebody chose that.
+        pub look: Option<Look>,
+        /// For a folder: whether you would find anything in it.
+        pub filled: Option<bool>,
         /// Who it is, if it is an avatar.
         pub user: Option<UserName>,
         /// The way to it, starting at the highest folder you can open. Empty for
@@ -997,6 +1030,8 @@ answers! {
         Settings,
         /// Who has access.
         Access,
+        /// Its color, its emoji or its picture.
+        Look,
         /// The avatar it is.
         Account,
         /// It was put in the trash.
@@ -1718,6 +1753,10 @@ answers! {
             it: Box<Happened>,
             /// The folder it is in now, if you can open that.
             parent: Option<NodeId>,
+            /// The folder it was in before, if it went to another one and was there for
+            /// you. There may be nothing left in that.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            from: Option<NodeId>,
         },
         /// Someone came, moved or left. This is everybody who is there now.
         Here {

@@ -202,7 +202,7 @@ export function Browse<T>(props: BrowseProps<T>) {
     if (to !== undefined) goTo(to);
   };
   const quickly = useQuick({
-    id: at, shown: quick && now && 'thing' in now ? quick(now.one) : null, step: stepBy,
+    id: at, shown: (quick && now && 'thing' in now && quick(now.one)) || null, step: stepBy,
     before: several ? among > 0 : index > ('head' in (lines[0] ?? {}) ? 1 : 0), after: several ? among < several.length - 1 : index < lines.length - 1,
     ...(several && { among: { at: among, of: several.length } }),
     keys: (e) => {

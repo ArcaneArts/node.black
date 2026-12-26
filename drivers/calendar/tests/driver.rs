@@ -164,7 +164,7 @@ async fn keeps_the_contract() {
         ]),
         sample(vec![
             ("remind_all", json!({ "before": [10], "days": [-540] })),
-            ("look_like", json!({ "color": "pink" })),
+            ("look_like", json!({ "hidden": true })),
             ("understand", sentence.clone()),
             ("quick_add", sentence),
             ("look", week.clone()),
@@ -839,10 +839,10 @@ async fn an_invitation_there_and_back() {
 }
 
 #[tokio::test]
-async fn everybody_has_colors_of_their_own() {
+async fn everybody_hides_a_calendar_for_themselves() {
     let rig = calendar().await;
     let day = json!({ "from": "2026-12-24", "to": "2026-12-25" });
-    let mine = json!({ "color": "pink", "hidden": true });
+    let mine = json!({ "hidden": true });
     rig.act_as("lee", Level::Read, "look_like", None, mine)
         .await
         .unwrap();
@@ -852,11 +852,8 @@ async fn everybody_has_colors_of_their_own() {
             .unwrap()
     };
     let (lee, sam) = (look("lee").await, look("sam").await);
-    assert_eq!(
-        (lee["color"].as_str(), lee["hidden"].as_bool()),
-        (Some("pink"), Some(true))
-    );
-    assert!(sam["color"].is_null() && sam["hidden"].is_null() && sam["follows"].is_null());
+    assert_eq!(lee["hidden"].as_bool(), Some(true));
+    assert!(sam["hidden"].is_null() && sam["follows"].is_null());
 }
 
 #[tokio::test]

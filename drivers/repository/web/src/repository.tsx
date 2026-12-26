@@ -33,7 +33,7 @@ export default function Repository({ node, at, title, back }: KindScreen & Aroun
   if (at.kind === 'record' && at.type === 'pull') return <PullPage node={node} id={at.id} />;
   if (at.kind === 'record' && at.type === 'run') return <RunPage key={at.id} node={node} id={at.id} />;
   if (!branches) return <NodeScreen node={node} at={at} {...around}>{error ? <Nothing title="This repository cannot be read">{error.message}</Nothing> : <Loading />}</NodeScreen>;
-  if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet">Push to it, and the files show up here.</Nothing></NodeScreen>;
+  if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet" act={{ label: 'Show the address', icon: Terminal, does: () => show((close) => <Clone node={node} onClose={close} />) }}>Push to it, and the files show up here.</Nothing></NodeScreen>;
   const asked = at.kind === 'path' ? at.path : (places.at ?? main);
   const place = placeOf(asked, branches);
   if (!place) return <NodeScreen node={node} {...around}><Nothing title={`There is no branch called ${asked}`} act={{ label: 'Show the branches', does: () => places.open({ name: main, path: '' }, 'branches') }}>It may have been merged and removed.</Nothing></NodeScreen>;
@@ -93,7 +93,7 @@ function Clone({ node, onClose }: { node: Entry; onClose: () => void }) {
   const { data: me } = useAsk('me', {});
   const http = links.to(`/git${path}.git`);
   const into = /^[\w.-]+$/.test(node.name) ? node.name : `'${node.name.replaceAll("'", "'\\''")}'`;
-  const over = <><Copy text={`git clone ${http} ${into}`} /><Text quiet>Git asks for a name and a password. The name is yours. The password is a key that you make on your own page. You do not sign in with it anywhere else.</Text></>;
+  const over = <><Copy text={`git clone ${http} ${into}`} /><Text quiet>Git asks for a name and a password. The name is yours. The password is a key, and not what you sign in with. You make one on your own page, below “Connect an AI”, with “A key for a script”.</Text></>;
   if (!me?.ssh) return <Dialog title={`Clone ${node.name}`} onClose={onClose}>{over}</Dialog>;
   return (
     <Dialog title={`Clone ${node.name}`} onClose={onClose}>

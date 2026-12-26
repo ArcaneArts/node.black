@@ -49,6 +49,8 @@ pub trait Shelf: Send + Sync {
     async fn make(&self, asked: &str, name: &str) -> Result<String>;
     /// Gives a calendar another name.
     async fn rename(&self, calendar: &str, name: &str) -> Result<()>;
+    /// Gives a calendar a color, for everybody who sees it.
+    async fn paint(&self, calendar: &str, hue: u16, saturation: u8) -> Result<()>;
     /// Puts a calendar in the trash.
     async fn remove(&self, calendar: &str) -> Result<()>;
 }
@@ -75,6 +77,9 @@ pub struct Calendar {
     pub level: Level,
     /// The revision of what is inside. It goes up with every change.
     pub revision: i64,
+    /// Its color, if somebody gave it one: the hue in degrees, and how much of it there
+    /// is, up to 100. It is the one that everybody sees everywhere.
+    pub color: Option<(u16, u8)>,
 }
 
 /// The door: speaks CalDAV for everybody who signed in, and keeps nothing.
@@ -218,6 +223,9 @@ impl Dav {
         headers.retain(|(name, _)| !ours(name));
         headers.push((room::BASE.into(), self.base.clone()));
         headers.push((room::REVISION.into(), calendar.revision.to_string()));
+        if let Some((hue, saturation)) = calendar.color {
+            headers.push((room::COLOR.into(), format!("{hue},{saturation}")));
+        }
         if piece {
             headers.retain(|(name, _)| !name.eq_ignore_ascii_case("depth"));
             headers.push(("depth".into(), "0".into()));
@@ -319,7 +327,8 @@ impl Dav {
         Ok(with(207, XML, out.done(&d("multistatus"))))
     }
 
-    /// Sets what a person can choose about a calendar for themselves.
+    /// Sets what an app can choose about a calendar, apart from its name. Says whether it
+    /// did.
     async fn set(
         &self,
         shelf: &dyn Shelf,
@@ -331,10 +340,13 @@ impl Dav {
             let Some(color) = props::nearest(text) else {
                 return Ok(false);
             };
-            shelf
-                .call(calendar, "look_like", json!({ "color": color }))
-                .await?;
-            return Ok(true);
+            let (hue, saturation) = color;
+            return match shelf.paint(calendar, hue, saturation).await {
+                Ok(()) => Ok(true),
+                // The app keeps the color it wanted, on that device.
+                Err(Error::NoAccess { .. }) => Ok(false),
+                Err(e) => Err(e),
+            };
         }
         Ok(false)
     }

@@ -639,9 +639,17 @@ impl Inner {
         }
     }
 
-    /// Waits until there is another try than this one.
+    /// Waits until there is another try than this one, or none will come. It looks
+    /// at what is written down, because one that takes no time at all is over
+    /// before anybody sees it running.
     async fn until_tried(&self, job: &str, turn: u32) {
-        while live(self, job).is_none_or(|live| live.turn == turn) {
+        let later = || -> Result<bool> {
+            let turns = self.store.turns(job)?;
+            let tried = turns.iter().any(|one| one.turn > turn && !one.how.refused);
+            Ok(tried || self.store.job(job)?.is_none_or(|job| job.state.is_over()))
+        };
+        // Whatever is wrong with it, whoever waits hears it from what comes next.
+        while matches!(later(), Ok(false)) {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
     }

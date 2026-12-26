@@ -1,9 +1,9 @@
 // What hangs on a message: files, pictures, and a card for everything it leads
 // to. A card is alive: it says what is going on with that thing right now.
 
-import { download, toRef, useAddress, useKinds, useLinks } from '@node-black/app';
+import { download, quickNode, toRef, useAddress, useKinds, useLinks } from '@node-black/app';
 import { type Entry, isRef, refInto, refToRecord, useAskAll, useClient } from '@node-black/client';
-import { List, type Row, type Shot, Shots, size } from '@node-black/ui';
+import { List, type Row, largeShot, type Shot, Shots, size } from '@node-black/ui';
 import { File } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Attached, Said } from './model.ts';
@@ -48,10 +48,12 @@ export function Carried({ node, said }: { node: Entry; said: Pick<Said, 'id' | '
     else rows.push({ id: one.blob, name: one.name, icon: File, note: one.bytes === undefined ? undefined : size(one.bytes) });
   }
   if (shots.length + rows.length === 0) return null;
+  /** One that is only in the message is a picture and nothing else. */
+  const quick = (shot: Shot) => quickNode(open[refs.indexOf(shot.id)]) ?? largeShot(shot);
   return (
     <>
-      {shots.length > 0 && <Shots label="Pictures" all={shots} />}
-      {rows.some((one) => one.to || one.dim) && <List label="Things in this message" rows={rows.filter((one) => one.to || one.dim)} />}
+      {shots.length > 0 && <Shots label="Pictures" all={shots} quick={quick} />}
+      {rows.some((one) => one.to || one.dim) && <List label="Things in this message" quick={({ id }) => quickNode(open[refs.indexOf(id)])} rows={rows.filter((one) => one.to || one.dim)} />}
       {rows.some((one) => !one.to && !one.dim) && <List label="Files in this message" rows={rows.filter((one) => !one.to && !one.dim)} onOpen={(row) => { const one = said.attached.find((each) => each.blob === row.id); if (one) save(one); }} />}
     </>
   );

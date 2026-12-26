@@ -64,7 +64,8 @@ function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size
   useLayoutEffect(() => {
     const it = box.current;
     if (!it) return;
-    const watch = new ResizeObserver(() => setWide(it.clientWidth));
+    // Without the margin that a wide window has beside them.
+    const watch = new ResizeObserver(([one]) => setWide(Math.round(one?.contentRect.width ?? it.clientWidth)));
     watch.observe(it);
     return () => watch.disconnect();
   }, []);
@@ -72,7 +73,7 @@ function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size
   useLayoutEffect(() => {
     const [it, all, keep] = [box.current, inner.current, held.current];
     if (!it || !all || !keep) return;
-    it.scrollLeft = keep.x * all.offsetWidth - keep.left;
+    it.scrollLeft = keep.x * all.offsetWidth - keep.left + all.offsetLeft;
     it.scrollTop = keep.y * all.offsetHeight - keep.top;
   }, [zoom]);
 
@@ -87,7 +88,7 @@ function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size
       if (!all) return;
       const edge = it.getBoundingClientRect();
       const [left, top] = [x - edge.left, y - edge.top];
-      held.current = { x: (it.scrollLeft + left) / all.offsetWidth, y: (it.scrollTop + top) / all.offsetHeight, left, top };
+      held.current = { x: (it.scrollLeft + left - all.offsetLeft) / all.offsetWidth, y: (it.scrollTop + top) / all.offsetHeight, left, top };
       now = Math.min(LARGEST, Math.max(1, next));
       setZoom(now);
     };
