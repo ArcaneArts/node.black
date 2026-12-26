@@ -55,7 +55,7 @@
 .nb-section > header > .nb-act[data-kind='plain'] { margin-right: 0; font-weight: 400; color: var(--muted); }
 .nb-section[data-quiet] > header { min-height: 20px; }
 .nb-section[data-quiet] h2 { font-size: 12px; font-weight: 500; color: var(--muted); }
-.nb-scroll > .nb-section + .nb-section, .nb-split-page > .nb-section + .nb-section, .nb-scroll > * + .nb-section:not(:first-child):not(.nb-bar + *) { margin-top: 34px; }
+.nb-scroll > .nb-section + .nb-section, .nb-split-page > .nb-section + .nb-section, .nb-split-page > .nb-act-row + .nb-section, .nb-scroll > * + .nb-section:not(:first-child):not(.nb-bar + *) { margin-top: 34px; }
 .nb-beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 48px; }
 .nb-scroll > .nb-section + .nb-beside, .nb-scroll > .nb-beside + .nb-section { margin-top: 34px; }
 

@@ -140,6 +140,7 @@ addEventListener('message', function first(e: MessageEvent<ToFrame>) {
   const [port] = e.ports;
   if (e.source !== parent || e.data?.t !== 'open' || !port) return;
   removeEventListener('message', first);
+  document.documentElement.dataset.inside = '';
   createRoot(document.getElementById('root')!).render(<Frame open={e.data} port={port} />);
 });
 parent.postMessage({ t: 'here' }, '*');

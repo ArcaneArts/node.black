@@ -113,9 +113,12 @@ impl Demo {
         }
         let others = house.others().await;
         let mut told = tell(&house, &filled, &others);
-        if demo.has_mail() {
-            told += "\nMail works between these people and whoever is in their inboxes. It never \
-                     leaves this computer.\n";
+        if let Some((imap, smtp)) = demo.mail_ports() {
+            told += &format!(
+                "\nMail works between these people and whoever is in their inboxes. It never leaves \
+                 this computer.\nIts server is 127.0.0.1, with port {imap} for incoming mail and \
+                 {smtp} for outgoing.\n"
+            );
         }
         if let Some(disk) = demo.disk() {
             told += &format!(

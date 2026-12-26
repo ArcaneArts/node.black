@@ -10,7 +10,7 @@ import { setCells } from './change.ts';
 import { ListLine } from './list-view.tsx';
 import { newTable, newTask } from './make.tsx';
 import { askMine, type Mine, mineIn, sorted, WHENS } from './mine.ts';
-import { type Looked, readField } from './model.ts';
+import { type Field, type Looked, readField } from './model.ts';
 import TableScreen from './screen.tsx';
 import './table.css';
 
@@ -75,8 +75,10 @@ function All() {
     { id: 'mine.done', label: 'Done', icon: CircleCheck, not: (one) => (mayIn(one) ? undefined : 'Needs Write'), does: tick },
     { id: 'mine.table', label: 'Go to the table', icon: ArrowRight, does: (one) => { const table = tables.find((each) => each.ref === one.table); if (table) go(address(table)); } },
   ];
-  // Lists somebody can add a task to, the one that changed last first.
-  const lists = asked.filter(({ table }) => table.level === 'write' || table.level === 'admin').map(({ table }) => table);
+  // Lists somebody can add a task to, the one that changed last first. Those that
+  // know days come before the others, because people type "tomorrow".
+  const knowsDays = (fields: readonly Field[]) => fields.some((one) => one.type === 'date');
+  const lists = asked.filter(({ table }) => table.level === 'write' || table.level === 'admin').toSorted((a, b) => Number(knowsDays(b.fields)) - Number(knowsDays(a.fields))).map(({ table }) => table);
   const toMake: Action = { id: 'tables.new', label: 'New table', icon: Table2, does: () => { if (home) newTable(home); } };
   const toAdd: Action = { id: 'tables.task', label: 'New task', icon: Plus, keys: 'N', not: () => (lists.length === 0 ? 'Needs a list of tasks' : undefined), does: () => newTask(lists) };
   // From the icon of the app: a task, or a table if there is no list yet.

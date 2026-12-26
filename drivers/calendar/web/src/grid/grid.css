@@ -65,11 +65,13 @@
 .cal-event[data-kind='off'] b { text-decoration: line-through; font-weight: 500; color: var(--muted); }
 .cal-event[data-kind='off'] small { color: var(--muted); }
 /* A task or a row, lightly among the events. */
-.cal-event[data-kind='light'] { background: none; box-shadow: none; padding-left: 4px; }
+.cal-event[data-kind='light']:not([data-chosen], [data-held]) { background: none; box-shadow: none; }
+.cal-event[data-kind='light'] { padding-left: 4px; }
 .cal-event[data-kind='light']::before { display: none; }
-.cal-event[data-kind='light'] svg { color: var(--own); opacity: 1; }
+.cal-event[data-kind='light'] svg { opacity: 1; }
+.cal-event[data-kind='light']:not([data-chosen], [data-held]) svg { color: var(--own); }
 .cal-event[data-kind='light'] b { font-weight: 500; }
-.cal-event[data-kind='light']:hover { background: var(--fill-1); }
+.cal-event[data-kind='light']:not([data-chosen], [data-held]):hover { background: var(--fill-1); }
 
 .cal-event[data-thin] { padding: 2px 0 1px 6px; --line: 14px; }
 /* A long word breaks where a word may, or else ends in dots. */

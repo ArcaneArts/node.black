@@ -223,6 +223,9 @@ fn message(
         .with("brought", brought);
     if cx.caller.ai {
         out = out.with("ai", true);
+        if cx.caller.by_itself {
+            out = out.with("by_itself", true);
+        }
         if let Some(through) = &cx.caller.through {
             out = out.with("through", through.as_str());
         }

@@ -333,7 +333,7 @@ function New({ times, into, calendars, zone, people, onTimes, onClose }: {
   const start: Values = { title: '', ...timesToValues(times, zone), repeats: 'never', calendar: into, busy: !times.days, private: false, reminder: 'usual' };
   return (
     <Form
-      key={`${times.from}/${times.to}`} does="Add" start={start} fields={eventFields(times, { calendars, people, fresh: true })} onCancel={onClose}
+      key={`${times.from}/${times.to}`} starts does="Add" start={start} fields={eventFields(times, { calendars, people, fresh: true })} onCancel={onClose}
       onChange={(values) => {
         // The block in the grid follows what is typed.
         if (values.days !== times.days) onTimes({ from: Math.floor(times.from / DAY) * DAY + (values.days ? 0 : 9 * 3_600_000), to: values.days ? (Math.floor(times.from / DAY) + 1) * DAY : Math.floor(times.from / DAY) * DAY + 10 * 3_600_000, days: values.days === true });

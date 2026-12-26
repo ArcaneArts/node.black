@@ -536,7 +536,7 @@ impl Driver for Domains {
             .await?
             .is_empty()
         {
-            let why = format!("{shown} is looked after on this server already");
+            let why = "is looked after on this server already";
             return Err(Error::bad_input("name", why));
         }
         let domain = Record::new(DOMAIN, DOMAIN).with("name", shown.as_str());

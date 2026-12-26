@@ -468,8 +468,10 @@ fn reading() -> Vec<ActionDef> {
 fn activity() -> Vec<ActivityDef> {
     [
         ("added", "added {title}"),
+        ("added_one", "added a row"),
         ("added_many", "added {count} rows"),
         ("changed", "changed {title}"),
+        ("changed_one", "changed a row"),
         ("changed_many", "changed {count} rows"),
         ("set", "changed {field} of {title}"),
         ("set_to", "set {field} of {title} to {value}"),
@@ -484,8 +486,10 @@ fn activity() -> Vec<ActivityDef> {
         ("archived_many", "archived {count} rows"),
         ("unarchived", "brought back {title}"),
         ("unarchived_many", "brought back {count} rows"),
+        ("copied_one", "copied a row"),
         ("copied", "copied {count} rows"),
         ("pasted", "pasted {count} cells"),
+        ("imported_one", "imported a row"),
         ("imported", "imported {count} rows"),
         ("filled_in", "filled in {form}: {title}"),
         ("added_template", "made the template {name}"),

@@ -858,6 +858,53 @@ async fn is_not_told_what_an_ai_says_as_oneself() {
     assert!(rig.told("sam").is_empty());
 }
 
+/// An automation acts for somebody who did not write this. So its name stands beside
+/// theirs, and an AI, which is its avatar, is told apart from it.
+#[tokio::test]
+async fn what_an_automation_says_is_marked() {
+    let rig = channel().await;
+    let cx = rig.cx_for(Caller {
+        ai: true,
+        by_itself: true,
+        through: Some("letters to bugs".into()),
+        ..rig.cx("sam", Level::Write).caller
+    });
+    let act = async |cx: &Cx, action: &str, input: Value| {
+        let call = Call {
+            action: action.into(),
+            input: input.as_object().unwrap().clone(),
+            ..Call::default()
+        };
+        let outcome = Chat.act(cx, &call).await.unwrap();
+        rig.save_for_test(cx, outcome).await.unwrap();
+    };
+    act(&cx, "send", json!({ "text": "A new bug" })).await;
+    let by = |kind: &str, text: &str| {
+        let all = rig.records(kind);
+        let one = all.into_iter().find(|r| r.text("text") == text).unwrap();
+        (one.yes("by_itself"), one.text("through").to_owned())
+    };
+    let signed = (true, "letters to bugs".to_owned());
+    assert_eq!(by("message", "A new bug"), signed);
+    // The mark is still there on one that goes out later.
+    let at = rig.now() + MINUTE;
+    act(&cx, "later", json!({ "text": "And another", "at": at })).await;
+    assert_eq!(by("later", "And another"), signed);
+    // An AI is not one, and cannot say that it is.
+    let ai = ai_of(&rig, "sam");
+    act(&ai, "send", json!({ "text": "Repaired" })).await;
+    assert_eq!(by("message", "Repaired"), (false, "Claude".to_owned()));
+    let forged = Record::new("later", "forged")
+        .with("text", "Nobody wrote this")
+        .with("ai", true)
+        .with("by_itself", true)
+        .with("through", "Claude");
+    let forged = Outcome::default().change(Change::Put(forged));
+    let why = "must say whether an automation wrote this";
+    let refused = Err(Error::bad_input("by_itself", why));
+    assert_eq!(rig.save_for_test(&ai, forged).await, refused);
+}
+
 /// Somebody's account, used by an AI that is called Claude.
 fn ai_of(rig: &Rig, user: &str) -> Cx {
     rig.cx_for(Caller {

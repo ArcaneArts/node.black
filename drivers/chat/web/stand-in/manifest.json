@@ -105,6 +105,14 @@
               "worked_out": false
             },
             {
+              "id": "by_itself",
+              "name": "Written by an automation",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "at",
               "name": "Sent",
               "holds": "time",
@@ -663,6 +671,14 @@
             {
               "id": "ai",
               "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by_itself",
+              "name": "Written by an automation",
               "holds": "bool",
               "required": false,
               "indexed": false,
@@ -1617,6 +1633,14 @@
               "worked_out": false
             },
             {
+              "id": "by_itself",
+              "name": "Written by an automation",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "at",
               "name": "Sent",
               "holds": "time",
@@ -2175,6 +2199,14 @@
             {
               "id": "ai",
               "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by_itself",
+              "name": "Written by an automation",
               "holds": "bool",
               "required": false,
               "indexed": false,

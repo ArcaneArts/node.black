@@ -72,6 +72,9 @@ function useRoomForName(bar: RefObject<HTMLElement | null>, phone: boolean, agai
     fit();
     const size = new ResizeObserver(fit);
     size.observe(at);
+    // A button that comes later takes room from the name, and not from the bar.
+    const name = at.querySelector('h1');
+    if (name) size.observe(name);
     return () => {
       size.disconnect();
       at.removeAttribute('data-tight');

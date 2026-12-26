@@ -404,6 +404,8 @@ export function Grid(props: GridProps) {
     else if (e.key === ' ' && !mod) { done(); if (row) onOpen(row.id); }
     else if (e.key === 'Escape') { if (!isOne(now)) { done(); setNow(one(now.from.line, now.from.column)); } }
     else if (mod && e.key === 'Backspace') { done(); if (why) tell(why); else props.onRemove(rowsIn(area.top, area.bottom)); }
+    // Somebody types into a cell that stays closed to them.
+    else if (why && !mod && !e.altKey && e.key.length === 1) { done(); tell(why); }
     else if (e.key === 'Backspace' || e.key === 'Delete') { done(); clear(); }
     else if (mod && low === 'a') { done(); setNow({ from: { line: near(0, 1, place) ?? 0, column: 0 }, to: { line: near(lines.all.length - 1, -1, place) ?? 0, column: columns.length - 1 } }); }
     else if (mod && low === 'd') { done(); repeat(); }

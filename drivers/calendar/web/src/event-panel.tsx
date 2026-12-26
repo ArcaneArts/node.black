@@ -30,7 +30,7 @@ export function whenOf(one: Pick<Placed, 'from' | 'to' | 'days'>, hour12: boolea
 export function EventPanel({ one, zone, hour12, onClose, onFindTime }: { one: Placed; zone: ZoneClock; hour12: boolean; onClose: () => void; onFindTime: () => void }) {
   const client = useClient();
   const { me } = client;
-  const { clock } = useWords();
+  const { moment } = useWords();
   const [edits, setEdits] = useState(false);
   const { seen, calendar } = one;
   const real = !one.light && !isComing(one);
@@ -107,7 +107,7 @@ export function EventPanel({ one, zone, hour12, onClose, onFindTime }: { one: Pl
           <Act do={{ label: 'Remove', icon: Trash2, does: () => whichOf(one, middle(), (which) => { remove(client, one, which); onClose(); }) }} />
         </ActRow>
       )}
-      {full?.touched !== undefined && <Text quiet>Last changed at {clock(full.touched)}</Text>}
+      {full?.touched !== undefined && <Text quiet>Last changed {moment(full.touched)}</Text>}
       {/* Of the whole series, like its notes. A notice about one leads here. */}
       {real && <Section title="Comments"><NodeComments node={calendar} about={refToRecord(calendar.ref, 'event', seen.id)} /></Section>}
     </>

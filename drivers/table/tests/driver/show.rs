@@ -526,6 +526,13 @@ async fn relations_between_two_tables() {
             .contains("is not a row of the other table")
     );
 
+    // What it leads to is an ID, which says nothing to whoever reads the history.
+    let free = tasks.add(json!({ "title": "Paint" })).await;
+    let cells = json!([{ "row": free, "set": { "project": [to] } }]);
+    tasks.act("change", json!({ "cells": cells })).await;
+    assert_eq!(tasks.last_line(), "changed Project of Paint");
+    tasks.act("remove", json!({ "rows": [free] })).await;
+
     // From the tasks to the project.
     let budget = json!({ "name": "Budget", "type": "rollup", "over": "Project", "how": "sum", "what": "Budget" });
     tasks.act("add_field", budget).await;

@@ -271,16 +271,14 @@ pub(crate) fn check_all(all: &[Question]) -> Result<()> {
             let earlier = all[..at].iter().find(|one| one.id == when.question);
             let Some(earlier) = earlier else {
                 let name = all.iter().find(|one| one.id == when.question);
-                let why = match name {
-                    Some(name) => format!(
+                if let Some(name) = name {
+                    let why = format!(
                         "“{}” depends on “{}”, so it has to come after it",
                         question.label, name.label
-                    ),
-                    None => format!(
-                        "“{}” depends on a question that is not there",
-                        question.label
-                    ),
-                };
+                    );
+                    return Err(wrong("question", why));
+                }
+                let why = "depends on a question that is not there";
                 return Err(wrong(field, why));
             };
             earlier.check_test(field, when)?;

@@ -14,13 +14,14 @@ import { type Names, sayInput, sayStart, sayStep } from './say.ts';
 import { openStart, type Picked, waitsAt } from './start-dialog.tsx';
 import { openStep } from './step-dialog.tsx';
 import { openTry } from './try-dialog.tsx';
-import { type KindsAt, putsBefore, thingsBefore } from './values.ts';
+import { type KindsAt, putsBefore, thingsBefore, startRecord } from './values.ts';
 
 const START = { kind: 'start', limit: 1 };
 const STEPS = { kind: 'step', limit: 200 };
 const TITLES = { kind: 'title', limit: 200 };
 const RUNS = { kind: 'run', sort: [{ field: 'at', down: true }], limit: 50 };
 const time = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const NONE: readonly NodeRecord[] = [];
 const EMPTY: Plan = { start: { when: 'hand' }, steps: [], on: false, behind: null };
 
@@ -58,7 +59,8 @@ export default function Automation({ node }: KindScreen): ReactNode {
     action: (ref, action) => kinds[ref]?.actions.find((one) => one.id === action)?.name,
     person: (id) => users.find((one) => one.id === id)?.name,
     value: (ref, action, id) => kinds[ref]?.actions.find((one) => one.id === action)?.input.find((one) => one.id === id)?.name,
-  }), [places, kinds, users]);
+    field: (id) => (plan ? startRecord(plan.start, kinds)?.fields.find((one) => one.id === id)?.name : undefined),
+  }), [places, kinds, users, plan]);
   const may = node.level === 'write' || node.level === 'admin';
   const not = () => (may ? undefined : 'Needs Write');
 
@@ -179,7 +181,7 @@ export default function Automation({ node }: KindScreen): ReactNode {
         </Strip>
       ) : behind && behind.closed.length > 0 ? <Strip tone="trouble" title="It cannot reach one of its places any more.">{who} lost access there.</Strip> : undefined}
     >
-      <Headline>When <Mark>{sayStart(plan.start, names, (at) => time.format(at))}</Mark></Headline>
+      <Headline>When <Mark>{sayStart(plan.start, names, (at) => time.format(at), (at) => clock.format(at))}</Mark></Headline>
       <Switch
         name="On" on={on} {...(!may && { not: 'Needs Write' })}
         note={on && behind ? `It acts for ${names.person(behind.user) ?? 'somebody'}, only in the places it names, and never as an Admin` : 'Whoever turns it on lets it act for them'}

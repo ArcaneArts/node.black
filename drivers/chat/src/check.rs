@@ -25,7 +25,7 @@ const FIXED: &[&str] = &[
     "from", "at", "n", "line", "thread", "spot", "brought", "call",
 ];
 /// Who really wrote it. They change only when an AI puts it in other words.
-const SIGNED: &[&str] = &["ai", "through"];
+const SIGNED: &[&str] = &["ai", "through", "by_itself"];
 /// Fields that change when others do something with a message.
 const SHARED: &[&str] = &[
     "replies",
@@ -52,6 +52,8 @@ struct Asking<'a> {
     admin: bool,
     /// Set if an AI is doing this: the name it has to sign with.
     ai: Option<&'a str>,
+    /// Whether that is an automation.
+    by_itself: bool,
 }
 
 impl Asking<'_> {
@@ -68,6 +70,9 @@ impl Asking<'_> {
         }
         if record.text("through") != name {
             return wrong("through", "must be the name of this AI");
+        }
+        if record.yes("by_itself") != self.by_itself {
+            return wrong("by_itself", "must say whether an automation wrote this");
         }
         Ok(())
     }
@@ -103,6 +108,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
         user: cx.caller.user.as_deref(),
         admin: cx.caller.level >= Level::Admin,
         ai: (cx.caller.ai).then(|| cx.caller.through.as_deref().unwrap_or_default()),
+        by_itself: cx.caller.by_itself,
     };
     // Several things can be taken back in one step. One that is not valid must
     // not hide another that is closed to them.

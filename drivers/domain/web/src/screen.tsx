@@ -21,7 +21,7 @@ export default function DomainScreen({ node, at }: KindScreen) {
   const side = SIDES.find((one) => one === query.get('show')) ?? 'records';
   const { records: [domain], loading } = useRecords(node.ref, { kind: 'domain', limit: 1 });
   const { records } = useRecords(node.ref, { kind: 'record', limit: 1000 });
-  const servers = useRecords(node.ref, { kind: 'server', limit: 100 }).records.map(serverOf);
+  const servers = useRecords(node.ref, { kind: 'server', limit: 100 }).records.map(serverOf).toSorted((a, b) => a.host.localeCompare(b.host, 'en', { numeric: true }));
   // Asked again when something in it changed, because that changes the answer.
   const changed = `${node.changed}-${records.length}-${servers.map((one) => one.ipv4 + one.ipv6).join()}`;
   const { data } = useAsk('call', useMemo(() => ({ ref: node.ref, action: 'hints', input: {} }), [node.ref, changed]));
@@ -55,7 +55,7 @@ const about = (one: Line, why: string | undefined): Live | undefined => (one.off
 const columnsWith = (by: ReadonlyMap<string, string>): readonly Column<Line>[] => [
   { id: 'type', name: 'Type', size: 'short', matters: 4, of: (one) => one.type },
   // Marked here as well, because the note is the first to go where it is narrow.
-  { id: 'value', name: 'Value', size: 'long', matters: 3, of: (one) => (by.has(one.id) && !one.off ? <Status live={{ tone: 'trouble', text: shownValue(one) }} /> : shownValue(one)) },
+  { id: 'value', name: 'Value', size: 'long', matters: 3, of: (one) => (one.off ? <Status live={{ tone: 'quiet', text: `Off: ${shownValue(one)}` }} /> : by.has(one.id) ? <Status live={{ tone: 'trouble', text: shownValue(one) }} /> : shownValue(one)) },
   { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about(one, by.get(one.id)); return live && <Status live={{ ...live, tone: 'quiet' }} />; } },
   { id: 'ttl', name: 'Kept for', size: 'number', matters: 1, of: (one) => (one.ttl === undefined ? '' : lasts(one.ttl)) },
 ];
