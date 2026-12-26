@@ -440,6 +440,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Search
 
+- What was just made is found up to a second later, and not at once. `whoever_cannot_open_the_top_begins_with_what_they_have` in `crates/nbk-cli/tests/terminal.rs` searches right after it made something, so on a busy computer it fails now and then.
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
