@@ -234,6 +234,17 @@ export const ENTER: Check[] = [
     },
   },
   {
+    // Pages are brought ahead of time, one by one. Safari puts no style sheet to use
+    // while another one is on its way, and then the grid would open at midnight.
+    name: 'enter: a page has its styles before it measures itself, whatever else is brought', at: '/apps/calendar/week/2026-12-14', on: desktop,
+    async run(page) {
+      await page.locator('.cal-column').first().waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(300);
+      const top = await page.locator('.cal-hours').evaluate((el) => el.scrollTop);
+      must(top > 200, `the day begins at ${top} pixels`);
+    },
+  },
+  {
     name: 'enter: nothing after a gesture that moved the page already', at: '/at/projects', on: desktop,
     async run(page) {
       await page.locator('[role=row]:has(b:text-is("api"))').dblclick();
