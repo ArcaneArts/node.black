@@ -38,7 +38,7 @@ pub use backup::{Backup, Found};
 pub use check::Checked;
 pub use clean::{Cleaned, kept};
 pub use error::{Error, Result};
-pub use keeper::{Away, Doors, Keeper, News, Place, Status, Way, Wishes};
+pub use keeper::{Away, Doors, Keeper, News, Place, Places, Status, Way, Wishes};
 pub use make::{Made, NoFolders, StillFolders};
 pub use restore::{Missing, Restored, missing, restore};
 pub use target::{Folder, Listed, Target};

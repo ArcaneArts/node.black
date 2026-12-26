@@ -1,9 +1,9 @@
 //! Making backups by itself: where they go, when the next one is due, and how the
 //! last ones went.
 //!
-//! Three small files beside the organization hold this, in `backup/`:
-//! `places.json` is what somebody asked for, `status.json` how it went, and `now`
-//! is there when somebody does not want to wait. So the program that somebody types
+//! A few small files beside the organization hold this, in `backup/`:
+//! `places.json` is what somebody asked for, `status.json` how it went, and `now` and
+//! `now-away` are there when somebody does not want to wait. So the program that somebody types
 //! commands to and the server that runs need no other way to talk.
 
 use crate::backup::{Backup, Found};
@@ -134,6 +134,30 @@ pub enum News {
     },
 }
 
+/// Which places to look after. A first backup to another server can take many hours, and
+/// the one on the disk beside it is still due every hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Places {
+    /// Folders on this computer.
+    Here,
+    /// Everything on other servers.
+    Away,
+}
+
+impl Places {
+    fn has(self, place: &Place) -> bool {
+        place.away.is_some() == (self == Self::Away)
+    }
+
+    /// The file that says that somebody does not want to wait.
+    fn asked(self) -> &'static str {
+        match self {
+            Self::Here => "now",
+            Self::Away => "now-away",
+        }
+    }
+}
+
 /// Looks after the backups of one organization.
 pub struct Keeper {
     folder: PathBuf,
@@ -141,6 +165,8 @@ pub struct Keeper {
     doors: Option<Arc<dyn Doors>>,
     /// What was removed last.
     removed: Mutex<Option<(Instant, Place)>>,
+    /// Held while a place writes down how it went, because others may as well.
+    noting: Mutex<()>,
 }
 
 impl Keeper {
@@ -151,6 +177,7 @@ impl Keeper {
             organization: organization.to_owned(),
             doors: None,
             removed: Mutex::default(),
+            noting: Mutex::default(),
         }
     }
 
@@ -366,7 +393,8 @@ impl Keeper {
 
     /// Asks for a state now, from whoever has the organization open.
     pub fn ask(&self) -> Result<()> {
-        self.write("now", &true)
+        self.write(Places::Here.asked(), &true)?;
+        self.write(Places::Away.asked(), &true)
     }
 
     /// Opens the backup at a place, to look at it. It remembers nothing, so it can
@@ -394,8 +422,24 @@ impl Keeper {
         now: &dyn Fn() -> i64,
         stop: &AtomicBool,
     ) -> Result<Vec<News>> {
-        let wishes = self.wishes()?;
-        let asked = self.folder.join("now");
+        let mut news = self.run_only(Places::Here, store, folders, now, stop)?;
+        news.extend(self.run_only(Places::Away, store, folders, now, stop)?);
+        Ok(news)
+    }
+
+    /// The same for some of the places, so that a thread for each kind can do this at the
+    /// same time.
+    pub fn run_only(
+        &self,
+        which: Places,
+        store: &Store,
+        folders: &dyn StillFolders,
+        now: &dyn Fn() -> i64,
+        stop: &AtomicBool,
+    ) -> Result<Vec<News>> {
+        let mut wishes = self.wishes()?;
+        wishes.places.retain(|place| which.has(place));
+        let asked = self.folder.join(which.asked());
         let at_once = asked.exists();
         if wishes.places.is_empty() {
             return Ok(Vec::new());
@@ -450,9 +494,17 @@ impl Keeper {
                 news.push(News::Damaged { what: what.clone() });
             }
             status.troubles = troubles;
-            self.write("status.json", &all)?;
+            self.note(&place.path, status)?;
         }
         Ok(news)
+    }
+
+    /// Writes down how it went at one place, and leaves the others as they are.
+    fn note(&self, path: &Path, status: &Status) -> Result<()> {
+        let _alone = self.noting.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.status()?;
+        all.insert(path.to_owned(), status.clone());
+        self.write("status.json", &all)
     }
 
     fn make(

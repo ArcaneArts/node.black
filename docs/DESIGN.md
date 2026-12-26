@@ -788,7 +788,7 @@ Every file has a name that nothing else ever gets, and none is ever changed. So 
 
 [Amazon promises more than this](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel), also for lists. Everybody else has to be asked. `If-None-Match` is not needed, and [Garage does not have it](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/).
 
-**A slow line keeps nobody from working.** Four packs are sent at the same time, while the next ones are filled. The folder of a repository is kept still while it is read, and nobody can push then, so what does not fit in memory waits on the disk of the server, up to 1 GB and encrypted. Reading back asks for whole packs and not for each piece.
+**A slow line keeps nobody from working,** and no other backup from being made: folders and other servers have a thread each. Four packs are sent at the same time, while the next ones are filled. The folder of a repository is kept still while it is read, and nobody can push then, so what does not fit in memory waits on the disk of the server, up to 1 GB and encrypted. Reading back asks for whole packs and not for each piece.
 
 **The password for the place** is sealed with [the key](#encryption) in `backup/places.json` and is in no backup. It is typed where nobody sees it, or read from a file, and is refused in an address. It only goes to the server it was given for, never in the open, and over SFTP only if the server shows the same key as the first time. No answer, error or log has it.
 

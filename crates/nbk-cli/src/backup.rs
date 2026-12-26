@@ -8,14 +8,14 @@ use clap::{Args, Subcommand};
 use nbk_core::op::AddBackup;
 use nbk_core::{BackupPlace, BackupWay, Error as CoreError, Failing};
 use nbk_safe::{
-    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, StillFolders, Target, Way, restore,
+    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, Places, StillFolders, Target, Way, restore,
 };
 use nbk_store::{Key, SealedSoFar, Secret, Store};
 use nbk_tree::{Safekeeping, Tree};
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -811,10 +811,57 @@ fn for_the_app(e: nbk_safe::Error) -> CoreError {
     }
 }
 
-/// Makes backups for as long as the server runs, on a thread of its own.
+/// Makes backups for as long as the server runs, on threads of their own: one for folders
+/// here, and one for places on other servers, which can take a long time.
 pub struct Keeping {
     stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// What both threads need.
+struct Shared {
+    keeper: Keeper,
+    store: Arc<Store>,
+    tree: Tree,
+    stop: Arc<AtomicBool>,
+    /// Held while something goes to another server.
+    away: Mutex<()>,
+}
+
+impl Shared {
+    /// Looks every few seconds whether something is due, until the server ends.
+    fn keep(&self, which: Places) {
+        let mut sealing = Sealing::default();
+        let mut said = None;
+        while !self.stop.load(Ordering::Relaxed) {
+            // Files from before are encrypted only while nobody reads all of them.
+            if which == Places::Here
+                && let Ok(_nobody) = self.away.try_lock()
+                && let Some(text) = sealing.go_on(&self.store, &self.stop)
+            {
+                tell(&self.tree, &text);
+            }
+            let still = InUse(&self.tree);
+            let busy = (which == Places::Away).then(|| self.away.lock());
+            let news = self
+                .keeper
+                .run_only(which, &self.store, &still, &now, &self.stop);
+            drop(busy);
+            match news {
+                Ok(news) => {
+                    said = None;
+                    news.iter()
+                        .for_each(|news| tell(&self.tree, &in_words(news)));
+                }
+                Err(e) if said.as_ref() == Some(&e) => {}
+                Err(e) => {
+                    eprintln!("nbk: backups: {e}");
+                    said = Some(e);
+                }
+            }
+            std::thread::park_timeout(Duration::from_secs(5));
+        }
+    }
 }
 
 impl Keeping {
@@ -828,41 +875,28 @@ impl Keeping {
         if let Err(e) = tree.is_kept_by(Arc::new(told)) {
             eprintln!("nbk: backups: {e}");
         }
-        let mut sealing = Sealing::default();
-        let runtime = tokio::runtime::Handle::current();
-        let keep = move || {
-            // For the tree, which waits for its turn at a folder.
-            let _in = runtime.enter();
-            let mut said = None;
-            while !stopped.load(Ordering::Relaxed) {
-                if let Some(text) = sealing.go_on(&store, &stopped) {
-                    tell(&tree, &text);
-                }
-                let news = keeper.run(&store, &InUse(&tree), &now, &stopped);
-                match news {
-                    Ok(news) => {
-                        said = None;
-                        news.iter().for_each(|news| tell(&tree, &in_words(news)));
-                    }
-                    Err(e) if said.as_ref() == Some(&e) => {}
-                    Err(e) => {
-                        eprintln!("nbk: backups: {e}");
-                        said = Some(e);
-                    }
-                }
-                std::thread::park_timeout(Duration::from_secs(5));
-            }
-        };
-        let thread = std::thread::Builder::new().name("backups".into());
-        // Without the thread there are no backups, and the server is still worth more
-        // than none.
-        let thread = thread
-            .spawn(keep)
-            .inspect_err(|e| eprintln!("nbk: no backups: {e}"));
-        Self {
-            stop,
-            thread: thread.ok(),
+        let shared = Arc::new(Shared {
+            keeper,
+            store,
+            tree,
+            stop: stopped,
+            away: Mutex::default(),
+        });
+        let mut threads = Vec::new();
+        for (name, which) in [("backups", Places::Here), ("backups-away", Places::Away)] {
+            let (shared, runtime) = (shared.clone(), tokio::runtime::Handle::current());
+            let keep = move || {
+                // For the tree, which waits for its turn at a folder.
+                let _in = runtime.enter();
+                shared.keep(which);
+            };
+            // Without the thread there are no backups, and the server is still worth more
+            // than none.
+            let thread = std::thread::Builder::new().name(name.into()).spawn(keep);
+            let thread = thread.inspect_err(|e| eprintln!("nbk: no backups: {e}"));
+            threads.extend(thread);
         }
+        Self { stop, threads }
     }
 }
 
@@ -871,8 +905,8 @@ impl Drop for Keeping {
     /// the next time.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            thread.thread().unpark();
+        self.threads.iter().for_each(|it| it.thread().unpark());
+        for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
     }

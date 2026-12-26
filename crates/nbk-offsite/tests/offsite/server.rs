@@ -2,7 +2,7 @@
 
 use crate::org::*;
 use crate::sea::*;
-use nbk_safe::{Backup, Error, Keeper, News, NoFolders, restore};
+use nbk_safe::{Backup, Error, Keeper, News, NoFolders, Places, restore};
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -229,4 +229,37 @@ fn a_restore_that_is_cut_off_is_no_organization() {
         let refused = matches!(opened, Some(nbk_store::Error::Unfinished { .. }));
         assert!(refused, "after {after}: {opened:?}");
     }
+}
+
+/// The first backup to another server takes long, and the one on the disk beside it is
+/// still made. Neither writes over what the other says.
+#[test]
+fn a_slow_server_does_not_keep_a_folder_waiting() {
+    let sea = Sea::s3();
+    let keeper = Keeper::new(&sea.home.path().join("org")).with(sea.doors());
+    let away = keeper.add_away(sea.way.clone(), 60).unwrap();
+    let folder = sea.home.path().join("copies");
+    keeper.add(&folder, 60).unwrap();
+    sea.bucket().now().delay = Duration::from_millis(1500);
+    let run = |which, at| keeper.run_only(which, &sea.store, &NoFolders, &|| at, &GO);
+    std::thread::scope(|scope| {
+        let slow = scope.spawn(|| run(Places::Away, NOW).unwrap());
+        for n in 0..3 {
+            put(&sea.store, "inbox", "same", &[n]);
+            run(Places::Here, NOW + i64::from(n) * HOUR).unwrap();
+        }
+        assert!(!slow.is_finished());
+        assert_eq!(keeper.states(&folder).unwrap().len(), 3);
+        assert_eq!(slow.join().unwrap(), []);
+    });
+    let status = keeper.status().unwrap();
+    assert_eq!(status[&folder].good, Some(NOW + 2 * HOUR));
+    assert_eq!(status[&away].good, Some(NOW));
+    // Whoever does not want to wait means both.
+    keeper.ask().unwrap();
+    put(&sea.store, "inbox", "same", b"again");
+    sea.bucket().now().delay = Duration::ZERO;
+    keeper.run(&sea.store, &NoFolders, &|| NOW + 2 * HOUR + 1, &GO).unwrap();
+    let status = keeper.status().unwrap();
+    assert_eq!(status[&folder].good, status[&away].good);
 }

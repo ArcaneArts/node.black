@@ -19,7 +19,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Backups in a bucket or over SFTP were only tried against servers of our own on the same computer, never at a real provider.
 - A bucket is written over a new connection for each pack, four at a time. Over a long line one connection that stays would be faster.
 - The first backup of a repository larger than 1 GB to a slow place keeps people from pushing to it for as long as the rest takes to send.
-- For as long as a backup is sent, the log of `org.db` cannot be shortened, and blobs that nothing needs are not cleaned up. For the first one over a slow line that can be hours, and it takes that much more room on the disk.
+- For as long as a backup is sent, files that nothing needs any more stay on the disk of the server, and older files are not encrypted. For the first backup over a slow line that can be hours.
 - What nothing needs any more stays in a bucket or on an SFTP server for one more day than in a folder.
 - If the first file of a backup, `backup.json`, is lost or replaced, that backup cannot be opened, even with the key. In a bucket with versions, bring back the older one.
 - Two servers with the same organization, such as an old one and a restored one, can use the same place, and both make states in one list.
