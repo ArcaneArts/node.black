@@ -12,6 +12,7 @@ mod keep;
 mod limits;
 mod login;
 mod names;
+mod post;
 mod programs;
 mod reach;
 mod serve;
@@ -36,7 +37,7 @@ struct Cli {
 enum What {
     /// Starts the server. The first time, it prints a link, and whoever opens that
     /// makes the organization.
-    Serve(serve::Serve),
+    Serve(Box<serve::Serve>),
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),

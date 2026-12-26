@@ -12,13 +12,19 @@ Things that stop at an account, a signature, money or a real address. Each says 
 
 **"Sign in with Google" and "Sign in with Microsoft".** Both need node.black registered with them under your name. With [fewer than 100 people](https://support.google.com/cloud/answer/13464323) Google does not have to check it, and shows them a warning when they sign in. With more, it wants a [security assessment every year](https://support.google.com/cloud/answer/13465431). *Ready:* the connection can already carry such a key without the driver seeing it. *Left:* the registrations, and then the sign-in page.
 
-**Mail on your own domain.** Not built. It would take, in this order:
+**Mail on your own domain.** *Ready:* receiving, sending, signing, checking who sent something, and the records, tried between two servers on one Mac. [MAIL.md](MAIL.md#addresses-of-our-own) has how it works. What it takes from you:
 
-1. A domain, and a server with a fixed address that is allowed to send mail. DigitalOcean and Google Cloud block that.
-2. [Stalwart](https://github.com/stalwartlabs/stalwart) running beside us. It is AGPL-3.0 like we are. Some features for large companies have a paid license, and we would not need those.
-3. DNS records: `MX` for receiving, `SPF`, `DKIM` and `DMARC` so that others believe it is you, and a name for the server's address that leads back to it.
-4. Reputation. A new address lands in spam for weeks. A paid relay for sending avoids that, and receiving works without one.
-5. The driver then connects to it like to any other server.
+1. **A server that the world can reach at port 25**, with an address that stays the same. Receiving works with that alone. Sending also needs a provider that lets port 25 out. DigitalOcean and Google Cloud do not, and few do at home. Hetzner and OVH do, some after you ask.
+2. **A domain**, kept here or anywhere else. If it is kept elsewhere, copy the records from its page by hand.
+3. **Start it there** with `nbk serve --mail 0.0.0.0:25 --mail-name mail.example.org`. On Linux the program has to be allowed to use that port, and it says how.
+4. **Add an address** on the Mail page of the domain, then press "Add the missing records".
+5. **Let the address lead back to the name.** Whoever gave you the address can set that, and calls it reverse DNS or PTR. Many servers refuse mail without it. "Check now" on the same page says whether it is there.
+6. **Write to yourself from an account elsewhere**, and answer. In Gmail, "Show original" has to say PASS three times.
+7. **Give it time.** A new address lands in spam for weeks, whatever anybody does. Begin with a few letters to people who know you. If it matters from the first day, or if port 25 is closed, choose a sending service under "How it goes out". Those cost money and see your mail.
+
+Begin with a domain that does not matter, and leave your old address running beside it.
+
+**A certificate for the mail server.** It makes its own, which is enough for most. A few servers insist on a real one, and only with one can the domain ask others to always encrypt. *Ready:* `--mail-cert` and `--mail-key` take one from any program that gets them, and notice when it was renewed. *Left:* getting it. We do not do that by ourselves yet.
 
 ## A domain of your own
 

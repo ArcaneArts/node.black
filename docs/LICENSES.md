@@ -34,14 +34,18 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [landlock](https://github.com/landlock-lsm/rust-landlock) | MIT or Apache-2.0 | Keeping commands that run on a computer away from its key, on Linux |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
+| [heic](https://github.com/imazen/heic), with `heic-core` and the small libraries of its makers for vector instructions | AGPL-3.0, those MIT or Apache-2.0 | Unpacking photos of iPhones. We take it under the AGPL. A commercial license exists as well. |
 | [memchr](https://github.com/BurntSushi/memchr), [regex](https://github.com/rust-lang/regex) | MIT or Unlicense, MIT or Apache-2.0 | Finding words in logs |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide), [crc32fast](https://github.com/srijs/rust-crc32fast) | MIT, Zlib or Apache-2.0, MIT or Apache-2.0 | Reading a part of what is packed |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
+| [mail-auth](https://github.com/stalwartlabs/mail-auth) | MIT or Apache-2.0 | Checking who sent a mail, and signing our own (SPF, DKIM, DMARC). Brings `mail-builder`, `gethostname` and `lru-cache` along, and [similar](https://github.com/mitsuhiko/similar), which is Apache-2.0 |
+| [rcgen](https://github.com/rustls/rcgen) | MIT or Apache-2.0 | The certificate that the mail server makes for itself, and those for tests |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty) | MIT. It brings [serial2](https://github.com/de-vri-es/serial2-rs), BSD-2-Clause or Apache-2.0 | A terminal for a shell, on every system |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [qrcodegen](https://github.com/nayuki/QR-Code-generator) | MIT | Pictures that a phone reads with its camera, for signing in |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
+| [rquickjs](https://github.com/DelSkayn/rquickjs), with [QuickJS-ng](https://github.com/quickjs-ng/quickjs) inside | MIT | Trying a small app on the server, in the process that can open nothing |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
@@ -72,11 +76,13 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | Program | License | For |
 | --- | --- | --- |
 | [Git](https://git-scm.com) 2.41 or newer | GPL-2.0 | Hosting repositories. We start it and do not contain it. |
+| [FFmpeg](https://ffmpeg.org), if somebody wants it | LGPL-2.1 or GPL-2.0, as it was built | Copies of films that a browser does not play. Everything else works without it. |
 
 ## Web
 
 | Library | License | For |
 | --- | --- | --- |
+| [acorn](https://github.com/acornjs/acorn), [acorn-jsx](https://github.com/acornjs/acorn-jsx) | MIT | Reading the file of a small app |
 | [docx-editor](https://github.com/eigenpal/docx-editor) by EigenPal: `core`, `fonts` and `i18n`, and nothing else from there. `pro`, `editor-api`, `docx-to-pdf` and `telemetry` need a paid license and must not come in, not even as something optional. | Apache-2.0 | Word files on their pages. It loads when one is opened, in a frame. |
 | What it brings: `prosemirror-*`, `orderedmap`, `fast-xml-parser` and its small parts, `bidi-js`, `utif2`, `pako`, `harfbuzzjs` with [HarfBuzz](https://harfbuzz.github.io) inside, `emf-converter` | MIT. `pako` also Zlib, `emf-converter` Apache-2.0 | Editing, right-to-left text, old pictures and the shapes of letters |
 | Fonts from its package: Carlito, Liberation, Selawik, Noto Sans Arabic, Math and Symbols 2, and Caladea. TeX Gyre is left out. | OFL-1.1, Caladea Apache-2.0 | As wide as the fonts of Word, so that lines and pages break where they do there. Their licenses go along, in `assets/word-frame/licenses`. |
@@ -87,6 +93,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
 | [pdfjs-dist](https://github.com/mozilla/pdf.js) | Apache-2.0. Inside it OpenJPEG (BSD-2), JBIG2 of PDFium (BSD-3), qcms (MIT) and Adobe's tables of letters (BSD-3) | The pages of a PDF on phones |
+| [react-reconciler](https://github.com/facebook/react/tree/main/packages/react-reconciler), `scheduler` | MIT | React without a page, for small apps |
 
 ## Only while building or testing
 
@@ -98,7 +105,6 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
-| [rcgen](https://github.com/rustls/rcgen), certificates for tests | MIT or Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), to talk to the server in tests | MIT or Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
 | [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |

@@ -32,6 +32,7 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
 - **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
+- **`opened` is what a stranger sees** who comes with a link that anybody can open. It gets the node and nothing around it, because nobody is signed in there: no tree, no people, no menu. Without it, the page says that it cannot be shown through a link. A folder opens by itself. [Files](../../drivers/files/web/src/opened.tsx) has one.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
 - **An app can take what is shared from outside.** `takes` gets the text and the files when somebody picks it, right before it opens at `?new`. It keeps them until its screen asks. [Chat](../../drivers/chat/web/src/given.ts) asks which conversation they go to.
 

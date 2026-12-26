@@ -297,6 +297,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
 | A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
 | A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A155 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
+| A156 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
+| A157 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
 | A158 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
 | A159 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
 | A160 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
@@ -308,10 +311,43 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A166 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
 | A167 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
 | A168 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
-| A169 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
-| A170 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
-| A171 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
-| A172 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
+| A202 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
+| A203 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
+| A204 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
+| A205 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
+| A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
+| A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
+| A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
+| A174 | Mail for our own domains is built on libraries, in place of running Stalwart beside us. One program, one computer, one backup. [Why](MAIL.md#why-not-a-mail-server-beside-us). |
+| A175 | Whoever can write in a domain gives out its addresses. Which server its mail goes through is for Admins, because that one sees all of it. |
+| A176 | Of two nodes with the same domain, the one that was made first has it. Otherwise anybody could take the mail of others. |
+| A177 | Mail that somebody only claims to have sent goes to spam and says why. It is refused only if their domain asks for that. |
+| A178 | One inbox with an address of our own may write to 500 people a day. The domain can say another number. |
+| A179 | An address of our own tries for four days. After four hours whoever wrote it is told that it takes long. |
+| A180 | Junk is learned by each inbox alone, from what its people move. No list of others is asked, because those would see who writes to us. |
+| A181 | We stay on `mail-auth` 0.13.3 until our compiler is 1.98 or newer, and close in front of it what later versions fixed: signatures that leave out the sender, SHA-1, and thousands of signatures in one letter. |
+| A182 | What an automation does counts as done by itself, and not by the person it acts for. So they hear of it, it is signed "Dana, through Mail to bugs", and a mail it writes waits until somebody sends it. That stays so when there is no difference between a user and an AI any more (S52). |
+| A183 | An automation can only be turned on by itself, never as one of several actions in a step, and whoever does says which version they have seen. If one person turns it on and another off in the same moment, the later one counts. |
+| A184 | A small app can use tables, calendars, notes, channels, files, folders and repositories, and nothing else, whoever agrees. A new kind is closed to apps until somebody decides otherwise, such as vaults and computers. |
+| A185 | Above every small app a line says who wrote it, and never to type a code for signing in there. The app cannot reach that line. |
+| A186 | An app changes something only within ten seconds after a press, at most 20 times for one press. It cannot write web or mail addresses, or have guests in an event. If somebody else changes it, it goes on running with a line at the top, and asks again only if it wants more places. |
+| A187 | An automation that was thrown away is off when somebody takes it out of the trash, also with the folder it is in, and also if the same person does. One that was changed and changed back is off as well. Whoever had it on is told, and turns it on again. |
+| A188 | An automation follows a link only if whoever turned it on named that link. Somebody could put one where new things are written to, and have something changed that they can only read. |
+| A189 | What arrives calls nobody. `@everyone`, or the name of somebody, out of a letter or a row stays a word when an automation passes it on. What is written in the step itself still calls people. |
+| A190 | A run says no numbers from the places it worked in, because whoever can open the automation may not open those. |
+| A191 | Whoever runs an avatar does not hear of what it opened that is closed to them, not even that there was something. Others may have given it that. |
+| A192 | A press counts for a small app only if it was in the app. An app cannot take the keys from the page around it, cannot call everyone in a channel, and is stopped if it says more than 1,000 things in a second. |
+| A193 | What somebody has seen in a folder on another server is an ordinary node, and what nobody has come to is not in the tree. [ELSEWHERE.md](ELSEWHERE.md) says why, and what the other way would have cost. |
+| A194 | A change in such a folder is confirmed when it is safe here, and goes over right after. It is not lost if the other server is gone, and the file says that it is on its way. |
+| A195 | If a file was changed on both sides, theirs keeps the name and ours stands beside it, because other programs over there may rely on that name. |
+| A196 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
+| A197 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
+| A198 | Letting go of a connection never removes anything over there. |
+| A199 | Two letters with the same Message-ID (or, lacking one, the same date, sender and subject) but a different body or different headers are kept apart, not merged. So a letter sent ahead with a copied ID cannot take the place of the real one, and a real one that was passed on into spam before its sender brought it is brought back to the inbox when it arrives for real. |
+| A200 | A letter that comes to the mail door in the name of one of our own domains, and that nothing aligned (SPF or DKIM) proves, goes to spam, even if that domain says nothing about its mail. People here never write to each other through that door, so a name from here at the door has to be proven. A relay that legitimately uses such a name without a signature lands in spam; whoever gets it moves it back, and the inbox learns. |
+| A201 | When the check of the sender's domain cannot be carried out — a temporary or permanent DNS error, such as the one a malformed `From` (a trailing dot, a space) causes — a letter that is otherwise unproven goes to spam, the same as one that failed the check. |
 
 ## Open questions
 

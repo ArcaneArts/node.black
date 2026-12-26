@@ -32,6 +32,10 @@ export type ActionDef = {
   /**
    * The one type of record that an action for `anyone`
    * may add. It cannot change or remove anything.
+   *
+   * For an action `by link`, somebody without an account may
+   * also change one. The core does not know which of them are theirs. The driver
+   * has to, such as from a secret it gave them.
    */
   adds: string | null;
   /**
@@ -43,6 +47,15 @@ export type ActionDef = {
   anyone: boolean;
   /** Whether it works on something the driver lists, given by its path. */
   below: boolean;
+  /**
+   * Whether somebody without an account may use it, who has a link that leads
+   * straight to this node, such as to fill in a form. The caller is a
+   * `stranger` then. It takes no user, node or
+   * secret from them, and it may only reply, or do what
+   * `adds` says. Nothing it replies may be news to anybody
+   * who has the link.
+   */
+  by_link?: boolean | undefined;
   /** Whether it may wait until a device is online again. */
   can_wait: boolean;
   /** Unique inside the kind, such as `move`. */
@@ -97,6 +110,33 @@ export type Asked = {
   times: number;
   /** Who. */
   user: UserName;
+};
+
+/**
+ * Something in a folder on another server, and how that and the tree are in
+ * line.
+ */
+export type Away = {
+  /**
+   * When somebody last looked at what is in this folder over there. Null for
+   * a file, and for a folder nobody has looked into.
+   */
+  looked: number | null;
+  /**
+   * For a file that nobody has read since it was found over there: a mark in
+   * place of `hash`. With other contents it is another one.
+   */
+  mark: string | null;
+  /**
+   * Whether a file as it is now would be gone for good if somebody replaced it.
+   * It is larger than what is kept of this folder. For the same reason it
+   * cannot go to the trash, and only an Admin can delete it.
+   */
+  no_way_back: boolean;
+  /** What is in the way of that, or of looking there, if something is. */
+  trouble: string | null;
+  /** Whether something about it was changed here that is not over there yet. */
+  waiting: boolean;
 };
 
 /** Decides what deleting a node means. */
@@ -390,6 +430,11 @@ export type Entry = {
    * above that are not told.
    */
   above: Crumb[];
+  /**
+   * How it is doing over there, if it is in a folder that is on another
+   * server, or is such a folder.
+   */
+  away: Away | null;
   /** The size of its contents, if it has any. */
   bytes: number | null;
   /** When it, or something in it, last changed. */
@@ -933,6 +978,16 @@ export type Kind = {
    */
   dials?: DialDef | null | undefined;
   /**
+   * Whether what is in one of these is a folder on another server. Its files and
+   * folders are ordinary nodes, and the core keeps them in step with what the
+   * driver finds over there, see `Elsewhere`. Only for a
+   * kind that `holds_nodes`.
+   *
+   * Making one takes its `settings`, and only an Admin of the
+   * node sees them later.
+   */
+  elsewhere?: boolean | undefined;
+  /**
    * File endings this kind owns. For a kind that is one file, a file with one
    * of them becomes a node of this kind when somebody brings it in. For any
    * other kind the file stays a file, byte for byte, and apps offer to make
@@ -1163,7 +1218,7 @@ export type NoticeDef = {
 };
 
 /** What a notice is about. */
-export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "driver";
+export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "away" | "driver";
 
 /** One part of a long list. */
 export type NoticePage = {
@@ -1454,7 +1509,9 @@ export type RecordDef = {
    * The field with the user that each of these is about, for what everyone
    * sees and only that user says: whether they come, a vote, a reaction, a
    * review. That user may add, change and remove it with no more than Read,
-   * as long as the field names them before and after.
+   * as long as the field names them before and after. It has to be filled in,
+   * unless this is what an action `adds by link`: what came
+   * from somebody without an account is of nobody.
    */
   of: string | null;
   /**
@@ -1986,7 +2043,7 @@ export type What = "made" | "contents" | "records" | "place" | "settings" | "acc
 /** When a runner runs. */
 export type When = {
   every: number;
-} | "changed" | "asked" | "elsewhere" | "always";
+} | "changed" | "asked" | "elsewhere" | "always" | "arrives";
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
@@ -2355,7 +2412,7 @@ export interface Operations {
   read: {
     input: {
       /**
-       * Another form to have it in, by the ending of a file. `md` is text with
+       * Another format to have it in, by the ending of a file. `md` is text with
        * headings and lists, whatever the file is, and the best one to read for
        * an AI. An error says so if there is none.
        */

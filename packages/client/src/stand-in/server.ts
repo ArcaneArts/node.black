@@ -366,13 +366,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null, away: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, name: calledFor(node, user), rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
       hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
-      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
+      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
     };
   };
 

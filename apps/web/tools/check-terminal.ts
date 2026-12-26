@@ -64,7 +64,7 @@ async function open(browser: Browser, phone = false, dark = false, kept?: Kept):
   }
   const page = await context.newPage();
   page.setDefaultTimeout(PATIENCE);
-  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|50[234]|net::ERR_|WebSocket|Failed to load|not connect/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|50[234]|net::ERR_|WebSocket|Failed to load|not connect|interactive-widget/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(kept ? `${origin}/` : link);
   if (!kept) {
@@ -243,10 +243,16 @@ try {
   });
   const key = (name: string) => phone.getByRole('button', { name, exact: true });
   await step('the keys that a phone has not', phone, async () => {
-    await types(phone, 'clear; cat');
+    await types(phone, 'clear; echo ready-$((1 + 1)); cat');
+    await sees(phone, 'ready-2');
     await phone.keyboard.type('waiting');
-    await key('Control').tap();
-    await phone.keyboard.type('c');
+    const control = async () => {
+      await key('Control').tap();
+      await phone.locator('.tm-key[aria-label=Control][data-held=once]').waitFor();
+      await phone.keyboard.type('c');
+    };
+    await sees(phone, 'waiting');
+    await control();
     await types(phone, 'echo out-$X');
     await sees(phone, 'out-kept');
     // Up brings the last line back, and a sign from the row is typed.
@@ -255,12 +261,9 @@ try {
     await key('|').tap();
     await phone.keyboard.type(' tr a-z A-Z');
     await phone.keyboard.press('Enter');
-    await sees(phone, 'OUT-KEPT').catch(async () => {
-      // A plain sh may know no lines from before. Then the arrow is typed.
-      sure((await text(phone)).includes('^[[A'), 'the arrow went nowhere');
-    });
-    await key('Control').tap();
-    await phone.keyboard.type('c');
+    // A plain sh may know no lines from before. Then it shows what the arrow sent.
+    while (!/OUT-KEPT|\^\[\[A/.test(await text(phone))) await phone.waitForTimeout(50);
+    await control();
   });
   await step('the keyboard does not hide the last line', phone, async () => {
     await types(phone, 'clear; seq 1 100; echo last-line-$((1 + 1))');

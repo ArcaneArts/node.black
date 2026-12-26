@@ -11,6 +11,7 @@ mod dates;
 mod fetch;
 mod file;
 mod hints;
+mod mail;
 mod manifest;
 mod registry;
 mod seen;
@@ -19,6 +20,7 @@ mod signed;
 mod zone;
 
 pub use hickory_proto::rr::Name;
+pub use mail::Door;
 pub use server::{Limits, Zones, serve};
 pub use signed::Signs;
 pub use zone::Zone;
@@ -40,6 +42,8 @@ pub struct Domains {
     at: Option<SocketAddr>,
     /// The port other name servers are asked at.
     port: u16,
+    /// Where this server takes mail, if it does.
+    mail: Option<Door>,
 }
 
 impl Default for Domains {
@@ -47,6 +51,7 @@ impl Default for Domains {
         Self {
             at: None,
             port: PORT,
+            mail: None,
         }
     }
 }
@@ -56,6 +61,13 @@ impl Domains {
     #[must_use]
     pub fn answering(mut self, at: Option<SocketAddr>) -> Self {
         self.at = at;
+        self
+    }
+
+    /// For a server that takes mail here.
+    #[must_use]
+    pub fn taking_mail(mut self, door: Option<Door>) -> Self {
+        self.mail = door;
         self
     }
 
@@ -584,6 +596,17 @@ impl Driver for Domains {
             }
             ("unfollow", _) => copy::unfollow(cx).await,
             ("fetch_now", _) => Ok(Outcome::default().wake("fetch", cx.now)),
+            ("mail", _) => self.mail(cx).await,
+            ("mail_on", _) => self.mail_on(cx, input).await,
+            ("mail_off", _) => self.mail_off(cx).await,
+            ("mail_settings", _) => self.mail_settings(cx, input).await,
+            ("mail_records", _) => self.mail_records(cx, input).await,
+            ("look_at_mail", _) => self.look_at_mail(cx).await,
+            ("add_address", _) => self.add_address(cx, input).await,
+            ("change_address", Some(address)) => self.change_address(address, input).await,
+            ("remove_address", Some(address)) => Ok(Outcome::default()
+                .say("no_address", &mail::about(address))
+                .remove(address)),
             (other, _) => Err(Error::unsupported(format!("action {other}"))),
         }
     }
@@ -625,15 +648,23 @@ impl Driver for Domains {
                 "record" => drop(Data::of(&name, after)?),
                 "server" => drop(zone::Server::of(&name, after)?),
                 "reader" => drop(fetch::place(after.text("address"), self.port)?),
+                "address" => mail::check(&name, after)?,
                 _ => {}
             }
         }
         Ok(())
     }
 
-    /// A device may change records by itself, but not those of a copy.
+    /// A device may change records by itself, but not those of a copy, and no
+    /// address. Two of the same name would only be noticed here.
     async fn follow(&self, cx: &Cx, edits: &[Edit]) -> Result<Outcome> {
         let of = |edit: &Edit| edit.record().map(|r| r.kind.clone()).unwrap_or_default();
+        if edits.iter().any(|edit| of(edit) == "address") {
+            return Err(Error::bad_input(
+                "address",
+                "can only be changed with an action",
+            ));
+        }
         if edits
             .iter()
             .any(|edit| ["record", "server"].contains(&of(edit).as_str()))
@@ -763,9 +794,12 @@ fn checked(cx: &Cx, edit: &Edit) -> Result<Record> {
         let why = "cannot be changed. Make another domain, and bring the zone file over";
         return Err(Error::bad_input("name", why));
     }
-    // Who may fetch all of it, and from where, is for whoever decides about access.
+    // Who may fetch all of it, from where, and who gets to see all mail that goes
+    // out, is for whoever decides about access.
     let kept = ["from", "key_name"];
     let kept = kept.iter().all(|f| was(f) == after.fields.get(*f));
+    let before = edit.before.as_ref();
+    let kept = kept && before.is_none_or(|before| mail::same_way(before, after));
     if edit.before.is_some() && !kept && cx.caller.user.is_some() && cx.caller.level < Level::Admin
     {
         let needs = Level::Admin;

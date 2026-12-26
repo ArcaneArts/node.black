@@ -130,6 +130,9 @@ impl Mine {
         let host = tidy(host);
         let Owned { secret, servers } = self.eyes.owned(name)?;
         let secret = secret.ok_or_else(|| Error::not_found("this password"))?;
+        if crate::keys::is_key(&secret) {
+            return Err(Error::refused("this key never leaves the server"));
+        }
         if servers.contains(&host) {
             return Ok(secret);
         }

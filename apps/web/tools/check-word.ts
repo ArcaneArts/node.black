@@ -9,31 +9,19 @@ import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { compare } from '@node-black/word/keep';
 import { MADE, png } from '@node-black/word/made';
 import { pack, unpack } from '@node-black/word/zip';
 import { chromium, type FrameLocator, type Page, webkit } from 'playwright';
+import { comeInAs, readDemo } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
 const { SHOW } = process.env;
-let origin = '';
-/** The links that the demo prints, by who they are for. */
-const links = new Map<string, string>();
 const folder = mkdtempSync(join(tmpdir(), 'nbk-word-'));
 const nbk = spawn(NBK, ['demo', '--listen', '127.0.0.1:0', '--folder', folder, '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
-// It goes on running, so a line that never comes would be waited for without an end.
-const late = setTimeout(() => { nbk.kill(); }, 180_000);
-for await (const line of createInterface(nbk.stdout)) {
-  origin ||= /is at (http:\S+)/.exec(line)?.[1] ?? '';
-  const [, link, who] = /(http:\S+\/in\/([a-z]+)-\S+)/.exec(line) ?? [];
-  if (link && who) links.set(who, link);
-  else if (links.size > 0) break;
-}
-clearTimeout(late);
-if (!origin || links.size === 0) throw new Error('the demo did not start');
+const { origin, links } = await readDemo(nbk);
 if (SHOW) mkdirSync(SHOW, { recursive: true });
 
 const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();
@@ -43,10 +31,7 @@ const wrong: string[] = [];
 async function as(who: string, size = { width: 1400, height: 950 }): Promise<Page> {
   const page = await (await browser.newContext({ viewport: size })).newPage();
   page.setDefaultTimeout(15_000);
-  const link = links.get(who);
-  if (!link) throw new Error(`the demo has no link for ${who}`);
-  await page.goto(link);
-  await page.locator('.nb-shell').waitFor();
+  await comeInAs(page, links, who);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${who}: ${m.text()}`));
   // WebKit says the second when somebody leaves while a page is still loading.
   page.on('pageerror', (e) => !/Importing a module script failed/.test(e.message) && wrong.push(`${who}: ${e.message}`));

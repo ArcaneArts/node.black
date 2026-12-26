@@ -267,6 +267,11 @@ impl Spot {
         }
     }
 
+    /// Unlike that of anything with other bytes in it.
+    pub fn id(&self) -> &str {
+        &self.0.id
+    }
+
     pub fn is_packed(&self) -> bool {
         matches!(self.0.is, Is::Packed { .. })
     }

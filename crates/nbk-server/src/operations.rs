@@ -12,15 +12,18 @@ use crate::contents;
 use crate::door::Door;
 use crate::input;
 use crate::reply::{Fail, Reply, ok};
-use crate::uploads;
+use crate::strangers::LARGEST;
+use crate::{serve, uploads};
 use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use http_body_util::Limited;
 use nbk_core::{Answer, Body, Caller, Does, Error, Level, Op, Operation};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// What someone asked for, before the core has looked at it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,8 +105,9 @@ async fn answer(
     }
     // First of all, so that a stranger cannot make us read anything.
     let mut caller = match link {
-        // Nothing is ever taken in through a link, so nothing is read either.
-        Some(_) if op.body == Body::BytesIn => {
+        // Only a file for a form is ever taken in through a link. Nothing else is
+        // read, and this one no further than it may be long.
+        Some(_) if op.body == Body::BytesIn && op.id != "upload" => {
             let needs = Level::Read;
             return Err(Error::NoAccess { needs }.into());
         }
@@ -120,7 +124,18 @@ async fn answer(
         return Err(Error::bad_input("address", why).into());
     }
 
-    let mut body = Some(Arriving(body));
+    // Counted before anything is taken in, and by where it comes from.
+    let from = link.map(|_| serve::from(&parts.extensions, &parts.headers).into());
+    let mut body = Some(Arriving(match from {
+        Some(from) if op.body == Body::BytesIn => {
+            let size = parts.headers.get(header::CONTENT_LENGTH);
+            let size = size.and_then(|size| size.to_str().ok()?.parse().ok());
+            let sent = door.strangers.may_send(from, size, Instant::now());
+            sent.map_err(|no| no.fail())?;
+            axum::body::Body::new(Limited::new(body, LARGEST))
+        }
+        _ => body,
+    }));
     let input = if get || beside {
         input::from_query(op, query)?
     } else {
@@ -135,6 +150,17 @@ async fn answer(
             return Err(Error::bad_input("act_as", "does not go with a link").into());
         }
         caller = door.enter(&parts, asked.act_as.as_deref()).await?;
+    }
+    if let (Some(from), "call") = (from, op.id) {
+        // What only looks costs nothing, and that is known once it is done.
+        let now = Instant::now();
+        door.strangers.may_answer(from, now).map_err(Fail::wait)?;
+        let done = door.run(&caller, asked.request()?).await;
+        let sent = matches!(&done, Ok(Answer::Call(did)) if did.change.is_some());
+        if !sent {
+            door.strangers.was_nothing(from);
+        }
+        return Ok(ok(&done?));
     }
     match op.body {
         Body::None => run(door, &caller, asked).await,
@@ -154,7 +180,7 @@ async fn answer(
             }
         }
         Body::BytesIn => match body {
-            Some(body) if uploads::wanted(&parts.headers) => {
+            Some(body) if link.is_none() && uploads::wanted(&parts.headers) => {
                 uploads::begin(door, &caller, asked, body, &parts.headers).await
             }
             Some(body) => {

@@ -7,6 +7,7 @@ mod devices;
 mod ending;
 mod ground;
 mod leaving;
+mod lending;
 mod limits;
 mod model;
 mod notices;

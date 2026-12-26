@@ -52,8 +52,21 @@ fn small(bytes: &[u8], at: usize, long: usize) -> Option<u32> {
     Some(part.iter().rev().fold(0, |n, b| n << 8 | u32::from(*b)))
 }
 
-/// Piece by piece, up to the one that has the size.
+/// The size of a JPEG that people look at. Cameras also keep what the sensor saw
+/// in one, without any loss and with more than eight bits.
+pub(crate) fn jpeg_to_show(bytes: &[u8]) -> Option<(u32, u32)> {
+    let (kind, bits, size) = jpeg_start(bytes)?;
+    let shows = matches!(kind, 0xc0..=0xc2) && bits == 8;
+    (shows && size.0 > 0 && size.1 > 0).then_some(size)
+}
+
 fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
+    jpeg_start(bytes).map(|(_, _, size)| size)
+}
+
+/// Piece by piece, up to the one that has the size: how it is packed, how many
+/// bits each color has, and how large it is.
+fn jpeg_start(bytes: &[u8]) -> Option<(u8, u8, (u32, u32))> {
     let mut at = 2;
     loop {
         // Any number of these may stand between two pieces.
@@ -63,7 +76,8 @@ fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
         let kind = bytes.get(at)?;
         match kind {
             0xc0..=0xcf if !matches!(kind, 0xc4 | 0xc8 | 0xcc) => {
-                return Some((big(bytes, at + 6, 2)?, big(bytes, at + 4, 2)?));
+                let size = (big(bytes, at + 6, 2)?, big(bytes, at + 4, 2)?);
+                return Some((*kind, *bytes.get(at + 3)?, size));
             }
             // These have no length. After the last one there is only picture.
             0x01 | 0xd0..=0xd8 => at += 1,
