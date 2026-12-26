@@ -192,6 +192,7 @@ mod tests {
             "call_all.calls",
             "comment.place",
             "create.input",
+            "customize.color",
             "may_give.permits",
             "merge.changes",
             "query.query",

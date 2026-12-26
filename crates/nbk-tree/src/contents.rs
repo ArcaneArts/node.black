@@ -187,6 +187,24 @@ impl Inner {
         self.entry_now(me, &at.place.id)
     }
 
+    /// The picture that a node looks like.
+    fn picture(
+        &self,
+        me: &Me,
+        at: &Found,
+        blob: &str,
+        ask: &op::Read,
+    ) -> Result<(Contents, Bytes)> {
+        let (name, found) = self.blob_in(me, at, blob, ask.rev)?;
+        let from = ask.from.unwrap_or(0);
+        let bytes = self.blob(blob, from.min(found.bytes))?;
+        let mut contents = of(name, None);
+        contents.bytes = Some(found.bytes);
+        contents.blob = Some(found);
+        let bytes = part(&mut contents, bytes, ask, true)?;
+        Ok((contents, bytes))
+    }
+
     /// Opens something to read it.
     pub fn read(
         &self,
@@ -195,6 +213,17 @@ impl Inner {
         ask: &op::Read,
         work: &Work,
     ) -> Result<(Contents, Bytes)> {
+        // What stands in front of a name in every list is not what is in it. So nobody has
+        // opened anything, and a link has one without a driver.
+        let user = at.place.bag.user.as_ref();
+        let user = user.and_then(|user| user.picture.as_ref());
+        let looks = [at.place.look.picture.as_ref(), user];
+        if let Some(blob) = &ask.blob
+            && at.part.is_none()
+            && looks.contains(&Some(blob))
+        {
+            return self.picture(me, at, blob, ask);
+        }
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
         if let Some(format) = ask.r#as.as_deref() {
@@ -268,15 +297,7 @@ impl Inner {
                 (contents, Box::new(from))
             }
         };
-        // What stands in front of a name in every list is not what is in it.
-        let user = at.place.bag.user.as_ref();
-        let user = user.and_then(|user| user.picture.as_ref());
-        let is_look = at.part.is_none()
-            && ask.blob.is_some()
-            && (ask.blob == at.place.look.picture || ask.blob.as_ref() == user);
-        if !is_look {
-            self.looked_at(me, at, &known.kind);
-        }
+        self.looked_at(me, at, &known.kind);
         if me.is_link() {
             contents.rev = None;
         }

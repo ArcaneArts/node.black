@@ -41,7 +41,7 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         let start = Instant::now();
         let answer = stage.run(&stage.dana, "call", input).await;
         assert!(
-            start.elapsed() < Duration::from_secs(2),
+            start.elapsed() < Duration::from_secs(5),
             "{how} took {:?}",
             start.elapsed()
         );

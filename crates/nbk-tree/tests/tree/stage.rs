@@ -56,7 +56,7 @@ fn open(
             file: "file".into(),
         },
         clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-        patience: Duration::from_millis(700),
+        patience: Duration::from_secs(2),
         trouble: Arc::new(move |text| trouble.lock().unwrap().push(text.into())),
     })
     .unwrap()
@@ -769,7 +769,7 @@ async fn misbehave(how: &str) -> Did<Outcome> {
         "panic" => panic!("on purpose"),
         "wait forever" => std::future::pending().await,
         "never pause" => {
-            std::thread::sleep(Duration::from_millis(2500));
+            std::thread::sleep(Duration::from_secs(6));
             Outcome::default().put(thing("too late"))
         }
         "change with read" => Outcome::default().put(thing("sneaky")),
