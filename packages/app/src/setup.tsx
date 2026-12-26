@@ -76,6 +76,9 @@ export interface Kinds {
   nameOf: (node: Pick<Entry, 'kind' | 'name' | 'link'>) => string;
   web: (id: string) => KindWeb | undefined;
   leadOf: (node: Entry) => Lead;
+  /** Only what somebody chose for it: a color, an emoji or a picture. For whoever draws
+   * another icon than `leadOf`. */
+  lookOf: (node: Entry) => Pick<Lead, 'shade' | 'sign'>;
   coverOf: (node: Entry) => string | undefined;
   /** What is going on with it, from what its driver reports. */
   nowOf: (node: Entry, status: Status | undefined) => Live | undefined;
@@ -125,6 +128,7 @@ export function useKinds(): Kinds {
     };
     return {
       kind,
+      lookOf: chosen,
       apps,
       own: only === undefined ? undefined : Object.keys(drivers.find((one) => one.apps?.some((app) => app.id === only))?.kinds ?? {}),
       web: (id) => webs.get(id),

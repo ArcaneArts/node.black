@@ -105,17 +105,20 @@ test('a thing of any color can be seen wherever it stands', () => {
   for (const strong of [false, true]) {
     for (const which of SIDES) {
       const colors = shades.map((shade) => ({ shade, color: drawn(which, shade, strong) }));
-      let least = 99;
+      let [least, pressed] = [99, 99];
       let at = '';
       for (const { it } of ALL.filter((one) => one.which === which && one.colors.contrast === strong && one.colors.accent === null)) {
         // On the page and in a panel, by itself, under the mouse and chosen.
-        for (const behind of (['ground', 'panel'] as const).flatMap((on) => [it[on], filled(which, it, on, 1), filled(which, it, on, 2)])) {
+        for (const behind of (['ground', 'panel'] as const).flatMap((on) => [it[on], filled(which, it, on, 0), filled(which, it, on, 1)])) {
           for (const { shade, color } of colors) {
             const now = contrast(color, behind);
             if (now < least) [least, at] = [now, `${which} ${hex(color)} on ${hex(behind)} ${JSON.stringify(shade)}`];
           }
         }
+        // For as long as its menu is open it is a little harder to see.
+        for (const on of ['ground', 'panel'] as const) for (const { color } of colors) pressed = Math.min(pressed, contrast(color, filled(which, it, on, 2)));
       }
+      assert.ok(pressed >= 2.5, `${which}, with a menu: ${pressed.toFixed(2)}`);
       assert.ok(least >= (strong ? 4.45 : 2.95), `${least.toFixed(2)}: ${at}`);
     }
   }

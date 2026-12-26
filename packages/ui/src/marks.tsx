@@ -5,7 +5,7 @@ import { CircleAlert, Diamond, File } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import './marks.css';
 import { keyOf, useHost, useWho, useWords } from './host.tsx';
-import { drawnAs, type Shade } from './colors.ts';
+import { drawnAs, type Shade, tintColor } from './colors.ts';
 import type { Icon, Live, Sync, Tint, Who } from './types.ts';
 import { listed } from './words.ts';
 
@@ -122,9 +122,9 @@ export function Status({ live, wraps = false }: {
 }
 
 /** A word or two that sorts a thing, such as a label or a state. */
-export function Tag({ children, tint, icon: Shape, onRemove }: { children: string; tint?: Tint | undefined; icon?: Icon | undefined; onRemove?: () => void }) {
+export function Tag({ children, tint, icon: Shape, onRemove }: { children: string; tint?: Tint | Shade | undefined; icon?: Icon | undefined; onRemove?: () => void }) {
   return (
-    <span className="nb-tag" data-tint={tint} style={tint && { '--tint': `var(--tint-${tint})` }}>
+    <span className="nb-tag" data-tint={typeof tint === 'object' ? '' : tint} style={tint && { '--tint': tintColor(tint) }}>
       {Shape ? <Shape size={12} aria-hidden /> : tint && <i aria-hidden />}
       <span>{children}</span>
       {onRemove && <button type="button" aria-label={`Remove ${children}`} onClick={onRemove}>×</button>}
@@ -170,7 +170,7 @@ export interface Lead {
   icon?: Icon | undefined;
   /** The address of a small picture, or a drawing. */
   picture?: ReactNode;
-  tint?: Tint | undefined;
+  tint?: Tint | Shade | undefined;
   /** A folder, which is drawn filled if there is something in it. */
   folder?: 'filled' | 'empty' | undefined;
   /** The color that somebody gave it. */
@@ -204,7 +204,7 @@ function FolderMark({ lead: { folder, shade, sign }, size }: { lead: Lead; size:
   const [broken, onError] = useBroken(picture);
   // Below this there is no room in the front for anything that can be told apart. Then
   // it is larger, and sticks out at the corner.
-  const [side, x, y] = size < 24 ? [16, 13, 11.5] : [12, 6, 7.6];
+  const [side, x, y] = size < 24 ? [16, 13, 11.5] : [13, 5.5, 7];
   return (
     <svg className="nb-lead nb-folder" data-folder={folder} data-shade={shade ? '' : undefined} viewBox="0 0 24 24" width={size} height={size} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={shade && { ...shadeStyle(shade), color: 'var(--own)' }} aria-hidden>
       <path d={FRONT} />
@@ -231,6 +231,6 @@ export function LeadMark({ lead, size = 18 }: { lead: Lead; size?: number }) {
     );
   }
   const Shape = lead.icon;
-  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? { ...shadeStyle(lead.shade), color: 'var(--own)' } : lead.tint && { color: `var(--tint-${lead.tint})` }} />;
-  return lead.tint ? <i className="nb-swatch" style={{ background: `var(--tint-${lead.tint})` }} aria-hidden /> : null;
+  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? { ...shadeStyle(lead.shade), color: 'var(--own)' } : lead.tint && { color: tintColor(lead.tint) }} />;
+  return lead.tint ? <i className="nb-swatch" style={{ background: tintColor(lead.tint) }} aria-hidden /> : null;
 }

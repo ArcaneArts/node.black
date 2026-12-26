@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import './path.css';
 import { isTyping } from './acts.tsx';
 import { useHost, useLink } from './host.tsx';
+import { type Lead, LeadMark } from './marks.tsx';
 import { Naming, useNaming } from './naming.tsx';
 
 /** One part of a path, from the organization down to the thing itself. */
@@ -10,6 +11,8 @@ export interface PathPart {
   name: string;
   /** Its address in the app. */
   to: string;
+  /** In front of its name, if it is the thing itself. For what somebody customized. */
+  lead?: Lead | undefined;
 }
 
 /** What could come next while a path is being typed. */
@@ -61,6 +64,7 @@ export function PathBar({ path, suggest }: { path: readonly PathPart[]; suggest?
           <i aria-hidden>/</i>
         </span>
       )))}
+      {here.lead && <LeadMark lead={here.lead} size={20} />}
       <h1 title={here.name.length > 30 ? here.name : undefined}>{here.name}</h1>
       {can && <button type="button" className="nb-path-type" onClick={type} aria-label="Type a path" title="Type a path  /" />}
     </div>

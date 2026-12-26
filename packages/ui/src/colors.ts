@@ -148,7 +148,7 @@ export const sameShade = (one: Shade | null | undefined, other: Shade | null | u
 
 /** What is the hardest to see a color on: whatever surface somebody chose, with a row
  * on it that is chosen. Of all of them in the light that is the darkest, and in the
- * dark the lightest. */
+ * dark the lightest. The strongest fill is only there while a menu is open. */
 const hardest = (() => {
   const known = new Map<string, Rgb>();
   return (which: 'light' | 'dark', strong: boolean): Rgb => {
@@ -157,7 +157,7 @@ const hardest = (() => {
     if (!worst) {
       const all = Array.from({ length: 37 }, (_, i) => side(which, { ...PLAIN, contrast: strong, surface: i === 36 ? null : { hue: i * 10, saturation: 100 } }));
       const pure = which === 'light' ? BLACK : WHITE;
-      worst = all.flatMap((it) => [filled(which, it, 'ground', 2), filled(which, it, 'panel', 2)]).reduce((a, b) => (contrast(b, pure) < contrast(a, pure) ? b : a));
+      worst = all.flatMap((it) => [filled(which, it, 'ground', 1), filled(which, it, 'panel', 1)]).reduce((a, b) => (contrast(b, pure) < contrast(a, pure) ? b : a));
       known.set(key, worst);
     }
     return worst;
@@ -189,6 +189,10 @@ export function drawnAs(shade: Shade): { plain: string; strong: string } {
   }
   return all;
 }
+
+/** The color of content for a style: one of the few with a name, or any that somebody
+ * chose for a thing of their own, such as a calendar. */
+export const tintColor = (tint: Tint | Shade): string => (typeof tint === 'string' ? `var(--tint-${tint})` : drawnAs(tint).plain);
 
 /** What the page has to wear for these. */
 export function paint(colors: Colors): Worn {

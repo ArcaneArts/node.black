@@ -54,7 +54,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   const width = useWidth();
   const offline = useOfflineStrip();
   const { ago } = useWords();
-  const { leadOf } = useKinds();
+  const { leadOf, lookOf } = useKinds();
   const { only } = useSetup();
   const top = useMe()?.top.ref;
   const { talks, nameOf, users, loading, error } = useTalks();
@@ -111,7 +111,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
-  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
+  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock, ...lookOf(one.node) } : leadOf(one.node)), [leadOf, lookOf, me]);
   // `?new` is what a phone offers when somebody holds the icon of the app.
   const { query } = useRoute();
   const begins = query.has('new') && !loading;

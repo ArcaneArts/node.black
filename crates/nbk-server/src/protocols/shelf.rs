@@ -3,7 +3,7 @@
 
 use crate::door::Door;
 use nbk_calendar::dav::{self, Calendar, Someone};
-use nbk_core::op::{Call, Create, Find, GetMe, Move, Trash};
+use nbk_core::op::{Call, Create, Customize, Find, GetMe, Move, Trash};
 use nbk_core::{Caller, Level, NodeId, Request, Target};
 use nbk_driver::{Answer, Ask, Error, Result, Value, async_trait};
 use serde_json::Map;
@@ -89,6 +89,10 @@ impl dav::Shelf for Shelf<'_> {
                     name: it.name,
                     level: it.level?,
                     revision: it.inside.unwrap_or_default(),
+                    color: it
+                        .look
+                        .and_then(|look| look.color)
+                        .map(|color| (color.hue, color.saturation)),
                 })
             }));
             after = page.next;
@@ -144,6 +148,16 @@ impl dav::Shelf for Shelf<'_> {
             rename: false,
         };
         self.run(to).await.map(drop)
+    }
+
+    async fn paint(&self, calendar: &str, hue: u16, saturation: u8) -> Result<()> {
+        let look = Customize {
+            r#ref: node(calendar)?,
+            color: Some(nbk_core::Shade { hue, saturation }),
+            emoji: None,
+            picture: None,
+        };
+        self.run(look).await.map(drop)
     }
 
     async fn remove(&self, calendar: &str) -> Result<()> {

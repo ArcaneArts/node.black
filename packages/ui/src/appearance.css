@@ -20,4 +20,4 @@
 .nb-menu .nb-shades { padding: 3px 5px; margin: 0; gap: 0; flex-wrap: nowrap; }
 .nb-menu .nb-shades [role^='menuitem'] { min-height: 0; padding: 0; width: 27px; height: 30px; gap: 0; justify-content: center; border-radius: 9px; }
 .nb-menu .nb-shades [role^='menuitem'] > i { width: 17px; height: 17px; }
-@media (max-width: 699px) { .nb-appearance .nb-shades { justify-content: space-between; } .nb-appearance .nb-shades > * { width: 32px; height: 44px; } .nb-appearance .nb-shades i { width: 24px; height: 24px; } }
+@media (max-width: 699px) { .nb-appearance .nb-shades { flex-wrap: nowrap; gap: 0; margin: 0 -5px; } .nb-appearance .nb-shades > * { flex: 1; width: auto; height: 44px; } .nb-appearance .nb-shades i { width: 24px; height: 24px; } }

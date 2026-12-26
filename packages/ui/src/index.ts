@@ -4,7 +4,7 @@
 
 // Around the app
 export { tryColors, Ui } from './ui.tsx';
-export { type Colors, PLAIN, PRESETS, sameShade, type Shade, shadeOf, type Worn } from './colors.ts';
+export { type Colors, PLAIN, PRESETS, sameShade, type Shade, shadeOf, tintColor, type Worn } from './colors.ts';
 export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
