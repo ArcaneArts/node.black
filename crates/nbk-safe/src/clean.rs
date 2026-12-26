@@ -131,7 +131,7 @@ impl Backup {
                 self.cache.set_unneeded(pack.number, None)?;
             }
             if used == 0 {
-                if far && !pack.unneeded.is_some_and(|since| now - since >= DAY) {
+                if far && pack.unneeded.is_none_or(|since| now - since < DAY) {
                     let since = pack.unneeded.map_or(now, |since| since.min(now));
                     self.cache.set_unneeded(pack.number, Some(since))?;
                     continue;

@@ -25,7 +25,8 @@ fn timed<T>(what: &str, bytes: impl Fn(&T) -> u64, does: impl FnOnce() -> T) -> 
 
 /// Bytes that do not get smaller, made quickly.
 fn fast(seed: u64, long: usize) -> Vec<u8> {
-    let mut state = seed | 1;
+    // Never zero, and never the same for two seeds, or the second file costs nothing.
+    let mut state = seed * 2 + 1;
     let mut out = Vec::with_capacity(long + 8);
     while out.len() < long {
         state ^= state << 13;
