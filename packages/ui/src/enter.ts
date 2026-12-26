@@ -3,7 +3,8 @@
 //
 // Only when it loads. That is when it is new on the page, when somebody went
 // somewhere else on it (`travel`), and when something takes the place of a
-// `Loading`. Never by scrolling, by typing, or because one more came to a list.
+// `Loading`. Never by scrolling, by typing, because one more came to a list, or while
+// somebody goes through one with the arrow keys.
 //
 // How long it takes stands in base.css, for this and for what a style sheet moves.
 //
@@ -13,7 +14,6 @@
 //   parts   only what is marked `one` in it comes in, such as events in a grid
 //   still   nothing in it does
 
-import { type RefCallback, useCallback } from 'react';
 import { isCalm } from './width.ts';
 
 /** More than this do not move by themselves. Then some of them go together. */
@@ -25,7 +25,7 @@ const LOW = 72;
 /** With more children than this, the ones in sight are searched and not counted. */
 const LONG = 64;
 
-const STILL = '.nb-bar, .nb-foot, .nb-footed-foot, .nb-float, .nb-pull, .nb-loading, .nb-hidden, .nb-thread-down, [data-enter=still]';
+const STILL = '.nb-bar, .nb-foot, .nb-footed-foot, .nb-float, .nb-pull, .nb-loading, .nb-hidden, .nb-thread-down, [data-next], [data-enter=still]';
 /** One of many. If others are there already, it came later than the screen. */
 const ITEM = '[role=listitem], [role=row], [role=option], [data-enter=one], [data-enter=each] > *, article, .nb-noted';
 const LIST = '[role=list], [role=treegrid], [role=grid], [role=rowgroup], [role=listbox], [role=log], [data-enter=each]';
@@ -45,6 +45,7 @@ interface Entrance {
   /** Somebody went somewhere, and this may be a part of where they are now. */
   again: () => void;
   end: () => void;
+  gone: () => void;
 }
 
 const entrances = new Map<Element, Entrance>();
@@ -55,6 +56,11 @@ const came = new WeakSet<Element>();
 /** A finger has moved the page here already, and nothing on it moves again. */
 let moved = false;
 let since = 0;
+/** When the last key was pressed, or 0 after a press of something. */
+let keyAt = 0;
+/** Somebody goes through a list with the keys, and what they look at just changes.
+ * With Enter they go somewhere, which is after the key. */
+const goesThrough = (): boolean => keyAt > since;
 
 /** When somebody last went somewhere. */
 export const arrivedAt = (): number => since;
@@ -66,19 +72,20 @@ export function arrive(still: boolean): void {
   for (const one of entrances.values()) still ? one.end() : one.again();
 }
 
-/** For the element around a screen. `late` is for what has a way of its own to
- * come in, such as a dialog: only what it had to wait for does. */
-export function useEntrance(late = false): RefCallback<HTMLElement> {
-  return useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    const one = enter(el, late);
-    entrances.set(el, one);
-    return () => {
-      one.end();
-      entrances.delete(el);
-    };
-  }, [late]);
-}
+/** What this is around of. A dialog has a way of its own to come in, so only what it
+ * had to wait for does. What stands beside a page changes while the page stays. */
+type Kind = 'screen' | 'beside' | 'dialog';
+const around = (kind: Kind) => (el: HTMLElement | null) => {
+  if (!el) return;
+  const one = enter(el, kind);
+  entrances.set(el, one);
+  return () => {
+    one.gone();
+    entrances.delete(el);
+  };
+};
+/** The `ref` of the element around a screen, of a panel beside it, and of a dialog. */
+export const [asScreen, asBeside, asDialog] = [around('screen'), around('beside'), around('dialog')];
 
 /** How far something is from where it will be, for whoever measures it now. */
 export function shiftOf(el: Element): number {
@@ -90,20 +97,14 @@ export function shiftOf(el: Element): number {
   return far;
 }
 
-function enter(root: HTMLElement, late: boolean): Entrance {
+function enter(root: HTMLElement, kind: Kind): Entrance {
   /** Nothing of it is there yet, so all of it is new. */
-  let whole = !late;
+  let whole = kind !== 'dialog';
   /** Until then, all that is new belongs to it. */
   let until = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waits: Element[] = [];
-  /** What stands beside the page does not wait for the page, and not the other way round. */
-  let waves = { page: { from: 0, many: 0 }, beside: { from: 0, many: 0 } };
-  const send = (parts: readonly Part[]) => {
-    const isBeside = ({ el }: Part) => el.closest('.nb-panel') !== null;
-    play(parts.filter((one) => !isBeside(one)), waves.page);
-    play(parts.filter(isBeside), waves.beside);
-  };
+  let wave = { from: 0, many: 0 };
   /** A grid that goes on without an end draws a little more than there is to see. That
    * is new as well once somebody goes there. */
   let stood: Set<Element> | null = null;
@@ -129,7 +130,7 @@ function enter(root: HTMLElement, late: boolean): Entrance {
     until = performance.now() + SOON;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      send(free());
+      play(free(), wave);
       if (waits.length === 0) end();
     }, SOON);
   };
@@ -156,7 +157,7 @@ function enter(root: HTMLElement, late: boolean): Entrance {
           hides.pause();
           below.push({ one, hides });
         }
-        send(now);
+        play(now, wave);
         if (whole) endSoon();
         whole = false;
       }
@@ -164,19 +165,43 @@ function enter(root: HTMLElement, late: boolean): Entrance {
     if (!whole && waits.length === 0 && performance.now() >= until) end();
   };
   const begin = () => {
-    if (moved || isCalm()) return false;
     listen();
+    if (moved || goesThrough() || isCalm()) return false;
     watch.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
     return true;
   };
   // Once everything around it has drawn too, and before anybody sees it.
-  if (begin()) queueMicrotask(() => { if (whole || late) look([]); });
+  if (begin()) queueMicrotask(() => { if (whole || kind === 'dialog') look([]); });
+  /** What the panel has shown. If nothing of that is left, it is about something else. */
+  const known = new WeakSet<Element>();
+  const turn = () => {
+    const now = [...root.children].filter((one) => !one.matches('[data-next]'));
+    const isNew = now.length > 0 && !now.some((one) => known.has(one));
+    for (const one of now) known.add(one);
+    if (!isNew) return false;
+    end();
+    wave = { from: 0, many: 0 };
+    return begin();
+  };
+  const turns = new MutationObserver(() => {
+    if (!turn()) return;
+    whole = true;
+    look([]);
+  });
+  if (kind === 'beside') {
+    for (const one of root.children) known.add(one);
+    turns.observe(root, { childList: true });
+  }
   return {
     end,
+    gone: () => {
+      end();
+      turns.disconnect();
+    },
     again: () => {
-      waves = { page: { from: 0, many: 0 }, beside: { from: 0, many: 0 } };
+      wave = { from: 0, many: 0 };
       free();
-      if (late || !begin()) return;
+      if (kind === 'dialog' || !begin()) return;
       stood = new Set();
       for (const grid of gridsIn(root)) {
         const sight = { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
@@ -244,13 +269,8 @@ function partsIn(root: Element, from: readonly Element[], also: readonly Part[] 
       return;
     }
     if (isThere && el !== root && isWhole(el, spot)) return take(el, spot);
-    // What stands beside the page fades up by itself, whenever that changes.
-    const besides = el.matches('.nb-panel');
     const inside = el.matches('[data-scroll]') ? cut(sight, spot) : sight;
-    for (const one of inSight(el, inside)) {
-      if (besides && !one.matches('.nb-footed') && one.getAnimations().length > 0) continue;
-      visit(one, inside);
-    }
+    for (const one of inSight(el, inside)) visit(one, inside);
   };
   for (const el of from) {
     const grid = el === root ? null : el.parentElement?.closest('[data-enter=parts]');
@@ -285,7 +305,7 @@ function inSight(el: Element, sight: Edge): Iterable<Element> {
 }
 
 function isWhole(el: Element, spot: DOMRect): boolean {
-  if (el.matches(LIST) || el.matches('.nb-panel, .nb-footed, [data-scroll]')) return false;
+  if (el.matches(LIST) || el.matches('.nb-footed, [data-scroll]')) return false;
   if (el.matches(ITEM) || el.matches('.nb-nothing, .nb-act-row') || !BOXES.has(el.tagName)) return true;
   if (spot.height <= LOW || el.childElementCount === 0) return true;
   // Words, or a card: what is in it would stand on nothing, or on an empty one.
@@ -360,7 +380,10 @@ function listen(): void {
   if (listens) return;
   listens = true;
   const over = (e: Event) => {
-    if (e instanceof KeyboardEvent && ['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
+    if (e instanceof KeyboardEvent) {
+      if (['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
+      keyAt = performance.now();
+    } else if (e.type === 'pointerdown') keyAt = 0;
     for (const one of entrances.values()) one.end();
   };
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, over, { capture: true, passive: true });

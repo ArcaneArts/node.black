@@ -22,6 +22,9 @@
 .nb-summary-acts > .nb-act { flex: 1; }
 .nb-summary-path { font: 11.5px/1.45 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .nb-panel > .nb-status, .nb-panel-in > .nb-status { font-size: 13px; }
+.nb-panel > .nb-panel-in:has(> .nb-summary) { gap: 16px; }
+/* Drawn already, and not shown before all of it is there. */
+.nb-panel-in[data-next] { position: absolute; width: 300px; height: 0; overflow: hidden; visibility: hidden; }
 
 .nb-dialog-body > .nb-heading { padding: 2px 0; }
 .nb-heading { display: flex; align-items: flex-start; gap: 14px; }

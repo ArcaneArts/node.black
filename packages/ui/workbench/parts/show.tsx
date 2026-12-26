@@ -1,6 +1,6 @@
 import { ChevronRight, FileText, GitBranch, Laptop, MessageCircle, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Act, ActRow, Ago, Beside, Board, Browse, Canvas, Checklist, Code, Copy, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Go, Heading, Headline, History, Keep, Largest, List, Look, Mark, People, Picture, Printed, Prose, Section, size, type Sort, Status, Steps, Strong, Summary, SyncMark, Tabs, Tag, Text, TINTS, Trend, Used, useWords } from '../../src/index.ts';
+import { Act, ActRow, Ago, Beside, Board, Browse, Canvas, Checklist, Code, Copy, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Go, Heading, Headline, History, Keep, Largest, List, Look, Mark, People, Picture, Printed, Prose, Section, size, type Sort, Status, Steps, Strong, Steady, Summary, SyncMark, Tabs, Tag, Text, TINTS, Trend, Used, useWords } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -76,6 +76,7 @@ export const LISTS: Specimen[] = [
 export const LOOKS: Specimen[] = [
   { of: 'Summary', state: 'a picture', draw: () => <Panelled><Summary name="harbor at dusk.png" note="Picture, 8.4 MB" path="/projects/api/harbor at dusk.png" look={{ as: 'picture', picture: <Art seed={7} /> }} acts={<><Act main do={{ label: 'Open', does: () => {} }} /><Act do={{ label: 'Share', does: () => {} }} /></>}><Kept /><People who={['dana', 'sam', 'lee', 'claude']} here={['claude']} onPress={() => {}} /></Summary></Panelled> },
   { of: 'Summary', state: 'something in trouble', draw: () => <Panelled><Summary name="code" note="Repository, 184 MB" live={{ tone: 'trouble', text: '1 of 2 pull requests is failing' }} look={{ as: 'inside', inside: [{ name: 'Retry failed uploads', note: 'Claude, tests failing', tone: 'trouble' }, { name: 'Show who has the boat', note: 'Lee, ready to merge' }, { name: '3 changed files on the laptop', note: 'You, not pushed yet', tone: 'attention' }] }} /></Panelled> },
+  { of: 'Steady', state: 'around what is chosen', draw: () => <Panelled><Steady id="dusk"><Summary name="harbor at dusk.png" note="Picture, 8.4 MB" look={{ as: 'picture', picture: <Art seed={7} /> }} /></Steady></Panelled> },
   { of: 'Look', state: 'a text', draw: () => <Look of={{ as: 'page', page: <><h1>Launch brief</h1><p>We open the boathouse booking service on 14 January. This page says what has to be true by then and who is looking after it.</p><h3>Who it is for</h3><p>People who already rent a boat from us, about 140 of them.</p></> }} /> },
   { of: 'Look', state: 'pictures inside', draw: () => <Look of={{ as: 'pictures', pictures: Array.from({ length: 12 }, (_, i) => <Art seed={i * 3} />) }} /> },
   { of: 'Look', state: 'nothing to show', draw: () => <Look of={{ as: 'nothing' }} lead={{ icon: NotebookText }} /> },

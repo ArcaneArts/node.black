@@ -4,7 +4,7 @@ import './screen.css';
 import { type Acts, ActMenu, useOffer } from './acts.tsx';
 import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
-import { useEntrance } from './enter.ts';
+import { asBeside, asScreen } from './enter.ts';
 import { useBack } from './host.tsx';
 import { useBar, useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
@@ -168,7 +168,7 @@ export function Screen<T = void>(props: {
   );
 
   return (
-    <div className="nb-screen" ref={useEntrance()} data-room={room} data-beside={showsPanel || undefined}>
+    <div className="nb-screen" ref={asScreen} data-room={room} data-beside={showsPanel || undefined}>
       <div className="nb-screen-main" {...menu}>
         {pulled}
         <header className="nb-bar" ref={bar}>
@@ -199,7 +199,7 @@ export function Screen<T = void>(props: {
           </div>
         )}
       </div>
-      {showsPanel && <aside className="nb-panel" aria-label={panel.name} data-scroll>{panel.children}</aside>}
+      {showsPanel && <aside className="nb-panel" ref={asBeside} aria-label={panel.name} data-scroll>{panel.children}</aside>}
       {panel && !roomy && narrow !== 'gone' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
     </div>
   );
@@ -245,7 +245,6 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
 }) {
   const open = children !== null && children !== undefined && children !== false;
   const top = useRef<HTMLElement>(null);
-  const enters = useEntrance();
   const bar = useRef<HTMLElement>(null);
   // What is chosen is a screen, and names the tab itself.
   useTitle(open ? null : (title ?? null));
@@ -265,7 +264,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   // One name for the page: the list, or what was chosen from it.
   const Title = open ? 'h2' : 'h1';
   return (
-    <div className="nb-split" ref={enters} data-whole data-open={open || undefined}>
+    <div className="nb-split" ref={asScreen} data-whole data-open={open || undefined}>
       <div className="nb-split-side">
         {pulled}
         <header className="nb-bar" ref={bar}>

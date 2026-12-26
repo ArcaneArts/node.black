@@ -62,6 +62,9 @@ export const ENTER: Check[] = [
     async run(page) {
       await page.locator('[role=row]').first().waitFor();
       await rest(page);
+      // Its code comes ahead of time. This is about the answers.
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some((one) => /\/user-[^/]*\.js$/.test(one.name)));
+      await page.waitForTimeout(400);
       await slow(page, 15);
       await watch(page);
       await page.evaluate(() => {
@@ -90,11 +93,10 @@ export const ENTER: Check[] = [
       await side(page, 'Trash').click();
       const sign = page.locator('.nb-main').getByRole('status', { name: 'Loading' });
       await sign.waitFor({ state: 'attached' });
-      const drawn = () => sign.evaluate((el) => ({ drawn: Number(getComputedStyle(el).opacity), for: el.getAnimations().map((one) => Number(one.effect?.getComputedTiming().delay)) }));
-      const first = await drawn();
-      must((first.for[0] ?? 0) > 200 && (first.for[0] ?? 0) <= 500, `it waits ${first.for[0]} ms`);
+      const after = await sign.evaluate((el) => Number.parseInt(el.style.getPropertyValue('--after'), 10));
+      must(after > 200 && after <= 500, `it waits ${after} ms`);
       await page.waitForTimeout(1100);
-      same((await drawn()).drawn, 1, 'how much of it is drawn in the end');
+      same(await sign.evaluate((el) => Number(getComputedStyle(el).opacity)), 1, 'how much of it is drawn in the end');
     },
   },
   ...both('a note, and typing right away', '/apps/notes', async (page) => {
@@ -181,6 +183,48 @@ export const ENTER: Check[] = [
       await taken(page);
       await page.getByRole('columnheader', { name: 'Changed' }).getByRole('button').click();
       await quiet(page, 'sorting');
+    },
+  },
+  {
+    name: 'enter: what stands beside a list, after a click and not with the arrow keys', at: '/at/photos/summer%202026?as=rows', on: desktop,
+    async run(page) {
+      const row = (name: string) => page.locator(`[role=row]:has(b:text-is("${name}"))`);
+      const beside = page.locator('.nb-panel').getByRole('heading', { level: 2 });
+      await row('fog.jpg').waitFor();
+      await rest(page);
+      await slow(page, 10);
+      await watch(page);
+      await row('fog.jpg').click();
+      await page.waitForFunction(() => document.querySelector('.nb-panel h2')?.textContent === 'fog.jpg');
+      await page.waitForTimeout(500);
+      const all = await taken(page);
+      inOrder(all, 4, false);
+      must(all.every((one) => one.in.includes('nb-panel')), 'the list came in again');
+      // From here on, every picture of the screen has something whole in the panel.
+      await page.evaluate(() => {
+        const empty: string[] = [];
+        const look = () => {
+          const panel = document.querySelector('.nb-panel > .nb-panel-in:not([data-next])');
+          const picture = panel?.querySelector('img');
+          if (!panel?.querySelector('h2')?.textContent) empty.push('no name');
+          if (!panel?.querySelector('.nb-people')) empty.push('nobody');
+          if (picture && !(picture.complete && picture.naturalWidth > 0)) empty.push('no picture');
+          requestAnimationFrame(look);
+        };
+        look();
+        Object.assign(window, { empty });
+      });
+      await page.getByRole('treegrid').focus();
+      for (const name of ['low tide.jpg', 'the regatta.jpg']) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(400);
+        same(await beside.innerText(), (await page.locator('[role=row][aria-selected=true] b').innerText()), `beside the list, near ${name}`);
+      }
+      same((await taken(page)).map((one) => one.text.slice(0, 30)), [], 'what came in with the keys');
+      same(await page.evaluate(() => [...new Set((window as unknown as { empty: string[] }).empty)]), [], 'what was missing on the way');
+      await row('first morning.jpg').click();
+      await page.waitForTimeout(700);
+      must((await taken(page)).length >= 4, 'nothing came in after the next click');
     },
   },
   {

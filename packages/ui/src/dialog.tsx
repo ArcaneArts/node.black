@@ -3,7 +3,7 @@ import { Dialog as Base } from 'radix-ui';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
 import { Broken, Caught } from './broken.tsx';
-import { useEntrance } from './enter.ts';
+import { asDialog } from './enter.ts';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -27,12 +27,11 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
   const before = useRef<Element | null>(null);
   const now = useRef({ onClose, stays });
   now.current = { onClose, stays };
-  const enters = useEntrance(true);
   const panel = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
-    const all = [enters(el), pullable(el, () => now.current.onClose(), () => !now.current.stays)];
+    const all = [asDialog(el), pullable(el, () => now.current.onClose(), () => !now.current.stays)];
     return () => { for (const end of all) end?.(); };
-  }, [enters]);
+  }, []);
   return (
     <Base.Root open onOpenChange={(to) => !to && onClose()}>
       <Base.Portal>

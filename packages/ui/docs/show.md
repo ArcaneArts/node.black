@@ -140,6 +140,16 @@ One thing, for the `panel` beside a list. Every kind has the same parts in the s
 </Summary>
 ```
 
+## Steady
+
+Around what stands in a `panel` about one of many things. The one before stays until the next has its words and pictures, at most for a moment. After a click it then comes in one part after the other. For whoever goes through the list with the arrow keys it just changes.
+
+```tsx
+<Steady id={file.id}>
+  <Summary name={file.name} note="Picture, 8.4 MB" look={{ as: 'picture', picture: '/harbor.png' }} />
+</Steady>
+```
+
 ## Look
 
 What a thing looks like, in a frame. `Summary` draws it, so use it alone only where there is no name beside it.

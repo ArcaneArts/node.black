@@ -1,7 +1,7 @@
 // A folder: everything in it, and a look at whatever is chosen.
 
 import { type Entry, newId, useAskAll, useClient, useGoing, useInside } from '@node-black/client';
-import { Act, ActMenu, acts, Browse, type Column, DropArea, Loading, type Live, NotHere, Nothing, rename, say, size, type Sort, Status, type Thing, useWidth, useWords } from '@node-black/ui';
+import { Act, ActMenu, acts, Browse, type Column, DropArea, Loading, type Live, NotHere, Nothing, rename, say, size, type Sort, Status, Steady, type Thing, useWidth, useWords } from '@node-black/ui';
 import { FilePlus2, FolderPlus, LayoutGrid, Plus, Rows3, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NodeScreen } from '../node-screen.tsx';
@@ -151,7 +151,7 @@ export function Tree({ node }: { node: Entry }) {
         // On a phone it is in the menu, where there is room for it.
         {...(items.length > 0 && !loading && (phone ? { acts: [{ ...toggle, id: 'tree.view' }] } : { tools: <Act quiet do={toggle} /> }))}
         {...(canWrite && { main: <ActMenu main label="Add" icon={Plus} about="Add" acts={adding} on={node} /> })}
-        panel={loading || missing ? null : { name: 'Preview', narrow: 'gone', children: <NodeLook key={(one ?? node).ref} node={one ?? node} isPlace={!one} /> }}
+        panel={loading || missing ? null : { name: 'Preview', narrow: 'gone', children: <Steady id={(one ?? node).ref}><NodeLook node={one ?? node} isPlace={!one} /></Steady> }}
       >
         {missing ? <NotHere name={node.name} /> : loading ? <Loading /> : things.length === 0 ? (
           <Nothing title={`Nothing in ${node.name} yet`} {...(canWrite && { act: { label: `Files from ${device.name}`, icon: Plus, does: pick } })}>{canWrite ? (phone ? 'Pick some to start.' : 'Drop files anywhere in this window, or pick some.') : 'What people add here shows up by itself.'}</Nothing>
