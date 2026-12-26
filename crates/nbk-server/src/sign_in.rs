@@ -485,23 +485,31 @@ impl Visit {
         };
         self.door.guard.was_right(&counted);
         let stays = self.door.settings.demo;
-        let left = Arc::new(Mutex::new(Vec::new()));
+        let left = Arc::new(Mutex::new(None));
         let tell = left.clone();
         let change = Box::new(move |way: &mut WayIn| {
             if !stays {
                 way.use_code(&hash)?;
             }
-            *tell.lock().unwrap_or_else(PoisonError::into_inner) = way.codes.clone();
+            *tell.lock().unwrap_or_else(PoisonError::into_inner) = Some(way.codes.clone());
             Ok(())
         });
-        match self.door.accounts.change_way_in(&user.id, change).await {
-            Ok(()) => {
-                let left =
-                    std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
-                Ok((user, Shown::Code(left)))
+        let done = self.door.accounts.change_way_in(&user.id, change).await;
+        let left = std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
+        match (done, left) {
+            (Ok(()), left) => Ok((user, Shown::Code(left.unwrap_or_default()))),
+            // It was right, and nobody could let anybody in again without it.
+            (Err(Error::Refused { .. }), Some(_)) => {
+                let why = format!(
+                    "this code is the last way in of the only Admin, so it is not used up. On the \
+                     computer with the server, `nbk serve --let-in {}` makes a link that lets \
+                     them in",
+                    user.handle
+                );
+                Err(Error::refused(why).into())
             }
-            Err(Error::Refused { .. }) => Err(wrong_code()),
-            Err(e) => Err(e.into()),
+            (Err(Error::Refused { .. }), None) => Err(wrong_code()),
+            (Err(e), _) => Err(e.into()),
         }
     }
 

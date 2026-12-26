@@ -1,4 +1,5 @@
 use crate::client::{Client, Got, Keeps, Server, come_in};
+use nbk_core::Accounts as _;
 use nbk_server::Web;
 use serde_json::{Value, json};
 
@@ -293,6 +294,28 @@ async fn a_code_that_was_used_opens_nothing() {
     let came = came.iter().filter(|status| status.is_success()).count();
     assert_eq!(came, 1);
     assert_eq!(server.browser().post("/auth/code", code).await.status, 401);
+}
+
+/// Such as in a demo that was brought back from a backup. The code is right, and
+/// whoever has it must not hear that it is wrong.
+#[tokio::test]
+async fn the_last_way_in_of_the_only_admin_is_not_used_up() {
+    let server = Server::start().await;
+    let (_, keeps) = Client::sam(&server).await;
+    let only_one = Box::new(|way: &mut nbk_core::WayIn| {
+        way.authenticator = None;
+        way.codes.truncate(1);
+        Ok(())
+    });
+    let sam = "u-sam".parse().unwrap();
+    server.core.change_way_in(&sam, only_one).await.unwrap();
+    let code = json!({"code": keeps.codes[0]});
+    for _ in 0..2 {
+        let got = server.browser().post("/auth/code", code.clone()).await;
+        assert_eq!(got.error(), "refused");
+        let why = got.json()["message"].to_string();
+        assert!(why.contains("--let-in sam"), "{why}");
+    }
 }
 
 #[tokio::test]

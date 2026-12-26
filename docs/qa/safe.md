@@ -16,7 +16,7 @@ Done step by step on the demo of a fresh copy, on 26 December. **With a star, yo
 | Step | Do | Then |
 | --- | --- | --- |
 | SAFE-5 | In the browser as Sam, move `/booking/002 no accounts.md` to the trash. Then `nbk restore /tmp/copies --folder /tmp/again --key-file /tmp/key.txt` | "Everything is as it was at …". It says that what happened since is not in it, and that access taken away since is there again |
-| SAFE-6 | `nbk serve --folder /tmp/again --listen 127.0.0.1:4795`, and sign in there with the link of Sam that `nbk demo` printed, with 4795 in it. It is no demo, so the link works once | The same organization, and the note is in `booking`. In the demo it is still in the trash |
+| SAFE-6 | `nbk serve --folder /tmp/again --listen 127.0.0.1:4795`, and sign in there with the link of Sam that `nbk demo` printed, with 4795 in it. It is no demo, so the link works once. Dana's is refused, because it is the last way in of the only Admin. `nbk serve --let-in dana` prints another one | The same organization, and the note is in `booking`. In the demo it is still in the trash |
 | SAFE-7 | `git clone http://claude:KEY@localhost:4795/git/booking/boathouse` | The code with its history. The key of the demo works there as well, because it is the same organization |
 | SAFE-35 | `ls -ld /tmp/again` after SAFE-5 | `drwx------`: nobody else on this computer can look into it |
 | SAFE-8 | Change one letter of the key in `/tmp/key.txt`, and restore into another folder | "something was typed wrong, the end does not fit the rest". Nothing is made |
@@ -29,16 +29,16 @@ A server for S3 and one for SFTP run on your computer. Start both in a terminal 
 
 | Step | Do | Then |
 | --- | --- | --- |
-| SAFE-36 | As Sam, "Settings", "Backups", "Add a place". Choose "A bucket", address `http://127.0.0.1:9400`, bucket `harbor/backup`, and a wrong secret key | "The secret does not belong to this key" stands below that field. Nothing was added |
-| SAFE-37 | The right secret key | "The first backup is being made". The place is in the list with "On 127.0.0.1:9400, every hour", and a moment later how old it is |
+| SAFE-36 | As Dana, open the three dots of Tidewater, "Settings", and scroll to "Backups". Press "Add a place". Choose "A bucket", address `http://127.0.0.1:9400`, bucket `harbor/backup`, access key `sam`, and a wrong secret key | "The secret does not belong to this key" stands below that field. Nothing was added |
+| SAFE-37 | The right secret key, which is the password that the servers printed | "The first backup is being made". The place is in the list with "On 127.0.0.1:9400, every hour", and a moment later how old it is |
 | SAFE-38 | `nbk backup add sftp://sam@127.0.0.1:9402/copies/backup --folder DEMO` | It asks for the password and does not show it. It says which key the server shows, the same as the servers printed. "done, … written" |
 | SAFE-39 | `nbk backup list --folder DEMO`, and `grep -r "correct horse" DEMO/backup` | Both places, and the command that restores each from any computer. The password is nowhere |
 | SAFE-40 | `nbk backup check --all s3+http://sam@127.0.0.1:9400/harbor/backup --folder /tmp/nothing --key-file /tmp/key.txt` | It asks for the secret key, and all states are whole. There is no organization in that folder |
 | SAFE-41 | `nbk restore s3+http://127.0.0.1:9400/harbor/backup --user sam --folder /tmp/from-the-bucket --key-file /tmp/key.txt`, and start it as in SAFE-6 | "Everything is as it was at …", and it is |
 | SAFE-45 | Type `busy` in the terminal of the servers, then "Make one now". The same with `slow` | The backup is made, only later |
-| SAFE-46 | Type `full`, add a large file, "Make one now". Then `fine`, and "Make one now" | Settings says since when it does not work, and that the server is full. Older moments are still there. After `fine` it works again |
+| SAFE-46 | Type `full`, add a file of a few MB, "Make one now". Then `fine`, and "Make one now" | After some seconds Settings says since when it does not work, and that the server is full. Older moments are still there. After `fine` it works again |
 | SAFE-42 | End the servers, wait until the next backup is due or press "Make one now" | Within a minute Settings says since when it does not work, and that the server does not answer. An hour later everybody who runs the organization gets one notice, and no second one |
-| SAFE-43 | Start the servers again | The bucket is empty now, so it says that there is no backup there. It does not begin a new one by itself. "Change" and "Save" do |
+| SAFE-43 | Start the servers again | The bucket is empty now, so it says that there is no backup there. It does not begin a new one by itself. "Change" and "Save" do, after you say that it is you. The SFTP server shows another key than before, because it is a new one, so nothing is sent there. "Change" has that key, and without it the new one counts |
 | SAFE-44 | In the menu of a place, "Stop using it", then "Undo" | It is gone from the list, and back without asking for its password |
 
 ## Something is missing
