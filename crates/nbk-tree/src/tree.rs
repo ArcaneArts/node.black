@@ -90,7 +90,7 @@ impl Tree {
                 let why = format!("{} is turned off", person.account.name);
                 return Err(Error::refused(why));
             }
-            tree.invitation(&person.id, 1, &tree.nobody())
+            tree.invitation(&person.id, 1, &tree.nobody(), None)
         })
         .await
     }
@@ -162,7 +162,7 @@ impl Inner {
         }
         let able = |p: &&&Arc<Person>| p.account.state != UserState::Off;
         if let Some(admin) = admins.iter().find(able) {
-            return self.invitation(&admin.id, 7, &by);
+            return self.invitation(&admin.id, 7, &by, None);
         }
         if !self.nobody_came() {
             let why = "nobody here can sign in and is Admin of everything";
@@ -181,6 +181,8 @@ impl Inner {
                     zone: None,
                     zone_chosen: false,
                     invited: None,
+                    invited_by: None,
+                    maker: None,
                     connections: vec![],
                     way_in: WayIn::default(),
                     came: by.at,
@@ -204,7 +206,7 @@ impl Inner {
         let alone = self.alone();
         self.edit(&place, &by, entry.rev, to)?;
         drop(alone);
-        self.invitation(&person.id, 7, &by)
+        self.invitation(&person.id, 7, &by, None)
     }
 
     /// Names the organization and its first person, while nobody has come yet.

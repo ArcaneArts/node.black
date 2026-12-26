@@ -49,6 +49,9 @@ const PIECES: usize = 64;
 const SLOW: u64 = 1 << 20;
 /// How long to look before anybody is called slow.
 const LOOKS: Duration = Duration::from_secs(3);
+/// Whoever is waiting for more too is as slow as where it comes from, and nobody can
+/// say how slow that is. Below this in [`WAITING`] they only say so.
+const TRICKLE: u64 = 32 << 10;
 
 /// The ways to others, and what we know about them.
 #[derive(Default)]
@@ -281,8 +284,12 @@ async fn pass_on(
                 return Some(ErrorKind::TimedOut);
             }
         }
-        if whole && waited > LOOKS {
-            if pace(bytes, waited) < ways.least() {
+        let (long, least) = match whole {
+            true => (LOOKS, ways.least()),
+            false => (WAITING, TRICKLE),
+        };
+        if waited > long {
+            if pace(bytes, waited) < least {
                 ways.leave(who, AWAY);
                 return Some(ErrorKind::TimedOut);
             }

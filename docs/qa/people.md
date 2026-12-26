@@ -75,6 +75,11 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-67 | As Dana, make an avatar called `Plans` and let an AI app in to it. As Ines, open its page, press "Let a person in" at "A person" and then "Make a link", and open the link in another browser | Whoever came in is Plans. The AI is out, and Dana cannot open the folder of Plans any more |
 | WHO-68 | As Dana, on your own page, at "A person", press "Take off", and then "Take it off" | It is refused: Tidewater needs at least one Admin |
 | WHO-69 | As Sam, on a computer as in [Computers](computers.md), run the job `sleep 600`, and open a terminal. Then sign in to Helper as in WHO-65 | The job says that whoever started it cannot do that any more, and the terminal is gone. As Dana, let a new person in to Sam: they see neither, and the computer that gave a terminal to `sam` refuses them |
+| WHO-70 | As Sam, make a key for a script on Claude's page. Sign in to Helper as in WHO-65, and as Dana let a new person in to Sam. Use the key | "this was cut off". Whoever is Sam now looks after Claude, and can make a new one |
+| WHO-71 | As Ines, make an avatar and a link for a person, and do not use it. As Dana, take "avatars" away from Ines. Open the link | "This link does not work" |
+| WHO-72 | As Sam, put a note in the folder of Helper. As Ines, open Helper's page, "Let a person in", "Make a link" | It is refused. As long as the folder was empty, it was not |
+| WHO-73 | As Dana, open Lee's page and make a link for them. Look at Notices as Lee | "Dana made a link that signs somebody in as you" |
+| WHO-74 | `nbk` as Dana: give Noor's folder a limit of 1 MB with `set_quota`. As Noor, make an avatar, and upload 2 MB into its folder | It is full |
 
 ## Your own page
 

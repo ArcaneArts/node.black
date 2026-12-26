@@ -62,6 +62,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - A program that somebody starts in a terminal with `sudo` belongs to root, and can stay when they are cut off. So can one on a Mac that hides from whoever started it within a second.
+- Somebody with an account can say that their computer has any address in a private network, also one it does not have. Others who may read the same file then try to connect there, eight addresses at most, and send the start of an encrypted greeting. They never connect to anything outside of their own networks.
+- With a made-up address, somebody with an account can also find out whether a computer of somebody here is in that network, and not whose.
+- Somebody who says that they have the key of another computer keeps others from getting files from that one for five minutes. They come from the server then. Nobody gets anything wrong.
+- Whoever may read one large file that others have can hold all 64 places of a computer that gives files. Everybody else gets them from the server.
 - What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access or leave the avatar, it goes on, like something they started with SSH.
 - In a terminal, an AI can run commands and read what they print. It cannot use a program that fills the screen.
 - A terminal does not read its text aloud to somebody who cannot see it.
@@ -624,7 +628,13 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Mail that waits in the outbox goes out, also if whoever wrote it leaves the avatar before that. It belongs to the inbox, and everybody who can open that can stop it.
 - Whoever signs in to another avatar cannot take the key for encrypted vaults along. The app says so before, for any vault, because it cannot see which ones only they can open.
 - What an avatar was called in `Sam, through Claude` before there was one kind of account stays in the data, and is not shown any more.
-- Anybody can make avatars, and nothing limits how many.
+- Anybody can make avatars, and nothing limits how many. What is in them counts for whoever made them, but not in one from before that was counted.
+- When an avatar is turned on again, every browser, app and key it had is in again. If it was off because a computer was stolen, cut that one off first.
+- Two avatars can have the same name, and handles that look alike with letters of another alphabet. Where it matters, such as on the bar of a shared screen, the handle is there as well.
+- A handle that somebody gave up can be taken by anybody. What was shared stays with the one it was shared with, but an address that somebody wrote down leads to the new one.
+- Somebody who comes to an avatar sees the list of imports of the one before, with the names of the files. They cannot be run as the one before.
+- After a restore, invitations and codes on paper that were used since the backup work once more. Make new ones for whoever that is about.
+- A stranger in the same network as somebody who signs in can push out their question for a passkey, by asking hundreds of times. Trying again works.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - Through a link for anybody, a folder cannot be downloaded in one piece.

@@ -147,6 +147,22 @@ impl Everybody {
         Self { all, left, keys }
     }
 
+    /// Whose room an avatar takes up: its own, or that of whoever made it if nobody
+    /// signs in to it.
+    pub fn pays_for(&self, avatar: &NodeId) -> NodeId {
+        let mut at = avatar;
+        // Nobody was made by one that came later, so this ends. A damaged file could say
+        // so all the same.
+        for _ in 0..self.all.len() {
+            let person = self.all.get(at).filter(|person| !person.is_somebodys());
+            match person.and_then(|person| person.account.maker.as_ref()) {
+                Some(maker) if self.all.contains_key(maker) => at = maker,
+                _ => break,
+            }
+        }
+        at.clone()
+    }
+
     /// Whether somebody turned this connection off, or its whole avatar, or
     /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
@@ -974,7 +990,23 @@ impl Inner {
             let on = p.account.state != UserState::Off;
             on && invited.is_some_and(|(code, until)| *code == hash && now < *until)
         });
+        let found = found.filter(|p| self.still_invites(p));
         found.cloned().ok_or(Error::SignedOut)
+    }
+
+    /// Whether whoever made the invitation to an avatar could still make one. They
+    /// have the code, so it ends with what they connected.
+    fn still_invites(&self, person: &Person) -> bool {
+        let Some((user, through)) = &person.account.invited_by else {
+            return true;
+        };
+        let may = self
+            .myself(user, Some(through))
+            .and_then(|me| match person.is_somebodys() {
+                true => self.needs_top(&me).map(|()| true),
+                false => self.manages_users(&me),
+            });
+        may.unwrap_or(false)
     }
 }
 
@@ -1074,6 +1106,24 @@ impl Inner {
         done.map(drop)
     }
 
+    /// Somebody else signs in to an avatar from now on. What the last person connected
+    /// to the ones they looked after ends, because they still have those keys. Whoever
+    /// comes looks after them now.
+    fn end_made_by(&self, alone: &Alone<'_>, avatar: &NodeId, by: &By) -> Result<()> {
+        let theirs = |one: &Conn| one.on && one.made_by == *avatar;
+        for other in self.everybody().all.values() {
+            if other.id == *avatar || !other.account.connections.iter().any(theirs) {
+                continue;
+            }
+            self.change_account_alone(alone, &other.id, by, |account| {
+                let all = account.connections.iter_mut();
+                all.filter(|one| theirs(one)).for_each(|one| one.on = false);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     /// Takes a way in off an avatar. It ends, or it goes to another one.
     pub fn take_way_in(&self, me: &Me, ask: op::TakeWayIn, by: &By) -> Result<User> {
         let from = self.account_of(me, ask.user.as_deref(), Rights::Full)?;
@@ -1085,8 +1135,10 @@ impl Inner {
         };
         let alone = self.alone();
         // Again, now that nobody else changes who has what.
-        let from = self.person(from.id.as_str())?;
-        let to = to.map(|to| self.person(to.id.as_str())).transpose()?;
+        let me = &self.me_again(me)?;
+        let again = |one: &Person| self.account_of(me, Some(one.id.as_str()), Rights::Full);
+        let from = again(&from)?;
+        let to = to.map(|to| again(&to)).transpose()?;
         if let Some(to) = &to {
             if to.id == from.id {
                 return Err(Error::bad_input("to", "is the same avatar"));
@@ -1171,6 +1223,9 @@ impl Inner {
             self.edit_all(edits)?;
         }
         let Some(to) = to else { return Ok(()) };
+        if to.account.clone().signs_in(way.clone(), by.at) {
+            self.end_made_by(alone, &to.id, &quiet)?;
+        }
         self.arrive_at(alone, &to.id, &quiet, Some(me.id()))?;
         let done = self.change_account_alone(alone, &to.id, &quiet, |account| {
             account.invited = None;
@@ -1367,6 +1422,9 @@ impl Accounts for Tree {
             has_an_id(&mut way)?;
             tree.opens_one_account(&person.id, &way)?;
             let by = tree.nobody();
+            if person.account.clone().signs_in(way.clone(), by.at) {
+                tree.end_made_by(&alone, &person.id, &by)?;
+            }
             if !person.is_somebodys() {
                 tree.arrive_at(&alone, &person.id, &by, None)?;
             }
@@ -1495,6 +1553,8 @@ impl Inner {
             zone: None,
             zone_chosen: false,
             invited: None,
+            invited_by: None,
+            maker: Some(me.id().clone()),
             connections: vec![],
             way_in: WayIn::default(),
             came: by.at,
@@ -1624,11 +1684,31 @@ impl Inner {
             self.needs_top(me)?;
         }
         me.is_really_them()?;
-        self.invitation(&person.id, ask.days.unwrap_or(7), by)
+        let made_by = me.found_by().map(|through| (me.id().clone(), through));
+        let made = self.invitation(&person.id, ask.days.unwrap_or(7), by, made_by)?;
+        if person.is_somebodys() && person.id != *me.id() {
+            // Whoever has the link is them, so they get to know, as when somebody acts
+            // as them.
+            let text = "made a link that signs somebody in as you";
+            let tell = self.core_tells(NoticeKind::Impersonated, &person.id, text, Value::Null)?;
+            let by = By {
+                user: Some(me.id().to_string()),
+                ..self.nobody()
+            };
+            self.tell_now(&person.id, &by, vec![tell])?;
+        }
+        Ok(made)
     }
 
-    /// Whether somebody is Admin wherever an avatar was given something.
+    /// Whether somebody is Admin wherever an avatar was given something, and of what is
+    /// in its folder, if there is anything.
     fn gives_all(&self, me: &Me, user: &NodeId) -> Result<bool> {
+        let inside = self.storage.all_children(user.as_str(), None, 1);
+        if !inside.map_err(|e| self.wrong(e))?.is_empty()
+            && me.level(&self.place(user)?.0) < Some(Level::Admin)
+        {
+            return Ok(false);
+        }
         let shared = self.storage.shared_with(user.as_str());
         for (node, _) in shared.map_err(|e| self.wrong(e))? {
             let (place, _) = self.place(&stored::id(&node)?)?;
@@ -1656,13 +1736,22 @@ impl Inner {
     }
 
     /// Makes a code that lets somebody in. An earlier one stops working.
-    pub fn invitation(&self, user: &NodeId, days: u32, by: &By) -> Result<Invitation> {
+    /// `made_by` is who, and how they are found again. Nobody, if whoever runs the
+    /// server did.
+    pub fn invitation(
+        &self,
+        user: &NodeId,
+        days: u32,
+        by: &By,
+        made_by: Option<(NodeId, String)>,
+    ) -> Result<Invitation> {
         let days = i64::from(days.clamp(1, 90));
         let until = by.at + days * 24 * 60 * 60 * 1000;
         let code = ids::code()?;
         let (person, ()) = self.change_account(user, by, |account| {
             self.only_once(user, by)?;
             account.invited = Some((ids::hash_code(&code), until));
+            account.invited_by = made_by;
             Ok(())
         })?;
         let user = person.user();

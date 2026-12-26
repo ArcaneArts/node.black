@@ -376,6 +376,13 @@ fn a_restored_organization_names_what_it_lacks() {
     assert!(said.contains("no backup has it"), "{said}");
     assert!(said.contains("Lost: Tidewater/gone.md"), "{said}");
     assert!(!said.contains("kept.md"), "{said}");
+    // The same as for one that is new: nobody else on this computer looks into it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&again).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "anybody can look into it: {mode:o}");
+    }
 }
 
 /// Makes the files of an organization look as they were before they were encrypted.

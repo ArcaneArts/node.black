@@ -20,6 +20,10 @@ struct Phone {
     key: SigningKey,
     /// Whose passkey it is, once there is one. Comes from the server.
     user: Option<Value>,
+    /// How often it was used. Most phones always say 0.
+    count: u32,
+    /// Whether it asked for a finger or a PIN, and not only for a touch.
+    knows_them: bool,
 }
 
 const ID: &[u8] = b"the only passkey";
@@ -32,6 +36,8 @@ impl Phone {
             page: server.origin(),
             key: SigningKey::from_slice(&key).expect("a key"),
             user: None,
+            count: 0,
+            knows_them: true,
         }
     }
 
@@ -43,19 +49,19 @@ impl Phone {
         data.to_string().into_bytes()
     }
 
-    /// The site, that somebody was there and is who they say, and a counter
-    /// that never moves, as on most phones.
-    fn about(more: u8) -> Vec<u8> {
+    /// The site, that somebody was there and is who they say, and the counter.
+    fn about(&self, more: u8) -> Vec<u8> {
         let mut out = Sha256::digest("localhost").to_vec();
-        out.push(0x05 | more);
-        out.extend([0; 4]);
+        let them = if self.knows_them { 0x05 } else { 0x01 };
+        out.push(them | more);
+        out.extend(self.count.to_be_bytes());
         out
     }
 
     /// Makes a passkey, as `navigator.credentials.create` does.
     fn make(&mut self, ask: &Value) -> Value {
         self.user = Some(ask["publicKey"]["user"]["id"].clone());
-        let mut about = Self::about(0x40);
+        let mut about = self.about(0x40);
         about.extend([0; 16]);
         about.extend((ID.len() as u16).to_be_bytes());
         about.extend(ID);
@@ -78,7 +84,7 @@ impl Phone {
 
     /// Uses it, as `navigator.credentials.get` does.
     fn touch(&self, ask: &Value) -> Value {
-        let about = Self::about(0);
+        let about = self.about(0);
         let data = self.client_data("webauthn.get", ask);
         let mut signed = about.clone();
         signed.extend(Sha256::digest(&data));
@@ -279,6 +285,28 @@ async fn changing_ways_in_takes_somebody_who_just_showed_who_they_are() {
     let got = old.post("/auth/remove_passkey", json!({"id": id})).await;
     assert_eq!(got.error(), "not_found");
     assert_eq!(phone.sign_in(&server.browser()).await.error(), "refused");
+}
+
+/// Somebody copied a passkey out of a device that counts. The one that is behind is
+/// refused, and nobody gets in who only touched it.
+#[tokio::test]
+async fn a_copied_passkey_is_noticed() {
+    let server = Server::start().await;
+    let mut phone = Phone::new(&server);
+    phone.count = 1;
+    sam(&server, &mut phone).await;
+    let browser = server.browser();
+    phone.count = 5;
+    phone.sign_in(&browser).await.ok();
+    for behind in [5, 4, 0] {
+        phone.count = behind;
+        assert_eq!(phone.sign_in(&browser).await.error(), "refused", "{behind}");
+    }
+    phone.count = 6;
+    phone.knows_them = false;
+    assert_eq!(phone.sign_in(&browser).await.error(), "refused");
+    phone.knows_them = true;
+    phone.sign_in(&browser).await.ok();
 }
 
 /// Everybody can read whose passkey it is. Only the phone has the key.

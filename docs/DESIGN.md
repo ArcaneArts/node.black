@@ -388,8 +388,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Being Admin of somebody's folder is not being them.** Where a person signs in, only they connect something. Where nobody does, the Admins of the folder look after the avatar, and what one of them connected stops when they are not its Admin any more.
 - **No connection makes another one.** Connecting something, letting it back in, giving a key more, inviting a person and moving a way in all need somebody who [showed a moment ago](#signing-in) that it is them. An AI and a key never can. So whoever stole a key is out once it is cut off.
 - **A key can have less than its avatar:** some folders, or only Read. It hears of what is in those folders and of nothing else. With only Read it changes nothing at all, also not what is its avatar's own: it does not vote, draft, or mark anything as read. MCP has no limits. For an AI that should have less, there is another avatar.
-- **Making an avatar** is for anybody. It has nothing but its own folder, and whoever made it looks after it.
-- **Inviting** a person to an avatar takes managing avatars, and Admin of whatever that was given already. Whoever has the link can come in as it. Turning it off ends the invitation.
+- **Making an avatar** is for anybody. It has nothing but its own folder, and whoever made it looks after it. What is in it counts for the room of whoever made it, until a person signs in to it.
+- **Inviting** a person to an avatar takes managing avatars, and Admin of whatever that was given already, and of its folder if there is anything in it. Whoever has the link can come in as it. Turning it off ends the invitation.
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
 - **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
 - **What was taken out of a record stays out.** A message, an event or a row as it was is only for whoever wrote it that way and for whoever changed it from that. Nobody else gets it, also no Admin. An Admin can take the change back, and then everybody sees that. The versions of a file are for everybody who can open it.
@@ -488,7 +488,7 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 - **Passkeys** are enough by themselves, and nobody types a name. There can be as many as somebody has browsers and devices, and each opens one avatar only. A passkey remembers the ID of a way in and not of an avatar, so it still works after that way in was moved to another one. It belongs to the name of the server and needs `https`, so there are none at an address made of numbers. On `localhost` they work.
 - **An authenticator app** shows six digits that are new every half a minute. An avatar has one. It works everywhere, also where passkeys do. The clock of the phone may be half a minute off. A code works once, also after a restart.
 - **Codes to keep.** Ten, shown once, right after somebody came for the first time. Each lets them in once. They are kept as hashes.
-- **An invitation** is a link that works once. For somebody who was here before, only an Admin of the whole organization can make one.
+- **An invitation** is a link that works once. For somebody who was here before, only an Admin of the whole organization can make one, and that person hears of it. It ends when whoever made it is removed, turned off, leaves their avatar or does not manage avatars any more, because they still have the link.
 - **Whoever runs the server** can let anybody back in with `nbk serve --let-in dana`. They can read everything on it anyway. If nobody who is Admin of everything can sign in, `nbk serve` prints such a link by itself.
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
 - Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
@@ -539,6 +539,8 @@ Two things are left that an AI cannot do: what takes a passkey or a code, and ac
 **Somebody looks after an avatar that no person signs in to.** Those are the Admins of its folder, beginning with whoever made it. They connect an AI to it, and so can see what it sees. The sharing dialog names them.
 
 **When a person comes, it is theirs alone.** Nobody else can open its folder or anything in it any more, and everything that was connected to it is cut off, links for anybody as well. Otherwise whoever made the avatar, or was there before, could have left a way in for themselves. The person can let back in what they want, and then answers for it.
+
+It is the same for avatars that this one looks after. What the last person connected to those ends when another one comes, because they still have the keys. If the same person comes back, it goes on.
 
 **Taking a way in off** ends it for good, or moves it to another avatar that you look after and that has none of that kind.
 
@@ -872,7 +874,7 @@ No backup has the key in it. `nbk restore` asks for it. If only the file with th
 | `folders` | **No** | Git repositories, as Git keeps them, because Git reads them itself |
 | `texts` | **No** | What people are typing in a shared text, for the seconds until it is saved |
 | `jobs`, `programs.db` | **No** | What jobs were given, what they printed and what they left, and which program was used when |
-| `imports`, and copies for `ffmpeg` in the system's folder for temporary files | **No** | Other programs read these as files. The copy of an import has no name and is gone when it ends. The films go when the server ends. If it was killed, they stay until the system tidies up. |
+| `imports`, and copies for `ffmpeg` and Git in the system's folder for temporary files | **No** | Other programs read these as files. Only the account that the server runs as can open them. The copy of an import has no name and is gone when it ends. The films go when the server ends. If it was killed, they stay until the system tidies up. |
 | Small pictures and previews | | Never on the disk of the server. It makes them in memory each time. |
 | Devices that sync | **No** | Real files, for the programs on that computer |
 
@@ -1018,7 +1020,7 @@ This is [`nbk-near`](../crates/nbk-near/src/lib.rs) on the server and [`nbk-dire
 | Everybody only waits for those who began before them. From anybody else, only a complete file counts. | Otherwise two could wait for each other for ever |
 | Whoever gives nothing right now is asked first | With ten computers, each gets it from the one before, and nobody has to send it ten times |
 | It listens in private networks alone, not in a VPN and not between containers, and only while the server says that another computer is there | By yourself, nothing is open |
-| Who does not answer within a second or so, or is slower than half of what the server does, is left alone for five minutes | It is never slower than without this for long |
+| Who does not answer within a second or so, or is slower than half of what the server does, is left alone for five minutes. So is one that waits for the rest itself and gives next to nothing for half a minute. | It is never slower than without this for long |
 | Files below 256 KB come from the server | [Asking around takes as long](SPEED.md#straight-from-computer-to-computer) as to send them |
 
 What was on its way at the moment when access ended still arrives, 1 MB at most. The access log has everybody who got a file, whichever way it came.

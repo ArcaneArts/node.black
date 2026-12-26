@@ -1188,9 +1188,9 @@ async fn a_device_hears_that_somebody_else_lost_access() {
 
     // An account that is turned off.
     let off = json!({ "user": "lee", "on": false });
-    assert_eq!(hears("turn_user", off).await, both);
+    assert_eq!(hears("turn_avatar", off).await, both);
     let on = json!({ "user": "lee", "on": true });
-    assert_eq!(hears("turn_user", on).await, nobody);
+    assert_eq!(hears("turn_avatar", on).await, nobody);
 
     // A link for anybody.
     let link = json!({ "ref": "/work/open", "name": "for the printer" });

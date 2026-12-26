@@ -455,6 +455,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A321 | Whoever moves to another avatar looks after the one they left. Others who were Admin of its folder keep Write there. Otherwise they would suddenly be able to act as somebody they never were. |
 | A322 | "Cut off" can be taken back, and "Take off" cannot. Cutting off never asks for anything. |
 | A323 | An AI can do everything its avatar can, except what takes a passkey, and acting as somebody else, because a person has to be named for that. So it can also make a link for anybody and join a call, which it could not before S52. Beside a person it does two things less by itself: what it looked at does not count as seen, and running into a closed folder asks nobody for access. |
+| A324 | An invitation ends with whoever made it: when they are removed, turned off, leave their avatar, or do not manage avatars any more. Otherwise somebody could keep the link and come in after they were let go. |
+| A325 | What somebody connected to an avatar they look after ends when another person signs in to their own. It is what removing them does already. If the same person comes back, it goes on. |
+| A326 | Managing avatars is not enough to let somebody in to an avatar with something in its folder, unless one is Admin there. Otherwise whoever manages avatars could read what is in any that nobody signs in to. An empty one is as before. |
+| A327 | A person hears when an Admin makes a link that signs somebody in as them, as they do when somebody acts as them. |
+| A328 | What is in an avatar counts for the room of whoever made it, as long as nobody signs in to it, also through several of them. A limit would mean nothing if everybody could make another avatar. |
 
 ## Open questions
 

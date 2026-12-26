@@ -663,7 +663,7 @@ impl Visit {
     // The steps.
 
     async fn passkey(&self, _: Nothing) -> Reply {
-        let (id, ask) = self.door.passkeys.begin_use(self.page()?)?;
+        let (id, ask) = self.door.passkeys.begin_use(self.page()?, self.network())?;
         Ok(ok(&json!({"id": id, "ask": ask})))
     }
 
@@ -936,7 +936,8 @@ impl Visit {
         let page = self.page()?;
         let (user, way) = self.whose_new(it.code.as_ref()).await?;
         let passkeys = &self.door.passkeys;
-        let (id, ask) = passkeys.begin_new(page, &user, &way.id, &way.passkeys)?;
+        let from = self.network();
+        let (id, ask) = passkeys.begin_new(page, from, &user, &way.id, &way.passkeys)?;
         Ok(ok(&json!({"id": id, "ask": ask})))
     }
 
