@@ -56,10 +56,10 @@ const came = new WeakSet<Element>();
 /** A finger has moved the page here already, and nothing on it moves again. */
 let moved = false;
 let since = 0;
-/** When the last key was pressed, or 0 after a press of something. */
+/** When somebody last pressed a key that leads through a list or writes, or 0 if they
+ * have pressed something since, with the mouse, a finger or Enter. */
 let keyAt = 0;
-/** Somebody goes through a list with the keys, and what they look at just changes.
- * With Enter they go somewhere, which is after the key. */
+/** Somebody goes through a list with the keys, and what they look at just changes. */
 const goesThrough = (): boolean => keyAt > since;
 
 /** When somebody last went somewhere. */
@@ -72,7 +72,7 @@ export function arrive(still: boolean): void {
   for (const one of entrances.values()) still ? one.end() : one.again();
 }
 
-/** What this is around of. A dialog has a way of its own to come in, so only what it
+/** What the element is around. A dialog has a way of its own to come in, so only what it
  * had to wait for does. What stands beside a page changes while the page stays. */
 type Kind = 'screen' | 'beside' | 'dialog';
 const around = (kind: Kind) => (el: HTMLElement | null) => {
@@ -280,7 +280,7 @@ function partsIn(root: Element, from: readonly Element[], also: readonly Part[] 
   return fewer(out, root).sort(asRead);
 }
 
-const asRead = (a: Part, b: Part): number => Math.round((a.top - b.top) / 8) || a.left - b.left;
+const asRead = (a: Part, b: Part): number => Math.round(a.top / 8) - Math.round(b.top / 8) || a.left - b.left;
 
 const meets = (one: Edge, sight: Edge): boolean => one.bottom > sight.top && one.top < sight.bottom && one.right > sight.left && one.left < sight.right;
 const cut = (a: Edge, b: Edge): Edge => ({ top: Math.max(a.top, b.top), left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
@@ -388,7 +388,7 @@ function listen(): void {
   const over = (e: Event) => {
     if (e instanceof KeyboardEvent) {
       if (['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
-      keyAt = performance.now();
+      keyAt = ['Enter', ' '].includes(e.key) ? 0 : performance.now();
     } else if (e.type === 'pointerdown') keyAt = 0;
     for (const one of entrances.values()) one.end();
   };
