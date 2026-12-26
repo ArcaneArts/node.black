@@ -41,6 +41,8 @@ const TO_CALM: Duration = Duration::from_secs(1);
 const TO_IDLE: Duration = Duration::from_secs(10);
 /// How often to look at the clipboard, and at which screens there are.
 const SELDOM: Duration = Duration::from_secs(1);
+/// How long the clipboard may take to say for the first time what is in it.
+const FIRST_WORD: Duration = Duration::from_secs(4);
 /// How long nobody gets the screen after whoever sits there ended it.
 const PEACE: Duration = Duration::from_secs(60);
 const ENDED_IT: &str = "whoever sits at that computer ended it";
@@ -243,6 +245,7 @@ fn look(
             busy: Instant::now(),
             pointer: None,
             copied: None,
+            since: Instant::now(),
             keys: BTreeSet::new(),
             buttons: vec![],
             out: out.clone(),
@@ -288,8 +291,10 @@ struct Look {
     /// When something last changed, or was done.
     busy: Instant,
     pointer: Option<(i32, i32)>,
-    /// What was in the clipboard, so that only something new is told.
+    /// What was in the clipboard, so that only something new is told, and since when that
+    /// is watched.
     copied: Option<String>,
+    since: Instant,
     /// What is held down.
     keys: BTreeSet<String>,
     buttons: Vec<Button>,
@@ -334,6 +339,7 @@ impl Look {
         let mut seldom = Instant::now();
         // Not what was copied before they came. It could be a password.
         self.copied = self.screen.copied();
+        self.since = Instant::now();
         loop {
             let pace = match self.busy.elapsed() {
                 _ if self.eye.is_rough() => CALM,
@@ -388,11 +394,17 @@ impl Look {
             self.send(Out::Note(self.open()))?;
         }
         if self.clipboard {
-            let now = self.screen.copied();
-            if now != self.copied {
-                self.copied.clone_from(&now);
+            // Nothing can mean that some other program has it open right now. What was
+            // there before is still there then, and nothing new when it is back.
+            let new = self
+                .screen
+                .copied()
+                .filter(|now| self.copied.as_ref() != Some(now));
+            if let Some(text) = new {
+                let from_before = self.copied.is_none() && self.since.elapsed() < FIRST_WORD;
+                self.copied = Some(text.clone());
                 // Something long stays there, whole, and does not come in half.
-                if let Some(text) = now.filter(|text| text.len() <= LONGEST_COPY) {
+                if !from_before && text.len() <= LONGEST_COPY {
                     self.send(Out::Note(Said::Copied(text)))?;
                 }
             }
@@ -542,9 +554,15 @@ impl Gives for Desktop {
         if last.is_some_and(|last| last.elapsed() < PEACE) {
             return Err(format!("{ENDED_IT} a moment ago"));
         }
+        // Everybody chooses their own name, and nobody has the handle of somebody else.
+        let handle = tidy(&asked.open.who.handle);
         let who = match &*tidy(&asked.open.who.name) {
-            "" => tidy(&asked.open.who.handle),
-            name => name.chars().take(40).collect(),
+            "" => handle,
+            name if name.eq_ignore_ascii_case(&handle) => name.to_owned(),
+            name => {
+                let name: String = name.chars().take(40).collect();
+                format!("{name} ({handle})")
+            }
         };
         let does = if control { "controls" } else { "sees" };
         let row = Row::free(&self.rows);

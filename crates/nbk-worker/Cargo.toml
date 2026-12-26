@@ -37,7 +37,7 @@ webpki-roots = "1.0"
 zeroize = { workspace = true, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4.8"

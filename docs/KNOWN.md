@@ -77,6 +77,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Keys that the browser or the system keeps for itself, such as Command and Tab, do not get to the other computer. The menu of the page has three of them.
 - The bar on Linux writes what its small font does not have, such as Chinese, as boxes.
 - Whoever controls a screen can press `End it` in it as well, also in somebody else's bar.
+- Whoever controls a screen with a clipboard that is shared can paste there what was copied before they came, and see it.
+- A computer whose program somebody changed can put a text in the clipboard of whoever looks at its screen, if they share it.
+- Throwing something away on a computer needs its path, because the trash of a system takes nothing else. Somebody on that computer who swaps a folder for a link in exactly that moment decides what goes into the trash.
+- Copying a folder on a computer into a link that leads back into it puts copies in copies, until the path is too long or somebody stops it.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
 - Never run on Windows, also not the screen. Commands without a container say there that the key cannot be hidden from them.
 
@@ -106,12 +110,19 @@ What GitHub does and we do not, or not the same:
 - An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
 - An image that somebody has to sign in for needs `credentials` in the file.
 - A run that a push caused is lost if the server ends in the second between the two. The next push runs.
+- What `toJSON` gives, and a matrix that comes out of `fromJSON`, has its names in the order of the alphabet and not as they were written. So a job of such a matrix can be called `20, linux` where GitHub says `linux, 20`.
 - Two workflows that wait for each other look every ten seconds whether it is their turn.
 - Somebody whose name changes keeps their runs. What a job left in the caches of a branch that is gone stays until nobody used it for a week.
 - Caches and files on their way do not count in the storage of the repository. The files that a run leaves do.
 - The checks of a pull request are for its newest commit. Whether it still works after merging is only known then.
 - How long a step took is what the clock of the computer said.
 - A workflow is not run again by itself when its computer vanishes in the middle. The run says so, and one press runs what failed again.
+- What somebody types to start a workflow by hand is one word in a script. Several flags in one input need `env`. A script that is an input as a whole, `run: ${{ inputs.command }}`, needs `env: { RUN: ... }` and `bash -c "$RUN"`.
+- What a schedule runs can use other files of the repository, and everybody who can push to the main branch changes those. It still runs for whoever changed the file with the schedule last. Protect the main branch if that matters.
+- In the moment between a push and the first look at its workflows, a check that somebody reported by hand is the only one there. A merge in that moment counts it.
+- What the main branch keeps in a cache can be read by every branch, as at GitHub. A secret does not belong in there.
+- A script that hands a text of somebody else to one more program which runs it is recognized for the usual ones: shells, `eval`, `ssh`, `sed`, `awk`, Python, Node.js, Perl, Ruby, PHP. For others, such as `psql -c`, it is a variable in quotes and no more. Now and then the step stops where nothing would have happened.
+- A job can keep up to 10 GB of unfinished caches and files on the server for a day. With many connections at once it can be somewhat more.
 - The programs for `nbk worker github` were tried up to the point where GitHub lets one in. Nobody had a token.
 
 ## Chat

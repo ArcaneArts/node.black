@@ -428,13 +428,8 @@ impl Room {
             (&Method::PUT, Some("block")) => {
                 let id = of("blockid").unwrap_or_default();
                 let name: String = id.bytes().take(200).map(|b| format!("{b:02x}")).collect();
-                take(
-                    ask,
-                    &parts.join(format!("b{name}")),
-                    0,
-                    left(&parts, most).await?,
-                )
-                .await?;
+                let place = parts.join(format!("b{name}"));
+                take(ask, &place, 0, self.room(most).await?).await?;
             }
             (&Method::PUT, Some("blocklist")) => {
                 let list = Limited::new(ask.into_body(), 16 << 20).collect().await;
@@ -453,7 +448,7 @@ impl Room {
                 to.flush().await.map_err(wrong)?;
             }
             (&Method::PUT, None) => {
-                take(ask, &parts.join("whole"), 0, left(&parts, most).await?).await?;
+                take(ask, &parts.join("whole"), 0, self.room(most).await?).await?;
             }
             _ => return Err(Error::unsupported("this way of bringing bytes")),
         }
@@ -462,6 +457,16 @@ impl Room {
         let tag = header::HeaderValue::from_static("\"1\"");
         reply.headers_mut().insert(header::ETAG, tag);
         Ok(reply)
+    }
+
+    /// How much more this job may bring, with everything it has begun and not finished.
+    async fn room(&self, most: u64) -> Result<u64> {
+        let store = &self.inner.store;
+        let mut sum = 0;
+        for number in store.all_arriving(&self.job.id)? {
+            sum += size_of(&store.kept_parts(number)).await?;
+        }
+        Ok(most.saturating_sub(sum))
     }
 
     /// Everything of one came. Gives how large it is.
@@ -567,6 +572,7 @@ impl Room {
                     let most =
                         most.ok_or_else(|| Error::bad_input("content-range", "is too far"))?;
                     tokio::fs::create_dir_all(&parts).await.map_err(wrong)?;
+                    let most = most.min(self.room(CACHES).await?);
                     take(ask, &parts.join("whole"), from, most).await?;
                 } else {
                     self.is_here(&kept).await?;
@@ -761,13 +767,15 @@ fn say(status: StatusCode, what: &Value) -> Reply {
     reply
 }
 
-/// How much more may come, after what is there.
-async fn left(parts: &Path, most: u64) -> Result<u64> {
-    let (mut all, mut sum) = (tokio::fs::read_dir(parts).await.map_err(wrong)?, 0);
+/// How large the parts of something are together.
+async fn size_of(parts: &Path) -> Result<u64> {
+    let (Ok(mut all), mut sum) = (tokio::fs::read_dir(parts).await, 0) else {
+        return Ok(0);
+    };
     while let Some(one) = all.next_entry().await.map_err(wrong)? {
         sum += one.metadata().await.map_or(0, |about| about.len());
     }
-    Ok(most.saturating_sub(sum))
+    Ok(sum)
 }
 
 /// Writes what was sent into a file, from a byte on.

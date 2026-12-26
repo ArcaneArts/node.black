@@ -423,6 +423,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A289 | What a job pushes with its key starts no other run, as at GitHub. |
 | A290 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
 | A291 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
+| A292 | What somebody types to start a workflow by hand is a text of somebody else, like a title. Everybody with Write can press that button for the main branch, whose secrets a pull request never gets. At GitHub it becomes a part of the script. |
+| A293 | A schedule belongs to whoever last changed the file that it is in, and not only its times. It would otherwise run for one person what another one wrote. |
+| A294 | Something ready-made for a step cannot ask for secrets. It gets those that the step hands to it. |
+| A295 | A check that somebody reported by hand does not count while a job of that name waits to begin for the same commit. |
+| A296 | The bar on a screen has the handle behind the name, unless they are the same, because everybody chooses their own name. |
+| A297 | Variables for workflows are set by an Admin, like secrets. They can say on which computer a job of the main branch runs. |
 | A300 | The folder, the operations and the screens say avatar. In answers and records the field is still called `user`. Another word there would change every driver and give nobody anything. |
 | A301 | Anybody makes avatars. Whoever makes one looks after it. Otherwise "make another avatar" would mean asking an Admin each time. Letting a person in to one still takes managing avatars. |
 | A302 | About the ways in to an avatar decides whoever signs in to it, and nobody else, also not whoever runs everything. Where no person signs in, whoever looks after it decides. |

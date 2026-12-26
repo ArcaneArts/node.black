@@ -71,6 +71,17 @@ const SIGNS: [&str; 18] = [
 const LEVELS: [&[&str]; 4] = [&["||"], &["&&"], &["==", "!="], &["<", "<=", ">", ">="]];
 /// How deep an expression can go.
 const DEEPEST: usize = 100;
+/// How long a text can become, the same as at GitHub. A few functions inside of each
+/// other could otherwise make one that no computer has room for.
+pub const LONGEST: usize = 10 << 20;
+
+/// An error if a text is longer than any may be.
+pub(crate) fn fits(long: usize) -> Result<()> {
+    match long > LONGEST {
+        true => Err(format!("it comes to more than {} MB", LONGEST >> 20)),
+        false => Ok(()),
+    }
+}
 
 fn words(text: &str) -> Result<Vec<Word>> {
     let mut out = Vec::new();
@@ -599,15 +610,24 @@ fn call(name: &str, given: &[Expr], scope: &dyn Scope) -> Result<Now> {
             let between = all.get(1).map_or(",".into(), |one| shown(one));
             match all[0] {
                 Value::Array(all) => {
-                    let all: Vec<String> = all.iter().map(shown).collect();
-                    all.join(&between).into()
+                    let mut out = String::new();
+                    for (at, one) in all.iter().enumerate() {
+                        if at > 0 {
+                            out += &between;
+                        }
+                        out += &shown(one);
+                        fits(out.len())?;
+                    }
+                    out.into()
                 }
                 one => shown(one).into(),
             }
         }
         "tojson" => {
             let text = serde_json::to_string_pretty(all[0]);
-            text.map_err(|e| e.to_string())?.into()
+            let text = text.map_err(|e| e.to_string())?;
+            fits(text.len())?;
+            text.into()
         }
         "fromjson" => {
             let text = shown(all[0]);
@@ -642,6 +662,7 @@ fn format(text: &str, given: &[&Value]) -> Result<String> {
                 let one = which.parse::<usize>().ok().and_then(|at| given.get(at));
                 let one = one.ok_or_else(|| format!("format() has no value for {{{which}}}"))?;
                 out += &shown(one);
+                fits(out.len())?;
             }
             '}' => return Err("format() has a } that nothing begins".into()),
             sign => out.push(sign),

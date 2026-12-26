@@ -307,6 +307,7 @@ impl World {
                 | "get_notice_settings"
                 | "get_choices"
                 | "imports"
+                | "copies"
                 | "get_backups"
                 | "calls"
                 | "copies" => {

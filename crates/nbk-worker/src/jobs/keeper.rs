@@ -186,6 +186,10 @@ struct Launch {
     env: BTreeMap<String, String>,
     /// A folder to stay out of, if that is up to the launcher.
     hide: Option<PathBuf>,
+    /// Whether it stays who it is. A container of the same job is root, and can leave a
+    /// program in the folder of the job that makes whoever starts it root as well.
+    #[serde(default)]
+    stays: bool,
 }
 
 /// Becomes a command, with the environment that somebody chose for it.
@@ -198,7 +202,17 @@ fn launch() -> Result<()> {
     std::io::stdin()
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
-    let Launch { args, env, hide } = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let Launch {
+        args,
+        env,
+        hide,
+        stays,
+    } = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    if stays {
+        rustix::thread::set_no_new_privs(true).map_err(|e| e.to_string())?;
+    }
+    let _ = stays;
     #[cfg(target_os = "linux")]
     if let Some(hide) = &hide {
         super::fence::keep_out(hide)?;
@@ -437,6 +451,7 @@ pub(crate) fn prepared(
         args: args.to_vec(),
         env,
         hide,
+        stays: user.is_some(),
     };
     let says = serde_json::to_vec(&launch).map_err(|e| e.to_string())?;
     Ok(Prepared { command, says })

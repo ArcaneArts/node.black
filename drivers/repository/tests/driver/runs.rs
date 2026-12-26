@@ -4,6 +4,8 @@
 use super::*;
 use nbk_workflow::script::{End, Report, Script};
 
+mod attack;
+
 const CI: &str = "name: CI\non:\n  push: { branches: [main, 'fix/*'] }\n  pull_request:\n  workflow_dispatch:\n    \
                   inputs: { level: { type: choice, options: [low, high], default: low } }\n\
                   env: { ALL: '${{ secrets.NPM_TOKEN }}' }\njobs:\n  build:\n    runs-on: ubuntu-latest\n    \
@@ -775,11 +777,11 @@ async fn the_clock_runs_for_whoever_pushed_the_times() {
     );
 }
 
-/// Dana has a run that waits, times that run by the clock and a push that nobody looked
-/// at yet, and leaves the avatar. Whoever comes to it goes on with none of that.
+/// Dana has a run that waits, times that run by the clock, and a push and a pull request
+/// that nobody looked at yet, and leaves the avatar. Whoever comes to it goes on with none of that.
 #[tokio::test]
 async fn nothing_goes_on_for_whoever_comes_to_the_avatar_later() {
-    let line = "on: { push: {}, schedule: [{ cron: '0 * * * *' }] }\nconcurrency: one\n\
+    let line = "on: { push: {}, pull_request: {}, schedule: [{ cron: '0 * * * *' }] }\nconcurrency: one\n\
                 jobs: { a: { runs-on: ubuntu-latest, steps: [{ run: x }] } }";
     let rig = with(line).await;
     // The first one runs, so what Dana pushes waits for it.
@@ -793,6 +795,8 @@ async fn nothing_goes_on_for_whoever_comes_to_the_avatar_later() {
         .await
         .unwrap();
     files(&rig, "dana", "side", &[("b.txt", "1")]).await;
+    let pull = json!({ "title": "Mine", "from": "side", "into": "main" });
+    by(&rig, "dana", "open_pull", None, pull).await.unwrap();
 
     rig.is_somebody_else("dana");
     ends(&rig, "sam", "a", End::Success, &[]).await;

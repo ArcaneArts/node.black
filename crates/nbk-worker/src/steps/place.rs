@@ -123,12 +123,9 @@ impl Place {
             _ if all.is_empty() => Ok(()),
             Self::Here(here) => {
                 for (path, bytes) in all {
-                    let mut file = std::fs::OpenOptions::new();
-                    // Never through a link that a step left there.
-                    file.write(true).create_new(true);
-                    let mut file = file.open(path).map_err(|e| format!("{path}: {e}"))?;
-                    file.write_all(bytes).map_err(words)?;
-                    here.give(Path::new(path))?;
+                    // Never through a link that a step left there, in no part of the way.
+                    files::put_new(&here.top, here.below(path)?, bytes, 0o644, here.user)
+                        .map_err(|e| format!("{path}: {e}"))?;
                 }
                 Ok(())
             }
@@ -201,8 +198,8 @@ impl Place {
     pub fn folders(&self, all: &[String]) -> Result<()> {
         match self {
             Self::Here(here) => all.iter().try_for_each(|path| {
-                std::fs::create_dir_all(path).map_err(|e| format!("{path}: {e}"))?;
-                here.give(Path::new(path))
+                files::folder_below(&here.top, here.below(path)?, here.user)
+                    .map_err(|e| format!("{path}: {e}"))
             }),
             Self::Contained(it) => {
                 let mut args = vec!["exec", "--user", "0", &it.name, "sh", "-c"];
@@ -509,14 +506,10 @@ pub(super) fn unpack_here(file: &Path, to: &Path) -> Result<()> {
 }
 
 impl Here {
-    /// Lets whoever runs the steps have something.
-    fn give(&self, path: &Path) -> Result<()> {
-        #[cfg(unix)]
-        if let Some((user, group)) = self.user {
-            std::os::unix::fs::lchown(path, Some(user), Some(group)).map_err(words)?;
-        }
-        let _ = path;
-        Ok(())
+    /// A path of this job, from its folder on.
+    fn below<'a>(&self, path: &'a str) -> Result<&'a Path> {
+        let below = Path::new(path).strip_prefix(&self.top);
+        below.map_err(|_| format!("{path} is not in the folder of the job"))
     }
 }
 

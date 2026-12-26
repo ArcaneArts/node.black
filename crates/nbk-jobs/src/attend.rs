@@ -406,6 +406,9 @@ impl Inner {
                         Said::Aside { text } => {
                             let text = format!("[{}]\n", tidy(&text));
                             long += text.len() as u64;
+                            if long > MOST_PRINTED {
+                                return Err(nonsense());
+                            }
                             printed.write_all(text.as_bytes()).map_err(ours)?;
                             // Not counted, because the computer never sent it.
                         }

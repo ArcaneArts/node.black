@@ -77,14 +77,33 @@ impl Mouth {
             });
         }
         for line in self.masked(text).split('\n') {
-            // Nothing a step prints can look like one of ours.
-            let before = if line.trim_start().starts_with(SIGN) {
-                "."
-            } else {
-                ""
-            };
-            print(&format!("{before}{line}"));
+            print(&not_ours(line));
         }
+    }
+
+    /// The same for the beginning of a line that is too long to wait for its end. What
+    /// could be the first half of something hidden stays, and comes with the rest.
+    fn masked_so_far(&self, line: &[u8]) -> (String, Vec<u8>) {
+        let mut mask = Mask::new(self.hidden.iter().map(String::as_str));
+        let out = mask.next(line);
+        (String::from_utf8_lossy(&out).into_owned(), mask.end())
+    }
+}
+
+/// A line of a step that nobody can take for one of ours. The server takes out what a
+/// terminal obeys and what nobody sees, and begins a new line where the cursor goes back.
+/// So whatever has our sign in it with such things in between counts as well.
+fn not_ours(line: &str) -> String {
+    let odd = |c: char| c.is_control() && c != '\t' || !c.is_ascii() && !c.is_alphanumeric();
+    let mut signs = line.chars();
+    let has_all = SIGN.chars().all(|sign| signs.any(|c| c == sign));
+    if line.trim_start().starts_with(SIGN) {
+        format!(".{line}")
+    } else if has_all && line.contains(odd) {
+        // Our sign ends with this one, right after a letter.
+        line.replace(']', " ]")
+    } else {
+        line.to_owned()
     }
 }
 
@@ -116,8 +135,15 @@ impl Ear {
     pub fn hears(&mut self, shop: &Shop, piece: &[u8]) {
         for part in piece.split_inclusive(|b| *b == b'\n') {
             self.line.extend_from_slice(part);
-            if self.line.ends_with(b"\n") || self.line.len() > LONGEST {
+            let long = self.line.len() > LONGEST;
+            if self.line.ends_with(b"\n") || long && self.line.starts_with(b"::") {
                 self.whole(shop);
+            } else if long {
+                let line = std::mem::take(&mut self.line);
+                let mut mouth = super::hold(&shop.mouth);
+                let (text, rest) = mouth.masked_so_far(&line);
+                mouth.say(Some(self.step), &text);
+                self.line = rest;
             }
         }
     }

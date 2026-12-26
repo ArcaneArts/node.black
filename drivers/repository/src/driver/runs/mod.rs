@@ -47,6 +47,30 @@ pub async fn after(cx: &Cx, out: Outcome) -> Result<Outcome> {
     Ok(out.wake_me(LOOK, cx.now))
 }
 
+/// The names of the jobs that wait to begin for a commit.
+pub async fn waiting(cx: &Cx, commit: &str) -> Result<Vec<String>> {
+    let runs = Query::of(RUN, 0).only("commit", Is::Equal, commit).only(
+        "state",
+        Is::OneOf,
+        vec![WAITING, RUNNING],
+    );
+    let mut out = Vec::new();
+    for run in cx.all(runs).await?.iter().filter(|run| go::has_checks(run)) {
+        let jobs = Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str());
+        let jobs = cx.all(jobs).await?;
+        let jobs = jobs.iter().filter(|job| job.text("state") == WAITING);
+        out.extend(jobs.map(|job| job.text("name").to_owned()));
+    }
+    Ok(out)
+}
+
+/// Whether a job that has not begun could become a check with this name. Its combinations,
+/// and the jobs of a workflow that it uses, have more behind its own.
+pub fn is_for(job: &str, name: &str) -> bool {
+    let rest = name.strip_prefix(job);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(" (") || rest.starts_with(" / "))
+}
+
 /// Nothing about runs is written by a device. What they did would not be true, and a
 /// check that passed because somebody says so is none.
 pub fn follow(edits: &[Edit]) -> Result<()> {
@@ -483,7 +507,7 @@ async fn again(cx: &Cx, run: &Record, input: &Fields) -> Result<Outcome> {
         let once = failed && job.fields.contains_key("nth") && !caller;
         if !once {
             // Its combinations are worked out again, from the first of them.
-            for field in ["nth", "matrix"] {
+            for field in ["nth", "matrix", "foreign"] {
                 new.fields.remove(field);
             }
             if !fresh.insert(key.to_owned()) {

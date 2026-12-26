@@ -340,7 +340,7 @@ Over MCP they get the picture to look at.
 
 ### Whoever sits there
 
-- A red bar at the top says who looks, and whether they control it. It is above everything, also above a window that fills the screen. Each person who looks has their own.
+- A red bar at the top says who looks, and whether they control it. Everybody chooses their own name, so the handle is behind it if it is another one. It is above everything, also above a window that fills the screen. Each person who looks has their own.
 - `End it` in that bar ends it at once, and nobody gets the screen for a minute.
 - If the bar cannot be shown, or somebody closes it another way, nobody sees anything.
 - The bar is there before the first picture is taken.
@@ -349,7 +349,7 @@ With `control = false` in the settings, people only look. Whoever has a terminal
 
 ### The clipboard
 
-With `clipboard = true`, a text goes both ways, up to 8 KB. Only what is copied while somebody looks goes to them. What was in the clipboard before could be a password, and stays. Pictures and files do not go over. `clipboard = false` keeps both sides apart, and so does `control = false`.
+With `clipboard = true`, a text goes both ways, up to 8 KB. Only what is copied while somebody looks goes to them. What was in the clipboard before could be a password, and stays, also if the clipboard could not be read for a moment. Pictures and files do not go over. `clipboard = false` keeps both sides apart, and so does `control = false`.
 
 ### Which systems
 
@@ -403,7 +403,8 @@ This decides nearly everything else, so it comes first.
 | What may somebody with Read start? | Nothing. They cannot push, open a pull request or press the button. A run is made when its time has come, with the access that person has then, so somebody who pushed and lost Write starts nothing either. |
 | And somebody with Write? | Everything a workflow can do here, because they can push one. Write uses all of a repository, as everywhere. |
 | May somebody else let a run go on? | Yes, by pressing "Run again". From then on it is theirs, with their access. That is all there is to approving. |
-| Who does a schedule run for? | Whoever pushed the schedule to the main branch last. The page says who that is. When they lose access or leave the avatar it stops, the page says so, and somebody else can take it over. |
+| Who does a schedule run for? | Whoever last changed the file with it on the main branch. The page says who that is. When they lose access or leave the avatar it stops, the page says so, and somebody else can take it over. |
+| And a pull request that somebody changes? | Whoever did that: gave it a title or a label, or opened it again. If nobody knows who it was, nothing runs. |
 | What happens when that person loses access in the middle, or signs in to another avatar? | Its jobs end within seconds, and the run says why. Whoever comes to the avatar later does not go on with it, unless they press "Run again". |
 
 A computer in somebody's own folder takes no job of a repository that is elsewhere, unless the job names it. So nobody's laptop runs what others wrote because it happens to be connected.
@@ -414,11 +415,15 @@ Whoever pushes to a branch writes the workflow that runs there. That is so on Gi
 
 - `pull_request` runs the file **of the pull request**, on its newest commit.
 - `pull_request_target` runs the file **of the branch it goes into**, and that branch is what gets checked out. On GitHub it also gets every secret, and projects that then ran something from the pull request gave them all away. Here it gets **no secrets, and a key that only reads**.
-- A check that a protected branch needs has to be there and to pass under that name, wherever it came from. With two of the same name, both have to pass. Nobody can report one by hand that a run has reported already. A pull request can still change the file so that the check does nothing. The changed file is in the pull request for whoever reviews it, and the page of the run says that it was changed.
+- A check that a protected branch needs has to be there and to pass under that name, wherever it came from. With two of the same name, both have to pass, also two jobs of one workflow. Nobody can report one by hand that a run has reported already, and one that was reported before does not count while a job with that name still waits to begin. A pull request can still change the file so that the check does nothing. The changed file is in the pull request for whoever reviews it, and the page of the run says that it was changed.
 
 ### Secrets
 
 An Admin types them in, and nobody ever sees one again. Each says **which branches it is for**, and without a word it is only for the main one. A run gets a secret if the branch it runs for is one of those. For a pull request that is the branch it comes from. So a pull request from `fix/typo` cannot print the key that publishes the project, whatever it does to the workflow, and a branch that only changes through pull requests keeps its secrets as safe as its reviews.
+
+Variables (`vars`) are set by an Admin as well. Everybody can read them, and they decide what the workflows of the main branch do.
+
+**Something ready-made gets only the secrets that a step hands to it**, with `with` or `env`. It is code from somebody else, so it cannot ask for the others, and `secrets` is not known in there.
 
 A secret that a run does not get is empty in there, as on GitHub, and the run says which ones those were. What prints one shows `***`. Everything else about secrets is [the same as for any job](#secrets).
 
@@ -429,7 +434,7 @@ Checking out needs to read the repository. For that each try of a job gets a key
 - It works at one door, and only through the line of the computer that runs the job. That door is not on the internet. Somebody who finds the key in a log can do nothing with it. Git does not send it along when an action checks out from another server.
 - It opens this one repository and nothing else in the organization, whatever else that person can open. Not even their own unfinished work in it, because what runs may be somebody else's.
 - It is over the moment the job is.
-- It reads. `permissions: contents: write` lets it push as well, if the person has Write and the rules of the branch allow it. **`permissions` can only take away**: no word in a file gives anybody more than they have. Everything else in there has nothing to give here.
+- It reads. `permissions: contents: write` lets it push as well, if the person has Write and the rules of the branch allow it. **`permissions` can only take away**: no word in a file gives anybody more than they have, and a workflow that another one uses cannot give itself more than that one has. Everything else in there has nothing to give here.
 - What a job pushes with it starts no other run, or two workflows could keep each other going for ever.
 
 ### Text that somebody else wrote
@@ -438,7 +443,11 @@ Checking out needs to read the repository. For that each try of a job gets a key
 
 Here such a text **never becomes a part of a script**. In `bash` and `sh` it is put in a variable, and the script gets the name of that variable, in quotes that fit the place. The step does what whoever wrote it meant. In any other shell it is put in as it is if it only has letters, digits and signs that mean nothing. Otherwise the step stops, and says how to pass it as a variable.
 
-What comes from somebody else is everything in `github` that a person can type: titles, texts, names of branches and tags, messages and authors of commits. What it cannot know is a script that hands such a variable to another language, such as `node -e "… $TITLE …"`, or a step that copies it to an output.
+A variable does not help where one more program reads the text as code: `bash -c "… ${{ … }}"`, `eval`, `ssh there "…"`, `node -e`, `sed`, or a sum in `$(( … ))`. There the step stops as well.
+
+What comes from somebody else is everything in `github` that a person can type: titles, texts, names of branches and tags, messages and authors of commits, and what somebody calls themselves (`github.actor`). **Also what somebody types to start a workflow by hand**, because everybody with Write can press that button for the main branch, where the secrets are. What is chosen from a list, a number, and yes or no are not. So `run: test ${{ inputs.flags }}` gets all flags as one word. With `env: { FLAGS: … }` and `$FLAGS` they are several.
+
+Such a text stays what it is on its way through `env`, a matrix, the outputs of a job, the inputs of something ready-made and another workflow. What it cannot know is a script that writes it to `GITHUB_OUTPUT` or `GITHUB_ENV` by itself.
 
 ### Code from GitHub
 
@@ -461,7 +470,9 @@ So whoever may only run containers gets nearly every workflow of a normal projec
 
 **In a container**, a job has a container for its steps, one for each of its services, and one for each step that is a Docker action. They share a folder and a network that only they have. None of them has a folder of the computer, or a way to Docker. A workflow that asks for one of those, with `--privileged` or `/var/run/docker.sock`, does not start and says why.
 
-**What is left afterwards**: nothing, from a job in a container. The containers, the folder and the network are removed, also after a crash, at the next start of the worker. The images stay, and so do those that were built for Docker actions. On the computer itself, the folder of the job goes, and what a command put anywhere else stays, as [for any command](#without-one).
+**What a container is told** is only what is in the workflow. `options: --env NAME` without a value does not start, because Docker would take what the owner of the computer has under that name. The image of something ready-made is made from a file in its own folder, and never from another one of the computer. Each service gets as many cores and as much memory as the job, and no more.
+
+**What is left afterwards**: nothing, from a job in a container. The containers, the volumes, the folder and the network are removed, also after a crash, at the next start of the worker. A container whose programs do not answer any more is removed after a minute. The images stay, and so do those that were built for Docker actions. On the computer itself, the folder of the job goes, and what a command put anywhere else stays, as [for any command](#without-one).
 
 ### What of a workflow runs here
 
@@ -484,6 +495,8 @@ What did not: anything for Windows or a Mac, which had no computer here, and ste
 | Steps | `run` in any shell, `uses` with JavaScript, with more steps and with containers, from a project at GitHub, from this repository (`./` and `$/`) and `docker://`. `background`, `parallel`, `wait` and `cancel` |
 | Expressions | All of them, `hashFiles` as well. Its value is another one than at GitHub |
 | Around it | The files `GITHUB_ENV` and its like, commands such as `::error`, caches and artifacts with the actions that GitHub has for them, reading the repository and pull requests through its API |
+
+**How much there can be of it**: 250 jobs in a file, 256 combinations of one job, 1,000 jobs in a run with everything that it uses, 1,000 steps in a job, 100 times in a schedule and 300 patterns in a list. A text in an expression can have 10 MB, and all combinations together 8 MB. More than that stops the workflow and not the server.
 
 **What does not** is said on the page of the workflows, with the line, before anything runs, and again on each run. Some of it stops the workflow, because leaving it out would do something nobody wants. The rest only makes a difference. The list of what we know of is in [KNOWN.md](KNOWN.md#workflows).
 
@@ -601,8 +614,13 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Loses access while they control a screen | Cut off within about a second, and every key and button they held goes up |
 | Hangs up just when somebody presses `End it`, to be back at once | Nothing for a minute. The button counts |
 | Has only Read, or is not in the settings, and asks for a picture of the screen | Nothing, not even what the screens are called, and no bar appears |
+| Changes the program on their own computer to send odd pictures to whoever looks at its screen | A page that says so. A pointer that is no picture and a picture of another size than it says are not drawn |
+| Calls themselves `-e` and a script, and looks at the screen of a Mac | Their name in the bar |
 | Loses access with a job running | The job is ended within a few seconds |
 | Signs in to an avatar after somebody else | Nothing on the computers that trusted that person by name, and none of their terminals and jobs |
+| Has a job in a container whose programs never answer, or say far too much | The end of it, within a minute, and no more memory of the computer than 32 MB for what they say |
+| Writes in the records of a repository that somebody else pushed, or that a branch is somewhere else | Nothing. Only Git says that. So no workflow runs in somebody's name, and none gets the secrets of the main branch |
+| Takes back what the server wrote down about a run | Nothing. A check that failed stays |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
 | Plants a link where the program writes what a job printed, or in what a container leaves, so that it leads to the key or its settings | Nothing. The program never writes or reads a job's files through a link, in no part of a path |
 | Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |

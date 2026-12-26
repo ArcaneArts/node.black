@@ -139,13 +139,14 @@ impl Driver for Repositories {
         if look::is_look(&call.action) {
             return look::look(cx, call).await;
         }
-        let out = actions::act(cx, call).await?;
+        let out = pulls::touched(cx, actions::act(cx, call).await?);
         runs::after(cx, out).await
     }
 
-    async fn follow(&self, _: &Cx, edits: &[Edit]) -> Result<Outcome> {
+    async fn follow(&self, cx: &Cx, edits: &[Edit]) -> Result<Outcome> {
         runs::follow(edits)?;
-        Ok(Outcome::default())
+        tips::follow(edits)?;
+        runs::after(cx, pulls::by_device(cx, edits)).await
     }
 
     async fn undo(&self, cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
