@@ -80,6 +80,10 @@ These were made without you. Each can still be changed, and the third column say
 | A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
 | A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
 | A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an avatar of its own from the start |
+| A343 | Going to another week in the calendar jumps there, and its events come in one after the other | It glides there, as it did until 26 December |
+| A354 | A quick look at a file or a note counts as opening it after two seconds. Looking at mail or a chat that way marks nothing as read | It never counts, or at once |
+| A364 | A color, an emoji or a picture belongs to the thing, and everybody sees the same. Changing it takes Write | Everybody has their own |
+| A370 | A calendar has one color, for everybody | A color of your own for a calendar of somebody else, as before |
 | A305 | The key that files on disk are encrypted with lies next to them, until somebody moves it with `nbk key` | Ask for a place at the first start, and do not start without it |
 | A307 | Names, messages, calendars and the search index are not encrypted on disk | Encrypt the databases as well, which costs speed |
 | A195 | If both sides changed a file on another server, theirs keeps the name and ours stands beside it | Ours keeps the name, and theirs stands beside it |

@@ -4,11 +4,11 @@ The Everything Filesystem
 
 An organization as one tree. People, files, Git repositories, calendars and inboxes are all nodes in it, and sharing, syncing, history and logs work the same way on each. Open the tree to see everything, or open an app such as Calendar to see one kind of thing from everywhere.
 
-It starts with people, files, repositories, sync and basic documents. Other kinds are added as drivers. AIs connect over MCP, as an avatar of their own or as you.
+In it now: files with viewers for most formats, notes and Word files that several people write in, mail, calendars, chat with calls, tables and forms, Git repositories with reviews and workflows, computers with terminals and jobs, vaults for passwords, domains, automations, small apps, and folders on other servers. Each kind is a driver, and more can be added the same way. AIs connect over MCP, as an avatar of their own or as you.
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: being built.** The server runs, with files, chat, mail and sign-in in it, and the web app runs on it.
+**Status: being built.** The server, the web app, and the desktop and phone apps work and are tested on our own computers. Nobody has used it for real work yet, and [what is known not to work](docs/KNOWN.md) is written down.
 
 ```text
 rustup target add wasm32-unknown-unknown                once, for the part of the web app that is written in Rust
