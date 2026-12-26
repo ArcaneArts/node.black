@@ -404,8 +404,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A259 | An AI, a script and an automation cannot take anything back in a vault that asks (A170, A207). A person still can without proof. The core asks the driver about this for whatever is closed, also for an Admin. |
 | A260 | `nbk worker` says at its start if its folder or its settings file can be changed by others on that computer, who could then open it to themselves. It does not refuse to run, because that is the owner's to decide. |
 | A261 | The end button of one terminal ends that terminal and what it started, and leaves the person's other terminals alone. Losing access, being cut off, and `end_use` end every terminal of that person on the computer, and what they left running in ones that are over. |
-| A260 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
-| A261 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
+| A262 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
+| A263 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
+| A264 | A screen is told as what is different, as PNG and JPEG that Rust libraries make, over the line that is there already. No video codec and no WebRTC. The numbers are in [COMPUTERS.md](COMPUTERS.md#how-a-picture-gets-across). |
+| A265 | Nobody sees a screen without a bar on it that names them. If somebody there presses `End it`, nobody gets that screen for a minute. |
+| A266 | What was in the clipboard before somebody looked never goes to them. |
+| A267 | An AI may look at a screen and use it like a person with the same access. The settings of the computer say who, and there is no word of its own for AIs. |
+| A268 | Files on a computer are no nodes. They have no history, comments or place in the search, and what is on a computer and in the tree is copied and never moved into each other. |
+| A269 | What goes into the trash of a computer is in the trash of its own system. Nobody can undo it from here. |
 
 ## Open questions
 

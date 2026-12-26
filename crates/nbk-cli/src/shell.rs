@@ -416,6 +416,9 @@ impl Terminal {
             return Left::Gone;
         }
         let mut ends = std::pin::pin!(ends());
+        // Once nothing can be sent, what they said before that still arrives: often
+        // the last words of a program, and how it ended.
+        let mut deaf = false;
         loop {
             let sent = tokio::select! {
                 heard = from.next() => {
@@ -436,8 +439,12 @@ impl Terminal {
                                     print(format!("{CLEAN}\x1b[2J\x1b[H{first}").as_bytes());
                                 }
                                 Ok(Said::Taken {}) => return Left::Taken,
-                                Ok(Said::Over { code: Some(code), .. }) => return Left::Code(code),
+                                Ok(Said::Over { code: Some(code), .. }) => {
+                                    let _ = says.note(note(&Tell::Known {})).await;
+                                    return Left::Code(code);
+                                }
                                 Ok(Said::Over { why, .. }) => {
+                                    let _ = says.note(note(&Tell::Known {})).await;
                                     let why = why.unwrap_or_else(|| "it was ended".into());
                                     return Left::Over(why);
                                 }
@@ -451,7 +458,7 @@ impl Terminal {
                         Err(_) => return Left::Gone,
                     }
                 }
-                Some(typed) = self.typed.recv() => {
+                Some(typed) = self.typed.recv(), if !deaf => {
                     let (out, away) = match self.here {
                         true => self.keys.read(&typed),
                         false => (typed.clone(), false),
@@ -473,7 +480,7 @@ impl Terminal {
                     if answered.elapsed() > DEAD {
                         return Left::Gone;
                     }
-                    if asked.elapsed() > BEAT {
+                    if asked.elapsed() > BEAT && !deaf {
                         asked = Instant::now();
                         says.note(note(&Tell::Echo(0))).await
                     } else {
@@ -487,9 +494,7 @@ impl Terminal {
                     return Left::Code(OURS);
                 }
             };
-            if sent.is_err() {
-                return Left::Gone;
-            }
+            deaf |= sent.is_err();
         }
     }
 }

@@ -4,8 +4,12 @@
 #[cfg(unix)]
 mod attack;
 #[cfg(unix)]
+mod files;
+#[cfg(unix)]
 mod jobs;
 mod joining;
+#[cfg(unix)]
+mod screen;
 #[cfg(unix)]
 mod terminal;
 mod working;

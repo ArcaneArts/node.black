@@ -18,6 +18,8 @@ export { download, actsOn, useNodeActs } from './node-acts.tsx';
 export { CallButton, CallStrip, useCallAt, useCalls } from './call/call.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
+export { askWhereToCopy, saidOf } from './copying.ts';
+export { FileOn } from './file-on.tsx';
 export { type PathLinks, pathLinks, pathsIn } from './paths.ts';
 export { AddSshKey } from './ssh-key.tsx';
 export { askWhen, soon } from './when.tsx';

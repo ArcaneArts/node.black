@@ -58,17 +58,53 @@
 | COMP-30 | Let somebody with Write have a terminal (`to` in the settings), and let them start `sleep 600 &`. Take their access away | Their terminal closes within a second or two and says "access was taken away". The `sleep` is gone |
 | COMP-31 | As the same person, before that: `cat` the file `key` in the folder of the worker | "Operation not permitted" |
 
+## Files
+
+| Step | Do | Then |
+| --- | --- | --- |
+| COMP-32 | On the page of the computer, `Files`, and into a folder | It looks like any folder. Pictures, text, code, PDF, films and sound open |
+| COMP-33 | Drop a few files on it, one of them over 1 GB. Pull the network of the computer for 20 seconds in the middle | It stops and goes on. The file is there once, whole, and not before |
+| COMP-34 | Rename something, move it, and move it to the trash | It is in the trash of that computer, where its own system can put it back |
+| COMP-35 | `Copy to` on a folder with a few hundred files, into the tree. Go somewhere else in the app | It goes on, and says at the end how many files it was |
+| COMP-36 | `Copy to` on a folder in the tree, onto the computer | The same |
+| COMP-37 | In a folder that is given: `ln -s /etc out`, and open `out` in the app | It is there, dimmed, and cannot be opened |
+| COMP-38 | `nbk ls` of the folder that `nbk worker` has its own in | It is not in the list, and neither is the one with `-jobs` at its end |
+| COMP-39 | Set `folders = [{ path = "~/Pictures", change = false }]` | Within a second only that folder is there, and nothing in it can be changed |
+| COMP-40 | On a Mac, open `~/Documents` or `~/Desktop` for the first time | If macOS does not allow it, it says where its owner does that |
+
+## Screen
+
+Use a computer that is yours, and sit where you can see both.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| COMP-41 | On the page of the computer, `Screen` | Its screen is there, sharp. On that computer, a red bar at the top says "Sam controls this screen" |
+| COMP-42 | On a Mac, the first time | It says what macOS does not allow yet, and where to change that. After that, open the page again, and it works |
+| COMP-43 | Type a few lines with capitals, `@`, `[`, `~` and umlauts, also with another keyboard layout there | Every sign is the one you typed |
+| COMP-44 | Scroll a long page, drag a window, play a film | The first two are smooth and sharp. The film is rough, and sharp within a second after `Pause` |
+| COMP-45 | Copy a text there and paste it here, then the other way round | It goes over. What was copied there before you came does not |
+| COMP-46 | With two screens, pick the other one | It is there, and the mouse is in the right place on it |
+| COMP-47 | Fill the screen there with a film or a game | The bar is still above it |
+| COMP-48 | Press `End it` over there | It ends here at once and says who ended it. `Try again` works after a minute |
+| COMP-49 | Open it on a second device as well | There are two bars, one below the other, and both can be read |
+| COMP-50 | On a phone: pinch, drag, tap a small button, hold and move a window, two fingers to scroll, and the keyboard | The pointer goes where you want it. The keys above the keyboard work |
+| COMP-51 | Hold Shift, and pull the network of this device | Within about a minute the Shift key is up over there |
+| COMP-52 | Set `control = false` | You still see it, and nothing you do changes anything |
+| COMP-53 | Ask an AI that has Write to open a program there and tell you what it sees | It looks, clicks and types. The bar has its name |
+| COMP-54 | Let a Mac's display fall asleep, and open `Screen` | It wakes up, and you see it |
+
 ## Trying to get out
 
 | Step | Do | Then |
 | --- | --- | --- |
-| COMP-32 | Let somebody run commands. Start `cd ..; rm -f printed; ln -s "$PWD/../../w1/key" printed; echo tried` (point it at the worker's `key`), with `--run` | The job's output shows `tried` and no part of the key. The key on the computer is unchanged |
-| COMP-33 | A container job with `--keep dir --keep dir/x` where the script makes `dir` a link that leads outside `/work`, such as to your home | What is outside is unchanged, and the link is not among what came back |
-| COMP-34 | Open two terminals. In one, press its end button (or `~` `.` and end it) | That terminal ends. The other goes on, and anything you left running with `nohup` elsewhere goes on |
-| COMP-35 | `chmod 666 /tmp/w1/settings.toml`, then `nbk worker --folder /tmp/w1 run` | It says at its start that the settings can be changed by others, and goes on running |
-| COMP-36 | Start `sleep 600` with `--tries 2`. Find the worker and its child, and `kill -9` both. Start the worker again with `run` | The `sleep` is gone within seconds of the start, and the page shows a second try, not two that run at once |
+| COMP-55 | Let somebody run commands. Start `cd ..; rm -f printed; ln -s "$PWD/../../w1/key" printed; echo tried` (point it at the worker's `key`), with `--run` | The job's output shows `tried` and no part of the key. The key on the computer is unchanged |
+| COMP-56 | A container job with `--keep dir --keep dir/x` where the script makes `dir` a link that leads outside `/work`, such as to your home | What is outside is unchanged, and the link is not among what came back |
+| COMP-57 | Open two terminals. In one, press its end button (or `~` `.` and end it) | That terminal ends. The other goes on, and anything you left running with `nohup` elsewhere goes on |
+| COMP-58 | `chmod 666 /tmp/w1/settings.toml`, then `nbk worker --folder /tmp/w1 run` | It says at its start that the settings can be changed by others, and goes on running |
+| COMP-59 | Start `sleep 600` with `--tries 2`. Find the worker and its child, and `kill -9` both. Start the worker again with `run` | The `sleep` is gone within seconds of the start, and the page shows a second try, not two that run at once |
 
 ## Never tested
 
 - Windows, and a computer that sleeps for a night.
+- The screen of a real Mac, COMP-42 and COMP-54 above all.
 - A server behind a proxy of a hosting company.

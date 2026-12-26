@@ -1457,6 +1457,114 @@ answers! {
         pub r#use: String,
     }
 
+    /// A picture of a screen.
+    struct ScreenShot {
+        /// What all the screens are called.
+        pub screens: Vec<String>,
+        /// Which one this is.
+        pub screen: usize,
+        /// How wide the picture is, in dots.
+        pub width: u32,
+        /// How high.
+        pub height: u32,
+        /// The picture, as a PNG in Base64.
+        pub picture: String,
+        /// What is missing over there, such as something that macOS does not allow yet.
+        pub lacks: Option<String>,
+    }
+
+    /// Something to do with the mouse or the keyboard of a computer.
+    #[serde(tag = "do", rename_all = "snake_case")]
+    enum ScreenAct {
+        /// Presses a button of the mouse at a place, and lets go of it.
+        Click {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// `left`, `middle` or `right`. Left out, the left one.
+            button: Option<String>,
+            /// How many times, such as 2. Left out, once.
+            times: Option<u32>,
+        },
+        /// Only moves the mouse there.
+        Move {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+        },
+        /// Holds the left button, and moves the mouse to another place.
+        Drag {
+            /// Where it begins, from the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// Where it ends, from the left.
+            to_x: i32,
+            /// From the top.
+            to_y: i32,
+        },
+        /// Turns the wheel over a place.
+        Scroll {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// How many steps down, or up if it is less than 0.
+            down: i32,
+        },
+        /// Types a text.
+        Type {
+            /// The text.
+            text: String,
+        },
+        /// Presses a key, or several at once.
+        Press {
+            /// Such as `Enter`, `Control+c` or `Alt+Shift+Tab`.
+            keys: String,
+        },
+        /// Waits.
+        Wait {
+            /// So many milliseconds, 10,000 at most.
+            milliseconds: u32,
+        },
+    }
+
+    /// Something that is copied.
+    struct Copying {
+        /// Its ID.
+        pub id: String,
+        /// The names of what is copied.
+        pub names: Vec<String>,
+        /// The folder it goes to.
+        pub to: Ref,
+        /// What that is called.
+        pub to_name: String,
+        /// Whether it goes on.
+        pub busy: bool,
+        /// How many files are there already.
+        pub files: u64,
+        /// How many bytes were copied.
+        pub bytes: u64,
+        /// What is on its way right now.
+        pub now: Option<String>,
+        /// What was left out, and why. The first hundred.
+        pub left_out: Vec<LeftOut>,
+        /// Why it ended before everything was copied.
+        pub why: Option<String>,
+        /// When it began.
+        pub at: Time,
+    }
+
+    /// Something that could not be copied.
+    struct LeftOut {
+        /// Its path, from what was copied.
+        pub path: String,
+        /// Why.
+        pub why: String,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {

@@ -60,8 +60,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A terminal does not read its text aloud to somebody who cannot see it.
 - Somebody who types in a terminal over a slow line sees each letter once it came back.
 - A picture that a program prints in a terminal is not shown.
+- A file on a computer that only the server can make readable, such as a Word file, a table or an archive, has to be copied into the tree first. Of a table the text is shown.
+- A text on a computer is read in the app and not changed there. `nbk put`, or a copy, does that.
+- A folder on a computer cannot be downloaded in one piece. `Copy to` brings it into the tree, and `nbk cp` as well.
+- Folders on a computer that somebody looks at are asked for again every ten seconds, because nobody says when something changed.
+- Names on a computer that the tree does not allow, such as one with an invisible sign, are left out when copying, and it says so.
+- What is being copied is only known until the server is started again. Then it stops, and what was copied stays.
+- Whoever has a terminal without being in `full` can read the files of jobs that run on that computer at the same time.
+- The screen of a Mac was never seen here, and neither its bar nor its mouse and keyboard were tried. The bar's script compiles, and that is all. The same goes for waking a display that sleeps.
+- The screen of a desktop with Wayland is not shown.
+- A film on a screen takes two to five times what a video would. Everything else takes about the same.
+- Sound does not come over with a screen.
+- Only text up to 8 KB goes from one clipboard to the other.
+- On a Mac and on Windows, the pointer is always an arrow in the app, whatever it is over there. If a Mac does not allow control, it is not shown at all.
+- Keys that the browser or the system keeps for itself, such as Command and Tab, do not get to the other computer. The menu of the page has three of them.
+- The bar on Linux writes what its small font does not have, such as Chinese, as boxes.
+- Whoever controls a screen can press `End it` in it as well, also in somebody else's bar.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
-- Never run on Windows. Commands without a container say there that the key cannot be hidden from them.
+- Never run on Windows, also not the screen. Commands without a container say there that the key cannot be hidden from them.
 
 ## Chat
 

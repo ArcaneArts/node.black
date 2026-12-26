@@ -104,7 +104,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
           )}
         </>
       )}
-      panel={{
+      panel={node.facts.no_comments === true ? null : {
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
           <>

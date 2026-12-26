@@ -389,6 +389,32 @@ export type Contents = {
   text: string | null;
 };
 
+/** Something that is copied. */
+export type Copying = {
+  /** When it began. */
+  at: number;
+  /** Whether it goes on. */
+  busy: boolean;
+  /** How many bytes were copied. */
+  bytes: number;
+  /** How many files are there already. */
+  files: number;
+  /** Its ID. */
+  id: string;
+  /** What was left out, and why. The first hundred. */
+  left_out: LeftOut[];
+  /** The names of what is copied. */
+  names: string[];
+  /** What is on its way right now. */
+  now: string | null;
+  /** The folder it goes to. */
+  to: Ref;
+  /** What that is called. */
+  to_name: string;
+  /** Why it ended before everything was copied. */
+  why: string | null;
+};
+
 /** A node, by name. */
 export type Crumb = {
   /** Its name. */
@@ -1072,6 +1098,14 @@ export type Label = {
   old: number;
 };
 
+/** Something that could not be copied. */
+export type LeftOut = {
+  /** Its path, from what was copied. */
+  path: string;
+  /** Why. */
+  why: string;
+};
+
 /** Access levels, lowest first. */
 export type Level = "read" | "write" | "admin";
 
@@ -1717,6 +1751,71 @@ export type Said = {
    * moment.
    */
   who?: Who | null | undefined;
+};
+
+/** Something to do with the mouse or the keyboard of a computer. */
+export type ScreenAct = {
+  /** `left`, `middle` or `right`. Left out, the left one. */
+  button?: string | null | undefined;
+  do: "click";
+  /** How many times, such as 2. Left out, once. */
+  times?: number | null | undefined;
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "move";
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "drag";
+  /** Where it ends, from the left. */
+  to_x: number;
+  /** From the top. */
+  to_y: number;
+  /** Where it begins, from the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "scroll";
+  /** How many steps down, or up if it is less than 0. */
+  down: number;
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "type";
+  /** The text. */
+  text: string;
+} | {
+  do: "press";
+  /** Such as `Enter`, `Control+c` or `Alt+Shift+Tab`. */
+  keys: string;
+} | {
+  do: "wait";
+  /** So many milliseconds, 10,000 at most. */
+  milliseconds: number;
+};
+
+/** A picture of a screen. */
+export type ScreenShot = {
+  /** How high. */
+  height: number;
+  /** What is missing over there, such as something that macOS does not allow yet. */
+  lacks: string | null;
+  /** The picture, as a PNG in Base64. */
+  picture: string;
+  /** Which one this is. */
+  screen: number;
+  /** What all the screens are called. */
+  screens: string[];
+  /** How wide the picture is, in dots. */
+  width: number;
 };
 
 /** The settings of a node. */
@@ -3583,6 +3682,54 @@ export interface Operations {
     };
     answer: OpenTerminal[];
   };
+  /** Takes a picture of the screen of a computer. Whoever sits there sees that somebody looks. Over MCP you get to see it. */
+  see_screen: {
+    input: {
+      /** The computer. */
+      ref: Target;
+      /** Which screen, if there are several. Left out, 0, which is the first. */
+      screen?: number | undefined;
+    };
+    answer: ScreenShot;
+  };
+  /** Uses the mouse and the keyboard of a computer, and takes a picture of what came of it. Whoever sits there sees that somebody does, and can end it. */
+  use_screen: {
+    input: {
+      /**
+       * What to do, one after the other. Places are dots of the picture that
+       * `see_screen` gives.
+       */
+      acts: ScreenAct[];
+      /** The computer. */
+      ref: Target;
+      /** Which screen, if there are several. Left out, 0, which is the first. */
+      screen?: number | undefined;
+    };
+    answer: ScreenShot;
+  };
+  /** Copies files and folders, with everything in them: from a computer into the tree, from the tree to a computer, or anywhere else you may write. It goes on by itself, and `copies` says how far it is. A name that is taken gets a number. */
+  copy: {
+    input: {
+      /** What to copy. You need Read there, and Write for what is on a computer. */
+      from: Target[];
+      /** The folder to copy it to. You need Write there. */
+      to: Target;
+    };
+    answer: Copying;
+  };
+  /** What you are copying from this device, and what you copied in the last hour. */
+  copies: {
+    input: { [none: string]: never };
+    answer: Copying[];
+  };
+  /** Stops copying. What was copied already stays. */
+  stop_copy: {
+    input: {
+      /** Its ID. */
+      id: string;
+    };
+    answer: Done;
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -3712,5 +3859,10 @@ export const OPERATIONS = {
   run_job_again: { does: 'changes', body: 'none' },
   run_command: { does: 'changes', body: 'none' },
   terminals: { does: 'looks', body: 'none' },
+  see_screen: { does: 'looks', body: 'none' },
+  use_screen: { does: 'changes', body: 'none' },
+  copy: { does: 'changes', body: 'none' },
+  copies: { does: 'looks', body: 'none' },
+  stop_copy: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

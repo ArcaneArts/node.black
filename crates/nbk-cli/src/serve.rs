@@ -472,7 +472,9 @@ impl Place {
             core: Arc::new(jobs.clone()),
             dials: dials.clone(),
             clock,
+            folder: folder.join("hands"),
         });
+        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
         Ok(House {
             tree,
             store,

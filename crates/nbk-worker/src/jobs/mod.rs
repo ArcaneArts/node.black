@@ -61,6 +61,13 @@ const NOBODY: (u32, u32) = (65534, 65534);
 
 type Which = (String, u32);
 
+/// Where the jobs of a computer have their folders.
+pub(crate) fn folder_of(home: &Home) -> PathBuf {
+    let mut beside = home.path().file_name().unwrap_or_default().to_os_string();
+    beside.push("-jobs");
+    home.path().with_file_name(beside)
+}
+
 /// Runs jobs.
 pub struct Jobs(Arc<Here>);
 
@@ -138,10 +145,7 @@ impl Jobs {
     /// first, and what had ended by itself is kept for the server.
     pub async fn open(home: &Home, program: PathBuf, say: Say) -> Result<Self> {
         // Next to our own folder and not in it, because nobody gets to see that.
-        let name = home.path().file_name().unwrap_or_default().to_os_string();
-        let mut beside = name;
-        beside.push("-jobs");
-        let folder = home.path().with_file_name(beside);
+        let folder = folder_of(home);
         if !folder.is_dir() {
             new_folder(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }

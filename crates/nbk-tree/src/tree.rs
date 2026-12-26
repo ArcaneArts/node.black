@@ -513,7 +513,13 @@ impl Inner {
             | Op::JobOutput(_)
             | Op::StopJob(_)
             | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
-            Op::RunCommand(_) | Op::Terminals(_) => {
+            Op::RunCommand(_)
+            | Op::Terminals(_)
+            | Op::SeeScreen(_)
+            | Op::UseScreen(_)
+            | Op::Copy(_)
+            | Op::Copies(_)
+            | Op::StopCopy(_) => {
                 return Err(Error::unsupported("using computers"));
             }
 

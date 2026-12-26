@@ -169,7 +169,11 @@ export class Session {
       if (asked !== undefined) this.delay = this.#now() - asked;
       for (const tell of this.#told) tell();
     } else if (said.taken) this.#stop({ at: 'taken' });
-    else if (said.over) this.#stop({ at: 'over', ...said.over });
+    else if (said.over) {
+      // Until we say so it is kept, for whoever has not heard it.
+      this.#line?.note({ known: {} });
+      this.#stop({ at: 'over', ...said.over });
+    }
   }
 
   #over({ problem, why }: { problem?: { message: string; wrong: { error: string } }; why?: string }) {
