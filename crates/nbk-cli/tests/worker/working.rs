@@ -277,6 +277,11 @@ impl Computer {
         self.0.hear(what)
     }
 
+    /// Its number, to end it in a way of one's own.
+    pub fn pid(&self) -> u32 {
+        self.0.child.id()
+    }
+
     /// Whether it can run containers.
     pub fn has_containers(house: &House, at: &str) -> bool {
         let about = json!({ "ref": format!("{at}#about/it") });

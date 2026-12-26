@@ -139,6 +139,11 @@ impl Home {
         self.write("people.json", &text)
     }
 
+    /// What others with an account on this computer can change, if there is something.
+    pub fn open_to_others(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// Keeps a second program out. They would throw each other off the line for
     /// ever.
     pub fn alone(&self) -> Result<Alone> {

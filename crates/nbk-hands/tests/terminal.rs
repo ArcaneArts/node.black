@@ -267,3 +267,57 @@ async fn whoever_loses_access_does_not_get_the_answer_of_a_command() {
         Err(Error::NotFound { .. } | Error::NoAccess { .. })
     ));
 }
+
+/// Whoever wrote the settings of a computer wins, also over an Admin. An Admin who
+/// acts as somebody is not them, and the computer could not know.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admin_who_acts_as_somebody_does_not_get_their_terminal() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("sam", "write").await;
+    let only_sam = "[terminal]\nto = [\"sam\"]\nfull = [\"sam\"]\nshell = \"/bin/sh\"\n";
+    let computer = stage.computer(only_sam).await;
+    let at = &computer.at;
+    let mut it = stage.open(&sam, at, shell()).await.unwrap();
+    types(&it, "echo secret-$((1 + 1))\n").await;
+    sees(&mut it, "secret-2").await;
+    let id = id_of(&it);
+
+    let acting = nbk_core::Caller {
+        user: sam.user.clone(),
+        really: Some(stage.dana.user.clone()),
+        ..stage.dana.clone()
+    };
+    // It is Dana who acts as Sam, and otherwise that works.
+    stage.ok(&acting, "get", json!({ "ref": at })).await;
+    for ask in [shell(), again(&id), json!({ "run": { "run": "id" } })] {
+        let not = stage.open(&acting, at, ask).await.unwrap_err();
+        assert!(matches!(not, Error::Refused { .. }), "{not}");
+    }
+    let run = json!({ "ref": at, "run": "echo hello" });
+    for (op, ask) in [("run_command", run), ("terminals", json!({ "ref": at }))] {
+        let not = stage.run(&acting, op, ask).await.unwrap_err();
+        assert!(matches!(not, Error::Refused { .. }), "{op}: {not}");
+    }
+    // Sam noticed nothing.
+    types(&it, "echo still-$((1 + 1))\n").await;
+    assert!(!sees(&mut it, "still-2").await.contains("taken"));
+}
+
+/// An ID for a request belongs to what it asked for. The same one for another
+/// computer is another request.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_answer_of_one_computer_is_not_given_for_another() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("sam", "write").await;
+    let computer = stage.computer(SETTINGS).await;
+    let ask = json!({ "ref": computer.at, "run": "echo from-the-first" });
+    let ran = stage.run_as(&sam, "run_command", ask, Some("r1")).await;
+    assert_eq!(ran.unwrap()["out"], "from-the-first\n");
+    let new = json!({ "in": "/work", "name": "another", "kind": "computer" });
+    let other = stage.ok(&stage.dana, "create", new).await["entry"]["ref"].clone();
+    let ask = json!({ "ref": other, "run": "echo from-the-second" });
+    let not = stage.run_as(&sam, "run_command", ask, Some("r1")).await;
+    assert!(matches!(not, Err(Error::Unavailable { .. })), "{not:?}");
+}

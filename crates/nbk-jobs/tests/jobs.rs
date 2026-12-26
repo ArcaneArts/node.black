@@ -759,3 +759,186 @@ async fn a_node_that_acts_for_somebody_starts_jobs_for_them_and_no_longer_than_t
     let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
     assert!(matches!(ended, Ok(Err(Line::Stopped(_)))), "{ended:?}");
 }
+
+/// The same request again gives the same job. Whoever lost their access to it in
+/// between learns nothing from that.
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_again_shows_nothing_to_somebody_who_lost_access() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.make("/", "other", "folder").await;
+    for folder in ["/work", "/other"] {
+        stage.share(folder, "sam", "write").await;
+    }
+    let ask = async |folder: &str| {
+        let ask = json!({ "ref": folder, "run": "x", "title": "hush" });
+        let request = nbk_core::Request {
+            op: nbk_core::Op::parse("start_job", ask).unwrap(),
+            id: Some("one-and-the-same".into()),
+        };
+        stage.jobs.run(&sam, request).await
+    };
+    ask("/work").await.unwrap();
+    stage.unshare("/work", "sam").await;
+    let again = ask("/other").await;
+    assert!(matches!(again, Err(Error::NotFound { .. })), "{again:?}");
+}
+
+/// Where a page ends is said without a number that counts the jobs of everybody.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_of_jobs_does_not_tell_how_many_others_there_are() {
+    let stage = Stage::new().await;
+    let lee = stage.person("Lee").await;
+    stage.share("/work", "lee", "read").await;
+    stage.make("/", "secret", "folder").await;
+    let mut ids = Vec::new();
+    for folder in ["/work", "/secret", "/secret", "/work", "/secret", "/work"] {
+        let ask = json!({ "ref": folder, "run": "x" });
+        ids.push((folder, stage.start(&stage.dana, ask).await));
+    }
+    let (mut after, mut seen) = (Value::Null, Vec::new());
+    loop {
+        let ask = json!({ "limit": 1, "after": after });
+        let page = stage.ok(&lee, "jobs", ask).await;
+        let items = page["items"].as_array().unwrap();
+        seen.extend(items.iter().map(|it| it["id"].as_str().unwrap().to_owned()));
+        after = page["next"].clone();
+        let Some(next) = after.as_str() else { break };
+        assert!(next.parse::<u64>().is_err(), "{next} is a number");
+    }
+    let visible = ids.iter().rev().filter(|(folder, _)| *folder == "/work");
+    let visible: Vec<_> = visible.map(|(_, id)| id.clone()).collect();
+    assert_eq!(seen, visible);
+    // One that Lee cannot see is the same as one that never was.
+    let hidden = json!({ "after": ids[1].1 });
+    let never = json!({ "after": "0123456789abcdef01234567" });
+    let hidden = stage.run(&lee, "jobs", hidden).await;
+    assert!(hidden.is_err());
+    assert_eq!(hidden, stage.run(&lee, "jobs", never).await);
+}
+
+/// Somebody waits with many jobs for a computer that is never there.
+#[tokio::test(flavor = "multi_thread")]
+async fn jobs_that_fit_nowhere_do_not_hold_up_the_others() {
+    let stage = Stage::new().await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    for _ in 0..210 {
+        let ask = json!({ "run": "x", "tags": ["no-such-tag"] });
+        stage.start(&stage.dana, ask).await;
+    }
+    let id = stage.start(&stage.dana, json!({ "run": "y" })).await;
+    assert_eq!(computer.take().await.which.job, id);
+}
+
+/// What a computer gives back takes room here, also what is empty.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_cannot_give_back_files_without_an_end() {
+    let stage = Stage::new().await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    let ask = json!({ "run": "x", "keep": ["dist"] });
+    let id = stage.start(&stage.dana, ask).await;
+    let have = computer.take().await;
+    let over = Said::Over(Ended {
+        code: Some(1),
+        ..Ended::default()
+    });
+    have.stream.out.note(&over).await.unwrap();
+    for number in 0..10_100 {
+        let path = format!("dist/{number}");
+        let file = Said::File { path, bytes: 0 };
+        if have.stream.out.note(&file).await.is_err() {
+            break;
+        }
+    }
+    let _ = have.stream.out.note(&Said::Done).await;
+    let job = stage.soon(&id, |job| job["state"] == "failed").await;
+    assert_eq!(job["why"], "the computer said something nobody understands");
+}
+
+/// The button next to what goes on at a computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_has_write_at_the_computer_can_end_a_job_there() {
+    let stage = Stage::new().await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    let ask = json!({ "run": "x", "tries": 5, "wait": 0 });
+    let id = stage.start(&stage.dana, ask).await;
+    let mut have = computer.take().await;
+    let at = json!({ "ref": computer.at });
+    let uses = stage.ok(&stage.dana, "programs", at).await[0]["uses"].clone();
+    let end = json!({ "ref": computer.at, "id": uses[0]["id"] });
+    stage.ok(&stage.dana, "end_use", end).await;
+    let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
+    assert_eq!(ended, Ok(Err(Line::Stopped("Dana ended it".into()))));
+    let job = stage.soon(&id, |job| job["state"] == "stopped").await;
+    assert_eq!(job["why"], "Dana ended it");
+}
+
+/// A second computer joins in the place of the first, which has a job. That the
+/// second does not have it says nothing about the first.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_computer_in_its_place_cannot_speak_for_the_one_before() {
+    let stage = Stage::new().await;
+    let mut first = stage.computer("/work", "box", hello(8)).await;
+    let ask = json!({ "run": "x", "tries": 2, "wait": 0 });
+    stage.start(&stage.dana, ask).await;
+    let _have = first.take().await;
+    let at = first.at.clone();
+    let mut second = stage.joins_at(&stage.dana, at, hello(8)).await;
+    // The first ends it by itself a minute after it was thrown out.
+    assert!(second.is_idle().await);
+    stage.wait(GRACE + 5_000);
+    assert_eq!(second.take().await.which.turn, 2);
+}
+
+/// A computer is back and does not go on with a job that it still has, such as
+/// because too much is open there at once. It has to end first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_a_computer_still_has_is_ended_before_it_runs_again() {
+    let stage = Stage::new().await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    let ask = json!({ "run": "x", "tries": 2, "wait": 0 });
+    let id = stage.start(&stage.dana, ask).await;
+    let which = computer.take().await.which.clone();
+    let mut computer = stage.back(stage.vanishes(computer).await, vec![which]).await;
+    let soon = Duration::from_secs(20);
+    let (_, ask, stream) = computer.asked(soon).await.unwrap();
+    assert!(matches!(ask, Ask::Attach { .. }), "{ask:?}");
+    stream.stop("too many things are open at once");
+    let (_, ask, stream) = computer.asked(soon).await.unwrap();
+    assert_eq!(
+        ask,
+        Ask::Drop {
+            job: id.clone(),
+            turn: 1
+        }
+    );
+    // It takes its time to end.
+    assert!(computer.is_idle().await);
+    stream.out.note(&Said::Yes).await.unwrap();
+    stream.out.end().await.unwrap();
+    assert_eq!(computer.take().await.which.turn, 2);
+}
+
+/// An Admin who acts as somebody is not them, and gets nothing that a computer gives
+/// to them alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admin_who_acts_as_somebody_starts_nothing_as_them() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "write").await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    let acting = nbk_core::Caller {
+        user: sam.user.clone(),
+        really: Some(stage.dana.user.clone()),
+        ..stage.dana.clone()
+    };
+    let ask = json!({ "ref": "/work", "run": "id" });
+    let not = stage.run(&acting, "start_job", ask.clone()).await;
+    assert!(matches!(not, Err(Error::Refused { .. })), "{not:?}");
+    let id = stage.start(&sam, ask).await;
+    computer.take().await.end(0).await;
+    stage.soon(&id, |job| job["state"] == "done").await;
+    let again = stage.run(&acting, "run_job_again", json!({ "id": id })).await;
+    assert!(matches!(again, Err(Error::Refused { .. })), "{again:?}");
+    assert!(computer.is_idle().await);
+}

@@ -6,15 +6,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A computer that is there, and its folder.
-struct Ready {
-    house: House,
-    at: String,
-    computer: Computer,
-    folder: PathBuf,
+pub struct Ready {
+    pub house: House,
+    pub at: String,
+    pub computer: Computer,
+    pub folder: PathBuf,
     _above: tempfile::TempDir,
 }
 
-fn ready() -> Ready {
+pub fn ready() -> Ready {
     ready_with(Computer::join)
 }
 
@@ -35,19 +35,19 @@ fn ready_with(join: impl Fn(&House, &Path, &str) -> Computer) -> Ready {
     }
 }
 
-fn is_over(job: &Value) -> bool {
+pub fn is_over(job: &Value) -> bool {
     job["state"] != "running" && job["state"] != "waiting"
 }
 
 /// How many programs run right now with this in their arguments. Every test uses a
 /// number of its own.
-fn running(what: &str) -> usize {
+pub fn running(what: &str) -> usize {
     let found = Command::new("pgrep").args(["-f", what]).output().unwrap();
     String::from_utf8(found.stdout).unwrap().lines().count()
 }
 
 /// A number that no other test has, to tell its programs apart.
-fn number() -> String {
+pub fn number() -> String {
     let mut bytes = [0_u8; 4];
     getrandom::fill(&mut bytes).unwrap();
     format!("{}", 100_000_000 + u32::from_le_bytes(bytes) % 800_000_000)

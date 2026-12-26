@@ -60,6 +60,10 @@ fn write(folder: &Path, settings: &str) {
 
 impl Both {
     async fn new(settings: &str) -> Self {
+        Self::with(settings, |worker| worker).await
+    }
+
+    async fn with(settings: &str, more: impl FnOnce(Worker) -> Worker) -> Self {
         let folder = tempfile::tempdir().unwrap();
         write(folder.path(), settings);
         let home = Home::open(folder.path()).unwrap();
@@ -75,6 +79,7 @@ impl Both {
             .iter()
             .filter(|name| **name != what::DESKTOP)
             .fold(worker, |worker, name| worker.giving(name, Arc::new(Echo)));
+        let worker = more(worker);
         let (here, there) = Pipe::pair();
         tokio::spawn(async move { worker.on(there).await });
         let Ok(nbk_link::Coming::Back(shaken)) = shake::answer(here, &server).await else {
@@ -266,4 +271,136 @@ fn two_programs_do_not_share_a_folder_and_nobody_else_reads_it() {
     home.leave().unwrap();
     assert!(home.joined().unwrap().is_none());
     assert!(Rules::open(&home).is_ok());
+}
+
+/// A folder with these settings, and whoever decides by them.
+fn rules(settings: &str) -> (tempfile::TempDir, Home, Rules) {
+    let folder = tempfile::tempdir().unwrap();
+    write(folder.path(), settings);
+    let home = Home::open(folder.path()).unwrap();
+    let rules = Rules::open(&home).unwrap();
+    (folder, home, rules)
+}
+
+/// An ID in the settings is there because it never belongs to anybody else. People
+/// can call themselves anything, also like that.
+#[test]
+fn somebody_who_is_called_like_an_id_is_not_whoever_has_it() {
+    let id = "n3f8k2m9x0v7q1wz";
+    let settings = format!("[terminal]\nto = [\"{id}\"]\nfull = [\"{id}\"]\n");
+    let (_folder, _, rules) = rules(&settings);
+    let thief = Open {
+        who: Who {
+            id: "n000000000000000".into(),
+            handle: id.into(),
+            name: "Dana".into(),
+        },
+        ..open(what::TERMINAL, "x")
+    };
+    assert!(rules.may(&thief).is_err());
+    let dana = Open {
+        who: Who {
+            id: id.into(),
+            handle: "dana".into(),
+            name: "Dana".into(),
+        },
+        ..open(what::TERMINAL, "x")
+    };
+    assert!(rules.may(&dana).unwrap().full);
+}
+
+/// Two parts of the program look at the same file, and each remembers people. What
+/// one of them knows must not be lost when the other writes.
+#[test]
+fn whoever_was_here_is_remembered_by_all_of_the_program() {
+    let settings = "[terminal]\nto = [\"dana\", \"lee\"]\n";
+    let (_folder, home, one) = rules(settings);
+    let other = Rules::open(&home).unwrap();
+    one.may(&open(what::TERMINAL, "dana")).unwrap();
+    other.may(&open(what::TERMINAL, "lee")).unwrap();
+    // After a start of the program, somebody else is called Dana.
+    let later = Rules::open(&home).unwrap();
+    let mut thief = open(what::TERMINAL, "dana");
+    thief.who.id = "id-thief".into();
+    let why = later.may(&thief).unwrap_err();
+    assert!(why.contains("somebody else"), "{why}");
+    // Also not in the part that did not see the first one.
+    assert!(other.may(&thief).is_err());
+}
+
+/// The server gives a job up while the line is broken, such as because somebody
+/// stopped it. Once the computer is back, it says that the job has to end, and
+/// nobody in particular asks for that.
+#[test]
+fn a_job_that_nobody_wants_any_more_can_be_ended_by_nobody() {
+    let (_folder, _, rules) = rules(SAM);
+    let nobody = |ask: Value| Open {
+        what: what::JOBS.into(),
+        who: Who::default(),
+        ask,
+    };
+    let drop = json!({ "do": "drop", "job": "j1", "turn": 1 });
+    assert!(rules.may(&nobody(drop.clone())).is_ok());
+    let attach = json!({ "do": "attach", "job": "j1", "turn": 1, "have": 0 });
+    assert!(rules.may(&nobody(attach)).is_err());
+    let start = json!({ "do": "start", "job": "j1", "turn": 1, "spec": { "run": "x" } });
+    assert!(rules.may(&nobody(start)).is_err());
+    let terminal = Open {
+        what: what::TERMINAL.into(),
+        ..nobody(drop)
+    };
+    assert!(rules.may(&terminal).is_err());
+}
+
+/// Whoever has other accounts on this computer could give themselves everything.
+#[cfg(unix)]
+#[test]
+fn a_file_that_others_can_change_is_said_and_not_kept_quiet() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let (folder, home, _) = rules(SAM);
+    let file = home.settings();
+    set(folder.path(), 0o700);
+    set(&file, 0o600);
+    assert_eq!(home.open_to_others(), None);
+    set(&file, 0o666);
+    assert_eq!(home.open_to_others(), Some(file.clone()));
+    // A link, to a file that others can change.
+    let elsewhere = folder.path().join("elsewhere.toml");
+    std::fs::rename(&file, &elsewhere).unwrap();
+    symlink(&elsewhere, &file).unwrap();
+    assert_eq!(home.open_to_others(), Some(file.clone()));
+    set(&elsewhere, 0o644);
+    assert_eq!(home.open_to_others(), None);
+    // The folder itself, where they could put another file in its place.
+    set(folder.path(), 0o777);
+    assert_eq!(home.open_to_others(), Some(home.path().to_owned()));
+}
+
+/// The settings change while the line is broken, and the server asks for the rest of
+/// something once it is back. It is refused, and must not go on without anybody
+/// knowing.
+#[tokio::test]
+async fn what_is_refused_later_is_ended_as_well() {
+    struct Told(tokio::sync::mpsc::UnboundedSender<String>);
+    #[async_trait]
+    impl Gives for Told {
+        async fn give(&self, _: Asked, _: &mut Stream) -> Result<(), String> {
+            Ok(())
+        }
+        async fn closed(&self, open: &Open, _why: &str) {
+            let _ = self.0.send(open.who.handle.clone());
+        }
+    }
+    let (told, mut hears) = tokio::sync::mpsc::unbounded_channel();
+    let both = Both::with(SAM, |worker| worker.giving(what::JOBS, Arc::new(Told(told)))).await;
+    write(both.folder.path(), "[jobs]\nto = [\"sam\"]\n");
+    let refused = async {
+        while both.ask(open(what::JOBS, "dana")).await.is_err_and(|why| !why.contains("does not give")) {}
+    };
+    let _ = timeout(Duration::from_secs(5), refused).await;
+    let closed = timeout(Duration::from_secs(5), hears.recv()).await;
+    assert_eq!(closed, Ok(Some("dana".into())));
 }
