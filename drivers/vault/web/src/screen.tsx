@@ -93,14 +93,17 @@ export default function VaultScreen({ node, at }: KindScreen) {
     { id: 'vault.file', label: 'A file that opens it', icon: FileKey, fits: () => state.sealed !== undefined, not: () => not, does: () => askToKeepFile(session, node.name, day, false) },
   ] : [];
 
-  const one = isOpen && !onlyVariables ? items.find((it) => it.id === chosen) : undefined;
-  const group = isOpen && !onlyVariables && chosen?.startsWith('section:') ? items.filter((it) => it.seen.sort === 'variable' && sectionOf(it.seen) === chosen.slice(8)) : [];
+  const one = isOpen && !onlyVariables ? items.find((it) => it.id === chosen && it.seen.sort !== 'variable') : undefined;
+  // By the first of them, because the address goes to the server and stays in the
+  // browser, and what a section is called may be nobody's business.
+  const first = isOpen && !onlyVariables ? items.find((it) => it.id === chosen && it.seen.sort === 'variable') : undefined;
+  const group = first ? items.filter((it) => it.seen.sort === 'variable' && sectionOf(it.seen) === sectionOf(first.seen)) : [];
   const split = isOpen && items.length > 0 && !onlyVariables;
   const phone = width === 'phone';
   return (
     <NodeScreen
       node={node} at={at} acts={acts} room={split ? 'full' : 'normal'}
-      {...(split && phone && (one || group.length > 0) && { title: one ? node.name : chosen?.slice(8) ?? '', back: { to: address(node), name: node.name } })}
+      {...(split && phone && (one || group.length > 0) && { title: node.name, back: { to: address(node), name: node.name } })}
       main={isOpen && !(phone && chosen) ? <ActMenu main label="Add" icon={Plus} about="Add" acts={adds} on={node} /> : undefined}
       tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lock() }} /> : undefined}
       strip={isOpen && state.sealed ? <Asks session={session} sealed={state.sealed} can={can} /> : undefined}
@@ -108,7 +111,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
     >
       {covered ? <Nothing icon={Lock} title={node.name} />
         : state.at === 'opening' ? <Loading />
-        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
+        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }} {...(state.older && { others: [{ label: 'It was brought back from a backup', does: () => void session.believe() }] })}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
         : state.at === 'no-key' ? <NoKey session={session} hasFile={state.hasFile} name={node.name} />
         : state.at === 'waiting' ? <Waiting session={session} state={state} name={node.name} />
         : items.length === 0 ? <Nothing icon={KeyRound} title="Nothing in it yet" {...(can && { act: { label: state.asks ? 'Add a sign-in' : 'Add a variable', icon: Plus, does: () => askEntry(session, state.asks ? 'login' : 'variable', []) } })}>Add what you have to keep, or bring in what another password manager exported.</Nothing>
@@ -140,9 +143,10 @@ function Entries({ items, chosen, onOpen }: { items: readonly Item[]; chosen: st
     const found = seek ? items.filter((one) => fits(one.seen, seek)) : items;
     const variables = new Map<string, number>();
     for (const one of found) if (one.seen.sort === 'variable') variables.set(sectionOf(one.seen), (variables.get(sectionOf(one.seen)) ?? 0) + 1);
+    const first = (section: string) => items.find((one) => one.seen.sort === 'variable' && sectionOf(one.seen) === section)?.id ?? section;
     return [
       ...found.filter((one) => one.seen.sort !== 'variable').map((one): Row => ({ id: one.id, name: one.seen.title, note: about(one.seen), sort: one.seen.sort, section: sectionOf(one.seen) })),
-      ...[...variables].map(([section, many]): Row => ({ id: `section:${section}`, name: section, note: count(many, 'variable'), sort: 'variable', section: NAMES.variable.many })),
+      ...[...variables].map(([section, many]): Row => ({ id: first(section), name: section, note: count(many, 'variable'), sort: 'variable', section: NAMES.variable.many })),
     ];
   }, [items, seek]);
   const draw = useCallback((row: Row): Thing => ({ id: row.id, name: row.name, note: row.note, icon: ICONS[row.sort] }), []);

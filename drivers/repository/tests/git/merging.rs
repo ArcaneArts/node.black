@@ -15,6 +15,7 @@ fn merge<'a>(repo: &Repo, from: &str, how: How, by: &'a Person, solved: &'a [Sol
         by,
         message: "Bring it in\n\nBody",
         solved,
+        turned: false,
         why: "test",
     }
 }
@@ -323,8 +324,8 @@ fn conflicts_are_solved_by_choosing() {
         let main = repo.find("main").unwrap();
         // One is missing.
         let solved = [Solved {
-            at: None,
             edits: edits.clone(),
+            ..Solved::default()
         }];
         let still = repo
             .merge(&merge(&repo, "side", how, &by, &solved))
@@ -334,14 +335,17 @@ fn conflicts_are_solved_by_choosing() {
 
         edits.push(edit("both added ü", "both\n"));
         let sneaky = [Solved {
-            at: None,
             edits: [edits.clone(), vec![edit("quiet", "changed")]].concat(),
+            ..Solved::default()
         }];
         assert!(
             repo.merge(&merge(&repo, "side", how, &by, &sneaky))
                 .is_err()
         );
-        let solved = [Solved { at: None, edits }];
+        let solved = [Solved {
+            edits,
+            ..Solved::default()
+        }];
         let Merged::Done(done) = repo
             .merge(&merge(&repo, "side", how, &by, &solved))
             .unwrap()
@@ -389,6 +393,7 @@ fn a_rebase_is_solved_commit_by_commit() {
             path: path("a"),
             to: Content::Bytes(text.into()),
         }],
+        ..Solved::default()
     };
 
     let mut solved = Vec::new();
@@ -483,4 +488,316 @@ fn only_one_of_two_merges_at_once_happens() {
         "{results:?}"
     );
     whole(&repo);
+}
+
+/// Nine lines, of which two can be others.
+fn nine(four: &str, last: &str) -> String {
+    format!("line 1\nline 2\nline 3\n{four}\nline 5\nline 6\nline 7\nline 8\n{last}\n")
+}
+
+/// Conflicts that Git describes with names and contents of its own: both sides
+/// gave a file another name and changed the same line of it, a folder where the
+/// other side has a file, a link where the other side has a text, links, a last
+/// line without an end, and letters in an old encoding.
+fn odd(lab: &Lab) -> Work {
+    let long = nine("line 4", "line 9");
+    let work = lab.work("work");
+    work.write("moved", &long);
+    work.write("gone", "g1\ng2\ng3\ng4\n");
+    work.write("thing", "x\n");
+    work.write("endless", "a\nb\nc");
+    work.write("latin", b"caf\xe9\n2\n3\n4\nend\n");
+    work.write("tool", "#!/bin/sh\necho one\n");
+    work.git(["add", "-A"]);
+    work.git(["update-index", "--chmod=+x", "tool"]);
+    work.git(["commit", "-q", "-m", "base"]);
+    work.git(["checkout", "-q", "-f", "-b", "side"]);
+    work.git(["mv", "moved", "moved there"]);
+    work.write("moved there", nine("line 4 theirs", "line 9 theirs"));
+    work.git(["mv", "gone", "gone there"]);
+    work.git(["rm", "-q", "thing"]);
+    std::fs::create_dir(work.folder.join("thing")).unwrap();
+    work.write("thing/inner", "in\n");
+    work.write("endless", "a\nb\ntheirs");
+    work.write("latin", b"caf\xe9 theirs\n2\n3\n4\nend\n");
+    work.write("tool", "#!/bin/sh\necho theirs\n");
+    work.write("kinds", "a text\n");
+    std::os::unix::fs::symlink("theirs", work.folder.join("link")).unwrap();
+    work.commit("side");
+    work.git(["checkout", "-q", "-f", "main"]);
+    work.git(["mv", "moved", "moved here"]);
+    work.write("moved here", nine("line 4 ours", "line 9"));
+    work.git(["rm", "-q", "gone"]);
+    work.write("thing", "x changed\n");
+    work.write("endless", "a\nb\nours");
+    work.write("latin", b"caf\xe9 ours\n2\n3\n4\nend\n");
+    work.write("tool", "#!/bin/sh\necho ours\n");
+    std::os::unix::fs::symlink("somewhere", work.folder.join("kinds")).unwrap();
+    std::os::unix::fs::symlink("ours", work.folder.join("link")).unwrap();
+    work.commit("main");
+    work
+}
+
+fn all(take: Take) -> Solved {
+    Solved {
+        rest: Some(take),
+        ..Solved::default()
+    }
+}
+
+/// Every file with what is in it.
+fn files(repo: &Repo, commit: Id) -> Vec<(String, String)> {
+    let names = ask(
+        repo,
+        [
+            "-c",
+            "core.quotepath=off",
+            "ls-tree",
+            "-r",
+            "-z",
+            "--format=%(objectmode) %(path)",
+            &commit.to_string(),
+        ],
+    );
+    let names = names.split('\0').filter(|name| !name.is_empty());
+    let read = |line: &str| {
+        let (_, name) = line.split_once(' ').unwrap();
+        let entry = repo.entry(commit, &path(name)).unwrap();
+        String::from_utf8_lossy(&repo.read(entry.id, 1000).unwrap()).into_owned()
+    };
+    names.map(|line| (line.to_owned(), read(line))).collect()
+}
+
+#[test]
+fn a_side_is_taken_whatever_kind_of_conflict_it_is() {
+    let lab = Lab::new();
+    let work = odd(&lab);
+    let by = person("Dana");
+    for (take, turned) in [
+        (Take::Ours, false),
+        (Take::Theirs, false),
+        (Take::Ours, true),
+    ] {
+        let repo = lab.import(&format!("{take:?} {turned}"), &work);
+        let (main, side) = (repo.find("main").unwrap(), repo.find("side").unwrap());
+        // Turned, the answers are about the other direction, and so is the
+        // result.
+        let into = if turned { "side" } else { "main" };
+        let merge = Merge {
+            into,
+            seen: if turned { side } else { main },
+            from: if turned { main } else { side },
+            turned,
+            ..merge(&repo, "side", How::Merge, &by, &[])
+        };
+        assert!(matches!(repo.merge(&merge).unwrap(), Merged::Conflicts(_)));
+        let solved = [all(take)];
+        let merge = Merge {
+            solved: &solved,
+            ..merge
+        };
+        let Merged::Done(done) = repo.merge(&merge).unwrap() else {
+            panic!()
+        };
+        assert_eq!(repo.commit(done).unwrap().parents[0], merge.seen);
+        let found = files(&repo, done);
+        let found: Vec<_> = found.iter().map(|(a, b)| (&a[..], &b[..])).collect();
+        let kept = format!("100644 thing~{main}");
+        let ours = nine("line 4 ours", "line 9 theirs");
+        let theirs = nine("line 4 theirs", "line 9 theirs");
+        let expected = match take {
+            Take::Ours => vec![
+                ("100644 endless", "a\nb\nours"),
+                ("120000 kinds", "somewhere"),
+                ("100644 latin", "caf\u{fffd} ours\n2\n3\n4\nend\n"),
+                ("120000 link", "ours"),
+                // What only the other side changed is in it.
+                ("100644 moved here", &ours[..]),
+                // A folder has its name.
+                ("100644 thing/inner", "in\n"),
+                (&kept[..], "x changed\n"),
+                ("100755 tool", "#!/bin/sh\necho ours\n"),
+            ],
+            _ => vec![
+                ("100644 endless", "a\nb\ntheirs"),
+                ("100644 gone there", "g1\ng2\ng3\ng4\n"),
+                ("100644 kinds", "a text\n"),
+                ("100644 latin", "caf\u{fffd} theirs\n2\n3\n4\nend\n"),
+                ("120000 link", "theirs"),
+                ("100644 moved there", &theirs[..]),
+                ("100644 thing/inner", "in\n"),
+                ("100755 tool", "#!/bin/sh\necho theirs\n"),
+            ],
+        };
+        assert_eq!(found, expected, "{take:?}");
+        whole(&repo);
+    }
+}
+
+#[test]
+fn a_file_that_both_renamed_shows_what_each_has() {
+    let lab = Lab::new();
+    let repo = lab.import("code", &odd(&lab));
+    let (main, side) = (repo.find("main").unwrap(), repo.find("side").unwrap());
+    let Check::Conflicts(found) = repo.check_merge(main, side, How::Merge, &[]).unwrap() else {
+        panic!()
+    };
+    let get = |name: &str| {
+        let mut all = found.files.iter();
+        all.find(|c| c.paths.contains(&path(name))).unwrap()
+    };
+    let moved = get("moved here");
+    let real = |commit, name| repo.entry(commit, &path(name)).unwrap().id;
+    assert_eq!(moved.ours.as_ref().unwrap().id, real(main, "moved here"));
+    assert_eq!(moved.theirs.as_ref().unwrap().id, real(side, "moved there"));
+    let choice = |base: &str, ours: &str, theirs: &str| Part::Choice {
+        base: base.into(),
+        ours: ours.into(),
+        theirs: theirs.into(),
+    };
+    assert_eq!(
+        moved.parts.as_ref().unwrap()[..],
+        [
+            Part::Settled("line 1\nline 2\nline 3\n".into()),
+            choice("line 4\n", "line 4 ours\n", "line 4 theirs\n"),
+            Part::Settled("line 5\nline 6\nline 7\nline 8\nline 9 theirs\n".into()),
+        ]
+    );
+    assert_eq!(
+        get("endless").parts.as_ref().unwrap()[1],
+        choice("c", "ours", "theirs"),
+    );
+    // Nothing could be written back as it was.
+    assert_eq!(get("latin").parts, None);
+    assert_eq!(get("link").parts, None);
+}
+
+#[test]
+fn one_side_or_both_for_a_file_and_the_rest_at_once() {
+    let lab = Lab::new();
+    let repo = lab.import("code", &fight(&lab));
+    let by = person("Dana");
+    let solved = |takes: &[(&str, Take)], rest| {
+        [Solved {
+            takes: takes
+                .iter()
+                .map(|(name, take)| (path(name), *take))
+                .collect(),
+            rest,
+            ..Solved::default()
+        }]
+    };
+    let try_it = |solved: &[Solved]| repo.merge(&merge(&repo, "side", How::Merge, &by, solved));
+    // Something is still open, something is not in conflict, and there is no
+    // both of what is no text.
+    let some = solved(&[("text", Take::Both)], None);
+    assert!(matches!(try_it(&some).unwrap(), Merged::Conflicts(_)));
+    let sneaky = solved(&[("quiet", Take::Ours)], Some(Take::Ours));
+    assert!(matches!(try_it(&sneaky), Err(Error::BadInput { .. })));
+    let no_text = solved(&[("binary", Take::Both)], Some(Take::Ours));
+    assert!(matches!(try_it(&no_text), Err(Error::BadInput { .. })));
+
+    let some = solved(
+        &[
+            ("text", Take::Both),
+            ("both added ü", Take::Both),
+            // Any of its names will do.
+            ("renamed", Take::Theirs),
+            ("deleted there", Take::Theirs),
+        ],
+        Some(Take::Ours),
+    );
+    let Merged::Done(done) = try_it(&some).unwrap() else {
+        panic!()
+    };
+    let found = files(&repo, done);
+    let found: Vec<_> = found.iter().map(|(a, b)| (&a[7..], &b[..])).collect();
+    assert_eq!(
+        found,
+        [
+            ("binary", "\0ours"),
+            ("both added ü", "same\nours\ntheirs\n"),
+            ("marks", "<<<<<<< not a mark\nours\n=======\n>>>>>>> none\n"),
+            ("quiet", "no conflict\n"),
+            ("renamed there", "one\ntwo\nthree\nfour\nfive\n"),
+            (
+                "text",
+                "top\nours\ntheirs\nbottom\n\n1\n2\n3\n4\n5\n6\n7\nend theirs\n"
+            ),
+        ]
+    );
+    whole(&repo);
+}
+
+/// Contents that are not there would leave a folder that points at nothing.
+#[test]
+fn an_answer_with_contents_that_do_not_exist_is_refused() {
+    let lab = Lab::new();
+    let repo = lab.import("code", &fight(&lab));
+    let by = person("Dana");
+    let main = repo.find("main").unwrap();
+    for id in ["1".repeat(40), main.to_string()] {
+        let solved = [Solved {
+            edits: vec![Edit {
+                path: path("binary"),
+                to: Content::Known(EntryKind::File, id.parse().unwrap()),
+            }],
+            rest: Some(Take::Ours),
+            ..Solved::default()
+        }];
+        assert!(
+            repo.merge(&merge(&repo, "side", How::Merge, &by, &solved))
+                .is_err()
+        );
+        assert_eq!(repo.find("main").unwrap(), main);
+    }
+    whole(&repo);
+}
+
+/// Thousands of files in conflict are named at once, and only some are read.
+#[test]
+fn very_many_conflicts_are_taken_apart_in_pages() {
+    let lab = Lab::new();
+    let work = lab.work("work");
+    let all_at_once = |text: &str| {
+        for n in 0..1500 {
+            work.write(&format!("f{n:04}"), format!("top\n{text}\n"));
+        }
+        work.commit(text);
+    };
+    all_at_once("base");
+    work.git(["checkout", "-q", "-b", "side"]);
+    all_at_once("theirs");
+    work.git(["checkout", "-q", "main"]);
+    all_at_once("ours");
+    let repo = lab.import("code", &work);
+    let (main, side) = (repo.find("main").unwrap(), repo.find("side").unwrap());
+    let within = |within| repo.check_merge_within(main, side, How::Merge, &[], within);
+    let Check::Conflicts(found) = within(10..13).unwrap() else {
+        panic!()
+    };
+    assert_eq!(found.files.len(), 1500);
+    let cut = |c: &Conflict| c.parts.is_some();
+    let cut: Vec<_> = (0..1500).filter(|n| cut(&found.files[*n])).collect();
+    assert_eq!(cut, [10, 11, 12]);
+
+    // And one short answer is enough for all of them.
+    let by = person("Dana");
+    let solved = [Solved {
+        takes: vec![(path("f0700"), Take::Both)],
+        rest: Some(Take::Theirs),
+        ..Solved::default()
+    }];
+    let start = std::time::Instant::now();
+    let merged = repo.merge(&merge(&repo, "side", How::Merge, &by, &solved));
+    let Merged::Done(done) = merged.unwrap() else {
+        panic!()
+    };
+    println!("1,500 conflicts were solved in {:?}", start.elapsed());
+    let read = |name: &str| {
+        let id = repo.entry(done, &path(name)).unwrap().id;
+        String::from_utf8(repo.read(id, 100).unwrap()).unwrap()
+    };
+    assert_eq!(read("f0700"), "top\nours\ntheirs\n");
+    assert_eq!(read("f1499"), "top\ntheirs\n");
 }

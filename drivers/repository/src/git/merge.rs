@@ -5,9 +5,12 @@ use super::compare::is_binary;
 use super::objects::Objects;
 use super::run::{Pieces, word};
 use super::scratch::Scratch;
-use super::{Commit, Edit, EntryKind, Error, Id, Person, RefChange, Repo, RepoPath, Result};
+use super::{
+    Commit, Content, Edit, EntryKind, Error, Id, Person, RefChange, Repo, RepoPath, Result,
+};
 use gix_object::bstr::ByteSlice;
 use serde::{Deserialize, Serialize};
+use std::ops::Range;
 use std::path::Path;
 
 /// Files bigger than this are not taken apart when they are in conflict.
@@ -47,18 +50,37 @@ pub struct Merge<'a> {
     pub message: &'a str,
     /// Answers to conflicts that came up before.
     pub solved: &'a [Solved],
+    /// The answers are about bringing `seen` into `from`, so `ours` is what
+    /// comes in. The commit is the same. Not for a rebase.
+    pub turned: bool,
     /// Noted down with the move of the branch, see [`moves`](Repo::moves).
     pub why: &'a str,
 }
 
-/// The answer to a conflict: what the files should be. Every path in
-/// [`Conflict::paths`] has to be in one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The answer to a conflict: what the files should be, or which side to take.
+/// With files, every path in [`Conflict::paths`] has to be in one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Solved {
     /// In a rebase, the commit where it came up. See [`Conflicts::at`].
     pub at: Option<Id>,
     /// The files.
     pub edits: Vec<Edit>,
+    /// A side for all of a conflict, named by any of its paths.
+    pub takes: Vec<(RepoPath, Take)>,
+    /// A side for every conflict that nothing else is said about.
+    pub rest: Option<Take>,
+}
+
+/// What stays where both changed the same. What only one of them changed stays
+/// either way, as far as it is text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Take {
+    /// What the branch has.
+    Ours,
+    /// What comes in.
+    Theirs,
+    /// One after the other. Only for text.
+    Both,
 }
 
 /// How a merge ended.
@@ -111,8 +133,28 @@ pub struct Conflict {
     pub ours: Option<Side>,
     /// The file in what comes in.
     pub theirs: Option<Side>,
-    /// For text, the file cut into what is settled and what is not.
+    /// For text, the file cut into what is settled and what is not. There is no
+    /// choice in it if only the name is in conflict.
     pub parts: Option<Vec<Part>>,
+}
+
+impl Conflict {
+    /// Its name without what Git put behind it, because the two sides could not
+    /// both have it: `notes` for `notes~4f0c…`.
+    fn plain(&self, side: &Side) -> RepoPath {
+        let is_plain = |path: &&RepoPath| {
+            let rest = side.path.as_bytes().strip_prefix(path.as_bytes());
+            // `~` and the commit it is from.
+            rest.and_then(|rest| rest.strip_prefix(b"~"))
+                .and_then(|rest| rest.get(..40))
+                .is_some_and(|id| id.iter().all(u8::is_ascii_hexdigit))
+        };
+        self.paths
+            .iter()
+            .find(is_plain)
+            .unwrap_or(&side.path)
+            .clone()
+    }
 }
 
 /// One version of a file in a conflict.
@@ -144,23 +186,37 @@ pub enum Part {
     },
 }
 
-/// What trying gave: the folder, or what is in the way.
+/// What trying gave: the folder, or what is in the way. Then the folder has
+/// Git's marks in its texts.
 enum Tried {
     Folder(Id),
-    Conflicts(Vec<Conflict>),
+    Conflicts(Vec<Conflict>, Id),
 }
 
 /// What a whole merge gave, before any branch changes.
 enum Planned {
     Commit(Id),
     Nothing,
-    Conflicts(Conflicts),
+    Conflicts(Conflicts, Id),
 }
 
 impl Repo {
     /// Tries a merge, with the answers there are so far, and throws the result
     /// away.
     pub fn check_merge(&self, into: Id, from: Id, how: How, solved: &[Solved]) -> Result<Check> {
+        self.check_merge_within(into, from, how, solved, 0..usize::MAX)
+    }
+
+    /// The same, where only some of the files are cut into parts. All of them
+    /// are named. Each takes a while, and there can be thousands.
+    pub fn check_merge_within(
+        &self,
+        into: Id,
+        from: Id,
+        how: How,
+        solved: &[Solved],
+        within: Range<usize>,
+    ) -> Result<Check> {
         let nobody = Person::default();
         let merge = Merge {
             into: "",
@@ -171,12 +227,21 @@ impl Repo {
             by: &nobody,
             message: "",
             solved,
+            turned: false,
             why: "",
         };
-        Ok(match self.plan(&self.scratch()?, &merge)? {
+        let scratch = self.scratch()?;
+        Ok(match self.plan(&scratch, &merge)? {
             Planned::Commit(_) => Check::Clean,
             Planned::Nothing => Check::Nothing,
-            Planned::Conflicts(conflicts) => Check::Conflicts(conflicts),
+            Planned::Conflicts(mut conflicts, folder) => {
+                let objects = scratch.objects();
+                let some = conflicts.files.iter_mut().skip(within.start);
+                for conflict in some.take(within.len()) {
+                    conflict.parts = take_apart(&objects, conflict, &scratch, folder)?;
+                }
+                Check::Conflicts(conflicts)
+            }
         })
     }
 
@@ -191,7 +256,7 @@ impl Repo {
         let commit = match self.plan(&scratch, merge)? {
             Planned::Commit(commit) => commit,
             Planned::Nothing => return Ok(Merged::Nothing),
-            Planned::Conflicts(conflicts) => return Ok(Merged::Conflicts(conflicts)),
+            Planned::Conflicts(conflicts, _) => return Ok(Merged::Conflicts(conflicts)),
         };
         scratch.keep()?;
         let change = RefChange::branch(merge.into, Some(merge.seen), Some(commit));
@@ -208,13 +273,18 @@ impl Repo {
         if merge.how == How::Rebase {
             return self.replay(scratch, merge, base);
         }
-        let folder = match scratch.merge(None, into, from)? {
+        let (ours, theirs) = if merge.turned {
+            (from, into)
+        } else {
+            (into, from)
+        };
+        let folder = match scratch.merge(None, ours, theirs)? {
             Tried::Folder(folder) => folder,
-            Tried::Conflicts(files) => {
-                match scratch.solve(files, None, merge.solved, (None, into, from))? {
+            Tried::Conflicts(files, folder) => {
+                match scratch.solve((files, folder), None, merge.solved)? {
                     Tried::Folder(folder) => folder,
-                    Tried::Conflicts(files) => {
-                        return Ok(Planned::Conflicts(Conflicts { at: None, files }));
+                    Tried::Conflicts(files, folder) => {
+                        return Ok(Planned::Conflicts(Conflicts { at: None, files }, folder));
                     }
                 }
             }
@@ -260,13 +330,12 @@ impl Repo {
             let commit = objects.commit(id)?;
             let folder = match scratch.merge(Some(parent), tip, id)? {
                 Tried::Folder(folder) => folder,
-                Tried::Conflicts(files) => {
-                    let sides = (Some(parent), tip, id);
-                    match scratch.solve(files, Some(id), merge.solved, sides)? {
+                Tried::Conflicts(files, folder) => {
+                    match scratch.solve((files, folder), Some(id), merge.solved)? {
                         Tried::Folder(folder) => folder,
-                        Tried::Conflicts(files) => {
+                        Tried::Conflicts(files, folder) => {
                             let at = Some(Box::new(commit));
-                            return Ok(Planned::Conflicts(Conflicts { at, files }));
+                            return Ok(Planned::Conflicts(Conflicts { at, files }, folder));
                         }
                     }
                 }
@@ -294,6 +363,8 @@ impl Scratch<'_> {
         let objects = self.objects();
         objects.few_enough(objects.top(ours)?, objects.top(theirs)?)?;
         let run = self.run("merge-tree").accepts(&[0, 1]);
+        // The marks say what it was before, too.
+        let run = run.set("merge.conflictStyle", "zdiff3");
         let mut run = run.args(["--write-tree", "-z", "--messages"]).needs(2, 38);
         if let Some(base) = base {
             run = run.needs(2, 40).arg(format!("--merge-base={base}"));
@@ -307,12 +378,14 @@ impl Scratch<'_> {
             let id = Pieces::of(&out).need()?;
             return Ok(Tried::Folder(word(id).parse()?));
         }
-        self.describe(&out).map(Tried::Conflicts)
+        let folder = word(Pieces::of(&out).need()?).parse()?;
+        let conflicts = self.describe(&out, (ours, theirs))?;
+        Ok(Tried::Conflicts(conflicts, folder))
     }
 
     /// Reads the list of conflicts Git gives, and looks up what is needed to
     /// show them.
-    fn describe(&self, out: &[u8]) -> Result<Vec<Conflict>> {
+    fn describe(&self, out: &[u8], (ours, theirs): (Id, Id)) -> Result<Vec<Conflict>> {
         let mut pieces = Pieces::of(out);
         pieces.need()?;
         let mut sides = Vec::new();
@@ -398,7 +471,19 @@ impl Scratch<'_> {
                 };
                 place.get_or_insert_with(|| side.clone());
             }
-            conflict.parts = take_apart(&objects, conflict, self)?;
+            // If both gave a file another name, Git has tried to merge it, and
+            // each side it gives is the result, with its marks in it.
+            let renamed = (conflict.ours.as_ref().zip(conflict.theirs.as_ref()))
+                .is_some_and(|(ours, theirs)| ours.path != theirs.path);
+            if renamed {
+                for (side, top) in [(&mut conflict.ours, ours), (&mut conflict.theirs, theirs)] {
+                    if let Some(side) = side
+                        && let Some((kind, id)) = objects.at(top, &side.path)?
+                    {
+                        (side.kind, side.id) = (kind, id);
+                    }
+                }
+            }
         }
         Ok(all)
     }
@@ -406,37 +491,129 @@ impl Scratch<'_> {
     /// Uses the answers, if there is one for every conflict.
     fn solve(
         &self,
-        conflicts: Vec<Conflict>,
+        (conflicts, folder): (Vec<Conflict>, Id),
         at: Option<Id>,
         solved: &[Solved],
-        sides: Sides,
     ) -> Result<Tried> {
-        let edits: Vec<Edit> = solved
+        let solved: Vec<_> = solved.iter().filter(|s| s.at == at).collect();
+        if solved.is_empty() {
+            return Ok(Tried::Conflicts(conflicts, folder));
+        }
+        let mut edits: Vec<Edit> = solved
             .iter()
-            .filter(|s| s.at == at)
             .flat_map(|s| s.edits.iter().cloned())
             .collect();
-        let answered = |path: &RepoPath| edits.iter().any(|e| e.path == *path);
-        let open = conflicts.iter().any(|c| !c.paths.iter().all(answered));
-        if open || edits.is_empty() {
-            return Ok(Tried::Conflicts(conflicts));
-        }
+        let takes: Vec<_> = solved.iter().flat_map(|s| &s.takes).collect();
+        let rest = solved.iter().find_map(|s| s.rest);
         let about = |path: &RepoPath| conflicts.iter().any(|c| c.paths.contains(path));
-        if let Some(edit) = edits.iter().find(|e| !about(&e.path)) {
+        let said = edits.iter().map(|e| &e.path);
+        let mut said = said.chain(takes.iter().map(|(path, _)| path));
+        if let Some(path) = said.find(|path| !about(path)) {
             let why = "is not in conflict, so it cannot be part of the answer";
-            return Err(Error::bad(edit.path.to_string(), why));
+            return Err(Error::bad(path.to_string(), why));
         }
-        let (_, out) = self.merge_tree(sides)?;
-        let folder = word(Pieces::of(&out).need()?).parse()?;
-        self.edit(folder, &edits).map(Tried::Folder)
+        let mut taken = Vec::new();
+        for conflict in &conflicts {
+            let is_said = |path: &RepoPath| edits.iter().any(|e| e.path == *path);
+            if conflict.paths.iter().all(is_said) {
+                continue;
+            }
+            let take = takes.iter().find(|(path, _)| conflict.paths.contains(path));
+            match take.map(|(_, take)| *take).or(rest) {
+                Some(take) => taken.extend(self.take(conflict, take, folder)?),
+                None => return Ok(Tried::Conflicts(conflicts, folder)),
+            }
+        }
+        edits.retain(|e| !taken.iter().any(|t: &Edit| t.path == e.path));
+        edits.extend(taken);
+        // A folder that was in the way of a file stays.
+        let objects = self.objects();
+        let mut real = Vec::new();
+        for edit in edits {
+            let is_folder = edit.to == Content::Gone
+                && matches!(
+                    objects.at(folder, &edit.path)?,
+                    Some((EntryKind::Folder, _))
+                );
+            if !is_folder {
+                real.push(edit);
+            }
+        }
+        self.edit(folder, &real).map(Tried::Folder)
+    }
+
+    /// What the files become if one side stays. `folder` is what Git made of
+    /// the two.
+    fn take(&self, conflict: &Conflict, take: Take, folder: Id) -> Result<Vec<Edit>> {
+        let objects = self.objects();
+        let side = match take {
+            Take::Ours => &conflict.ours,
+            _ => &conflict.theirs,
+        };
+        let parts = take_apart(&objects, conflict, self, folder)?;
+        if take == Take::Both && parts.is_none() {
+            let path = conflict.paths.first().map(ToString::to_string);
+            let why = "is not text on both sides, so only one can stay";
+            return Err(Error::bad(path.unwrap_or_default(), why));
+        }
+        let mut edits = Vec::new();
+        let mut stays = None;
+        if let Some(side) = side {
+            // The other one goes, so its name is free, unless a folder has it.
+            let plain = conflict.plain(side);
+            let folder = matches!(objects.at(folder, &plain)?, Some((EntryKind::Folder, _)));
+            let path = if folder { side.path.clone() } else { plain };
+            let to = match parts {
+                Some(parts) => Content::Bytes(chosen(&parts, take).into_bytes()),
+                None => Content::Known(side.kind, side.id),
+            };
+            stays = Some(path.clone());
+            edits.push(Edit { path, to });
+        }
+        let gone = conflict
+            .paths
+            .iter()
+            .filter(|path| Some(*path) != stays.as_ref());
+        edits.extend(gone.map(|path| Edit {
+            path: path.clone(),
+            to: Content::Gone,
+        }));
+        Ok(edits)
     }
 }
 
-/// Cuts a text file in conflict into what is settled and what is not.
+/// The whole text, with one side in every place.
+fn chosen(parts: &[Part], take: Take) -> String {
+    let mut out = String::new();
+    for part in parts {
+        match part {
+            Part::Settled(text) => out += text,
+            Part::Choice { ours, theirs, .. } => {
+                if take != Take::Theirs {
+                    out += ours;
+                }
+                if take == Take::Both && !ours.is_empty() && !ours.ends_with('\n') {
+                    out.push('\n');
+                }
+                if take != Take::Ours {
+                    out += theirs;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// How long the marks are that Git puts around a conflict.
+const MARKS: usize = 7;
+
+/// Cuts a text file in conflict into what is settled and what is not. `folder`
+/// is what Git made of the two.
 fn take_apart(
     objects: &Objects,
     conflict: &Conflict,
     scratch: &Scratch<'_>,
+    folder: Id,
 ) -> Result<Option<Vec<Part>>> {
     let (Some(ours), Some(theirs)) = (&conflict.ours, &conflict.theirs) else {
         return Ok(None);
@@ -451,7 +628,11 @@ fn take_apart(
             return Ok(None);
         }
         match objects.contents(side.id, PARTS_LIMIT) {
-            Ok(text) if !is_binary(&text) => texts.push(text),
+            // In another alphabet's old encoding, letters would be lost on the
+            // way to a screen and back.
+            Ok(text) if !is_binary(&text) && std::str::from_utf8(&text).is_ok() => {
+                texts.push(text);
+            }
             Ok(_) | Err(Error::TooBig { .. }) => return Ok(None),
             Err(e) => return Err(e),
         }
@@ -462,7 +643,21 @@ fn take_apart(
         let first = line.first().copied().filter(|b| b"<|=>".contains(b));
         first.map_or(0, |first| line.iter().take_while(|b| **b == first).count())
     });
-    let long = marks.max().unwrap_or(0).max(6) + 1;
+    let long = marks.max().unwrap_or(0).max(MARKS - 1) + 1;
+
+    // Git has written it down already, and starting it again takes a while. A
+    // file about merge conflicts needs longer marks, and one with two names was
+    // merged under each of them.
+    if long == MARKS && ours.path == theirs.path {
+        let merged = objects.at(folder, &ours.path)?;
+        let merged = merged.map(|(_, id)| objects.contents(id, 4 * PARTS_LIMIT));
+        if let Some(Ok(merged)) = merged {
+            let parts = cut(&merged, long, &texts);
+            if parts.iter().any(|part| matches!(part, Part::Choice { .. })) {
+                return Ok(Some(parts));
+            }
+        }
+    }
 
     let folder = tempfile::tempdir().map_err(|e| Error::disk(&std::env::temp_dir(), &e))?;
     let mut run = scratch.run("merge-file").needs(2, 35).accepts(FEW);
@@ -472,8 +667,12 @@ fn take_apart(
         std::fs::write(&file, text).map_err(|e| Error::disk(Path::new(name), &e))?;
         run = run.arg(file);
     }
-    let (_, out) = run.answer()?;
+    let (_, merged) = run.answer()?;
+    Ok(Some(cut(&merged, long, &texts)))
+}
 
+/// Cuts a merged text at its marks. `whole` is what each side has.
+fn cut(merged: &[u8], long: usize, whole: &[Vec<u8>]) -> Vec<Part> {
     let marked = |line: &[u8], byte: u8| {
         let after = line.get(long).copied();
         line.len() > long
@@ -482,7 +681,7 @@ fn take_apart(
     };
     let (mut parts, mut texts, mut inside) = (Vec::new(), [const { String::new() }; 3], None);
     let mut settled = String::new();
-    for line in out.lines_with_terminator() {
+    for line in merged.lines_with_terminator() {
         let next = [(b'<', 0), (b'|', 1), (b'=', 2)]
             .iter()
             .find(|(b, _)| marked(line, *b));
@@ -502,8 +701,15 @@ fn take_apart(
     }
     if !settled.is_empty() {
         parts.push(Part::Settled(settled));
+    } else if let Some(Part::Choice { base, ours, theirs }) = parts.last_mut() {
+        // Before its marks, Git ends a last line that has no end.
+        for (text, whole) in [ours, base, theirs].into_iter().zip(whole) {
+            if !whole.is_empty() && !whole.ends_with(b"\n") && text.ends_with('\n') {
+                text.truncate(text.len() - 1);
+            }
+        }
     }
-    Ok(Some(parts))
+    parts
 }
 
 /// `merge-file` ends with the number of conflicts, up to 127.

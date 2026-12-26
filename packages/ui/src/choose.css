@@ -7,6 +7,7 @@
 .nb-one-of:not([data-explains]) button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; color: var(--muted); transition: background 220ms var(--ease); }
 .nb-one-of:not([data-explains]) b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-one-of:not([data-explains]) [aria-checked='true'] { background: var(--fill-3); color: var(--text); font-weight: 500; }
+.nb-section > .nb-text + .nb-one-of { margin-top: 10px; }
 .nb-one-of button:disabled { opacity: 0.45; }
 .nb-one-of[data-explains] { display: grid; gap: 1px; margin: 0 -10px; }
 .nb-one-of[data-explains] button { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 38px; padding: 7px 10px; border-radius: 10px; text-align: left; }

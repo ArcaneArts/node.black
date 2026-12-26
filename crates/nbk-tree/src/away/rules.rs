@@ -6,7 +6,7 @@ use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, hold, ids, stored};
-use nbk_core::{Error, Level, NodeId, Result};
+use nbk_core::{Error, Level, NodeId, Result, Time};
 use nbk_driver::{Cx, Fields, SyncWay, Value};
 use nbk_store::{Entry as Stored, Keep, Lies, Version};
 
@@ -25,6 +25,13 @@ pub(super) struct Unwanted {
     pub at: String,
     /// The version of a file, or `None` for a folder.
     pub version: Option<String>,
+    /// When somebody deleted it.
+    #[serde(default)]
+    pub when: Time,
+    /// What it was here. Until it is gone over there, it is still known by its name,
+    /// so that nobody finds it again.
+    #[serde(default)]
+    pub node: Option<NodeId>,
 }
 
 impl Inner {
@@ -186,6 +193,8 @@ impl Inner {
         let unwanted = Unwanted {
             at: way,
             version: known.file.map(|file| file.version),
+            when: (self.clock)(),
+            node: Some(at.place.id.clone()),
         };
         self.keep_away(vec![Keep {
             kind: UNWANTED.into(),

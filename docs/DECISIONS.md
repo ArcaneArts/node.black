@@ -398,6 +398,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
 | A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
 | A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
+| A256 | On the screen, conflicts of a pull request are solved on its own branch, and never while merging. Whoever approves it sees the result first. Whoever has Write can do it. If anybody pushes to either branch meanwhile, nothing is saved, what was chosen for places that stayed the same is kept, and the rest is asked again. |
+| A257 | What was deleted for good in a connected folder while its server was away goes without the files that were written there afterwards. |
+| A258 | A new key of an encrypted vault can be taken back as long as nothing was saved with it. Before, nobody could, and somebody with Write could close the vault for everybody, for good. This changes nothing about who is shut out: the next app that saves something looks again. |
+| A259 | An AI, a script and an automation cannot take anything back in a vault that asks (A170, A207). A person still can without proof. The core asks the driver about this for whatever is closed, also for an Admin. |
+| A260 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
+| A261 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
 
 ## Open questions
 

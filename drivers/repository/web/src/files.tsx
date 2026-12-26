@@ -10,6 +10,7 @@ import { CommitLine } from './history.tsx';
 import { type Branch, type Commit, endOf, type Place, pathOf, short, useLook } from './data.ts';
 import { Page } from './page.tsx';
 import { usePlaces } from './places.ts';
+import { Unfinished } from './unfinished.tsx';
 
 interface Last { files: Record<string, string>; commits: Record<string, Commit> }
 interface Row { entry: Entry; last: Commit | undefined }
@@ -60,6 +61,7 @@ export function Files({ node, place, branches, main }: { node: Entry; place: Pla
       <ActRow><Versions place={place} branches={branches} onPick={(name) => places.open({ name, path: place.path })} /></ActRow>
       {first && <CommitLine commit={first.commit} to={places.toCommit(first.commit.id)} />}
       {loading ? <Loading /> : <Browse label={endOf(place.path) || node.name} things={rows} draw={draw} columns={columns} onOpen={({ entry }) => places.open({ name: place.name, path: place.path ? `${place.path}/${entry.name}` : entry.name })} />}
+      {place.path === '' && <Unfinished node={node} />}
       {readme && <Readme key={readme.ref} node={node} place={{ ...place, path: place.path ? `${place.path}/${readme.name}` : readme.name }} file={readme} />}
       {place.name !== main && !place.fixed && <Go quiet to={places.to({ name: main, path: place.path })}>The same on {main}</Go>}
     </>

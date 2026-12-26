@@ -62,6 +62,7 @@ fn child() {
             by: &sam,
             message: "merge",
             solved: &[],
+            turned: false,
             why: "test",
         };
         let Merged::Done(done) = repo.merge(&merge).unwrap() else {

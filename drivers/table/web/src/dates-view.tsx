@@ -114,7 +114,7 @@ export function CalendarView(props: DatesProps) {
         </header>
         <div className="tb-weekdays" aria-hidden>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((one) => <span key={one}>{phone ? one[0] : one}</span>)}</div>
         <div className="tb-weeks">
-          {days.map((day) => {
+          {days.map((day, i) => {
             const all = on.get(day) ?? NONE;
             const at = words.fromDate(day) ?? 0;
             const list = () => show((close) => (
@@ -123,8 +123,8 @@ export function CalendarView(props: DatesProps) {
               </Dialog>
             ));
             return (
-              <div key={day} className="tb-day" data-day={day} data-other={day.slice(0, 7) !== first.slice(0, 7) || undefined} data-today={day === today || undefined} role="group" aria-label={`${words.weekday(at)}, ${all.length}`} onClick={() => { if (phone && all.length > 0) list(); }}>
-                <span>{Number(day.slice(8))}</span>
+              <div key={day} className="tb-day" data-day={day} data-other={day.slice(0, 7) !== first.slice(0, 7) || undefined} data-today={day === today || undefined} data-weekend={i % 7 >= 5 || undefined} role="group" aria-label={`${words.weekday(at)}, ${all.length}`} onClick={() => { if (phone && all.length > 0) list(); }}>
+                <span>{day.endsWith('-01') ? words.day(at).split(' ').slice(0, 2).join(' ') : Number(day.slice(8))}</span>
                 {may && movable(field, may) && !phone && <button type="button" className="tb-day-add" aria-label={`Add on ${words.weekday(at)}`} onClick={() => addOn(props, field, day, words.heading(at))}><Plus size={13} aria-hidden /></button>}
                 {all.slice(0, all.length > most ? most - 1 : most).map((span) => {
                   const small = smallOf(span.row, columns, words, now, field.id);
@@ -142,7 +142,8 @@ export function CalendarView(props: DatesProps) {
                         moves(span.row.id, 'all', by);
                       }}
                     >
-                      {tint && <i aria-hidden />}{span.at !== undefined && span.from === day && <small>{words.clock(span.at)}</small>}<span>{small.name}</span>
+                      {/* Its name once in each week, and a bar across the days after that. */}
+                      {span.from === day || i % 7 === 0 ? <>{tint && <i aria-hidden />}{span.at !== undefined && span.from === day && <small>{words.clock(span.at)}</small>}<span>{small.name}</span></> : <span className="nb-hidden">{small.name}</span>}
                     </button>
                   );
                 })}
