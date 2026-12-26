@@ -82,8 +82,8 @@ impl Look {
         };
         let done = run(&remote, Op::from(ask)).map_err(words)?;
         let name = match &done {
-            Answer::Customize(entry) => plain(&entry.name).to_string(),
-            _ => plain(&self.at).to_string(),
+            Answer::Customize(entry) => plain(&entry.name),
+            _ => plain(&self.at),
         };
         plain_or_json(&done, self.how.json, || {
             format!("{name} looks different now")

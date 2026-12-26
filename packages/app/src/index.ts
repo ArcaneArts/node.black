@@ -16,6 +16,7 @@ export { ahead } from './find/lines.ts';
 export { type FoundAt, placeOf, useFoundAt } from './find/place.ts';
 export { partFor, readTyped, type Typed, writeTyped } from './find/typed.ts';
 export { download, actsOn, useNodeActs } from './node-acts.tsx';
+export { useCustomizeMany } from './customize.tsx';
 export { CallButton, CallStrip, useCallAt, useCalls } from './call/call.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
