@@ -329,6 +329,45 @@ export const SIDE: Check[] = [
     },
   },
   {
+    name: 'side: Tables shows those of lately, in the app, and they keep their places', at: '/apps/tables', on: desktop,
+    async run(page) {
+      const table = (name: string) => page.locator('.nb-main').getByRole('link', { name: new RegExp(`^${name}`) });
+      await table('new table').first().waitFor();
+      same(await page.locator('.nb-fold[data-open]').count(), 0, 'nobody was at one lately');
+      const names: string[] = [];
+      for (const name of ['new table', 'launch tasks']) {
+        await app(page, 'Tables').click();
+        await table(name).first().click();
+        await page.waitForURL(/\/apps\/tables\?open=/);
+        names.unshift(name);
+        await opens(page, 'Tables', names, 'the latest first');
+      }
+      same((await marked(page)).slice(0, 2), ['Tables: true', 'launch tasks: page'], 'where somebody is');
+      await below(page, 'Tables').getByRole('link', { name: 'new table' }).click();
+      await page.getByRole('heading', { name: 'new table', level: 1, exact: true }).waitFor();
+      await page.waitForTimeout(1000);
+      same(await insideOf(page, 'Tables'), names, 'nothing jumps under the mouse');
+    },
+  },
+  {
+    name: 'side: an app for one job has its own things below its name', at: '/apps/calendar?only=calendar', on: desktop,
+    async run(page) {
+      const places = page.locator('.nb-side-list .nb-side-group').first().locator('a.nb-place');
+      for (let i = 0; i < 100 && (await places.count()) < 3; i++) await page.waitForTimeout(50);
+      same(await places.allInnerTexts(), ['boats', 'home', 'launch'], 'the calendars');
+      same(await page.locator('.nb-fold').count(), 0, 'nothing to open or close');
+      await places.nth(1).click();
+      await page.waitForURL(/open=node%3Ahome/);
+      same(await marked(page), ['home: page'], 'the one somebody is at');
+      await page.locator('.nb-side-top').getByRole('link', { name: 'Calendar' }).click();
+      await page.waitForURL((to) => !to.search.includes('open'));
+      same(await marked(page), ['Calendar: page'], 'all of them');
+      await page.locator('.nb-panel').getByRole('button', { name: 'launch' }).waitFor();
+      const chips = await page.locator('.nb-panel').getByRole('group', { name: 'Calendars' }).getByRole('button').allInnerTexts();
+      same(chips.slice(0, 3), ['boats', 'home', 'launch'], 'in the same order beside the calendar');
+    },
+  },
+  {
     name: 'side: nothing is asked for apps that nobody opened, and one asks no question of its own', at: '/apps/notes', on: desktop,
     async run(page) {
       await app(page, 'Calendar').waitFor();
@@ -354,7 +393,7 @@ export const SIDE: Check[] = [
     async run(page) {
       await app(page, 'Calendar').click();
       await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'open');
-      same(await page.evaluate(() => document.getAnimations().length), 0, 'moving');
+      same(await page.evaluate(() => document.getAnimations().filter((one) => ((one.effect as KeyframeEffect).target as Element | null)?.closest('.nb-left')).length), 0, 'moving');
       await app(page, 'Mail').click();
       await opens(page, 'Mail', ['mail', 'support'], 'the next one');
       same(await page.locator('.nb-fold[aria-label="Calendar"] .nb-place').count(), 0, 'closed at once');

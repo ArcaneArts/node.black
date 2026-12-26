@@ -4,10 +4,11 @@
 
 import { go, type KindScreen, Lately, NodeComments, NodeScreen, replace, useAddress, useRoute, useSetup, WhoHas } from '@node-black/app';
 import { type Entry as Node, useClient } from '@node-black/client';
-import { Act, ActMenu, ActRow, type Acts, Browse, count, type Cover, Covered, Dialog, type Field, Find, Form, Loading, Nothing, say, show, Split, Text, type Thing, useUnseen, useWidth } from '@node-black/ui';
+import { Act, ActMenu, ActRow, type Acts, Browse, count, type Cover, Covered, Dialog, type Field, Find, Form, Loading, Nothing, say, show, Split, Text, type Thing, useWidth } from '@node-black/ui';
 import { Copy, Download, Eye, FileKey, Fingerprint, Import, KeyRound, Lock, LockOpen, MessageSquare, Pencil, Plus, StickyNote, Timer, Trash2, Type, Variable } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { about, fits, inOrder, NAMES, sectionOf, type Sort } from './entries.ts';
+import { useCovered } from './covered.ts';
+import { about, fits, inOrder, isSort, NAMES, sectionOf, type Sort } from './entries.ts';
 import { EntryPage } from './entry.tsx';
 import { askEntry } from './forms.tsx';
 import { Asks, askToKeepFile, NoKey, useDay, Waiting } from './keys-page.tsx';
@@ -16,7 +17,7 @@ import { WITHIN, within } from './make.tsx';
 import { askBring, askExport, copyVariables } from './moving.tsx';
 import { type Item, type Open, Session, whyNot } from './session.ts';
 
-const ICONS: Readonly<Record<Sort, typeof KeyRound>> = { login: KeyRound, passkey: Fingerprint, note: StickyNote, variable: Variable };
+export const ICONS: Readonly<Record<Sort, typeof KeyRound>> = { login: KeyRound, passkey: Fingerprint, note: StickyNote, variable: Variable };
 /** With more variables than this there is a field to find one. */
 const MANY = 10;
 
@@ -35,23 +36,10 @@ function useSession(node: Node): Session {
   return session;
 }
 
-/** Nothing of it is on the screen while nobody looks, or while a phone shows its
- * apps beside each other. */
-function useCovered(on: boolean): boolean {
-  const [covered, setCovered] = useState(false);
-  useUnseen(() => setCovered(true), on);
-  useEffect(() => {
-    if (!covered) return;
-    const back = () => { if (document.visibilityState === 'visible') setCovered(false); };
-    document.addEventListener('visibilitychange', back);
-    addEventListener('focus', back);
-    addEventListener('pageshow', back);
-    return () => { document.removeEventListener('visibilitychange', back); removeEventListener('focus', back); removeEventListener('pageshow', back); };
-  }, [covered]);
-  return covered;
-}
+/** How the Vaults app shows one: by its name, with the way back to all. */
+export interface InApp { title?: string; back?: { to: string; name: string } }
 
-export default function VaultScreen({ node, at }: KindScreen) {
+export default function VaultScreen({ node, at, title, back }: KindScreen & InApp) {
   const session = useSession(node);
   const state = useSyncExternalStore(session.subscribe, session.get);
   const covered = useCovered(state.at === 'open');
@@ -75,6 +63,14 @@ export default function VaultScreen({ node, at }: KindScreen) {
     replace(address(node));
     askToKeepFile(session, node.name, day, true);
   }, [isNew, state.at]);
+
+  // From the app, which asks what and in which vault. The vault still asks who it is.
+  const adding = query.get('add');
+  useEffect(() => {
+    if (adding === null || state.at !== 'open') return;
+    replace(address(node));
+    if (can && isSort(adding)) askEntry(session, adding, sections);
+  }, [adding, state.at]);
 
   const remove = (gone: readonly Item[]) => {
     session.remove(gone.map((one) => one.id)).then((undo) => {
@@ -102,7 +98,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
   const phone = width === 'phone';
   return (
     <NodeScreen
-      node={node} at={at} acts={acts} room={split ? 'full' : 'normal'}
+      node={node} at={at} acts={acts} room={split ? 'full' : 'normal'} {...(title !== undefined && { title })} {...(back && { back })}
       {...(split && phone && (one || group.length > 0) && { title: node.name, back: { to: address(node), name: node.name } })}
       main={isOpen && !(phone && chosen) ? <ActMenu main label="Add" icon={Plus} about="Add" acts={adds} on={node} /> : undefined}
       tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lock() }} /> : undefined}

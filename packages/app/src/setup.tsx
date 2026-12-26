@@ -10,7 +10,7 @@ import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { goWith, type Leads } from './elsewhere.ts';
 import { type Later, later } from './later.tsx';
-import { go, toApp, toPath, toRef, toSearch, useRoute } from './route.ts';
+import { go, toApp, toPath, toRef, toSearch, useInApp, useRoute } from './route.ts';
 import { TextPage } from './text/lazy.tsx';
 
 /** The phone's own sheet, for sending something to anybody. */
@@ -180,18 +180,21 @@ const WHOLE: Part = { kind: 'node' };
 export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'> & { link?: string | null }, more?: { query?: string | undefined; at?: Part | undefined }) => string {
   const { appOf, web } = useKinds();
   const { only } = useSetup();
+  const inApp = useInApp();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
     // A link is the way to something else, and not a place.
     if (node.link && at.kind === 'node') return toRef(node.link);
-    // In an app for one job, what it is about opens in it and not by itself.
-    const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
-    if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
+    // In an app, what it is about opens in it and not by itself. The sidebar shows
+    // each of them below the app, so going to one must not leave that.
+    const app = appOf(node.kind);
+    const own = only !== undefined ? app?.id === only : app?.beside && app.id === inApp;
+    if (app && (own || (only === undefined && !web(node.kind)?.screen))) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
     if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
     const path = pathOf(node);
     if (at.kind === 'path') return toPath(`${path}/${at.path}`, query);
     const on = at.kind === 'record' ? `on=${encodeURIComponent(at.type)}/${encodeURIComponent(at.id)}` : '';
     return toPath(path, [on, query].filter(Boolean).join('&'));
-  }, [appOf, web, only]);
+  }, [appOf, web, only, inApp]);
 }
 
 /** Where a link to a node leads. An app shows what is of its own kind itself, so

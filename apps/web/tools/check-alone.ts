@@ -34,6 +34,7 @@ const APPS = [
   { only: 'notes', title: 'Notes', own: ['note'], adds: 'New note' },
   { only: 'code', title: 'Code', own: ['repository'], adds: undefined },
   { only: 'tables', title: 'Tables', own: ['table'], adds: 'New' },
+  { only: 'vaults', title: 'Vaults', own: ['vault'], adds: 'Add' },
 ] as const;
 
 export const ALONE: Check[] = [
@@ -185,7 +186,7 @@ export const ALONE: Check[] = [
       await title(page, 'Chat');
     },
   },
-  ...([['chat', '/apps/chat?new', 'dialog'], ['calendar', '/apps/calendar?new', 'dialog'], ['mail', '/apps/mail?new', 'textbox'], ['notes', '/apps/notes?new', 'textbox']] as const).map(([only, address, role]): Check => ({
+  ...([['chat', '/apps/chat?new', 'dialog'], ['calendar', '/apps/calendar?new', 'dialog'], ['mail', '/apps/mail?new', 'textbox'], ['notes', '/apps/notes?new', 'textbox'], ['vaults', '/apps/vaults?new', 'dialog']] as const).map(([only, address, role]): Check => ({
     name: `alone: adding from the icon of ${only} works from the start`, at: `/?only=${only}`, on: phone,
     async run(page) {
       await to(page, address);
@@ -256,8 +257,6 @@ export const ALONE: Check[] = [
     async run(page) {
       const side = page.locator('.nb-left');
       same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'boats', 'home', 'launch', 'Trash', 'Sam'], 'the sidebar');
-      // What is in the app can be a lot, so it scrolls with the rest.
-      same(await page.locator('.nb-side-top').getByRole('link').count(), 0, 'places that stand still');
       same(await side.getByRole('link', { name: /^Notices/ }).locator('.nb-count').innerText(), '1', 'its count');
       same(await page.locator('.nb-corner').count(), 0, 'the corner of a phone');
       await page.keyboard.press('ControlOrMeta+k');

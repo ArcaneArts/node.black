@@ -176,7 +176,9 @@ function Window({ titlebar, onWaiting }: Around) {
   const kept = useKept();
   // An app for one job is about that.
   const beside = usePlacesBeside(isWide && only === undefined);
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [TRASH] }] : [
+  // An app for one job is the top itself, and what is in it is always there below.
+  const { inside: own, ...alone } = appPlaces.find((one) => one.id === `app-${only}`) ?? {};
+  const groups: PlaceGroup[] = only ? [{ places: own?.places ?? [], acts: own?.acts ?? [], few: true }, { places: [TRASH] }] : [
     { places: [shared, TRASH] },
     { name: 'Apps', places: appPlaces },
     ...beside.groups,
@@ -186,13 +188,14 @@ function Window({ titlebar, onWaiting }: Around) {
   const online = useSyncExternalStore(client.wire.online.subscribe, client.wire.online.get);
   const you = { person: mine, bell: notices, note: online ? undefined : 'Offline' };
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const atPlace = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const at = (only && own?.at) || atPlace;
 
   const home = useHome();
   const its = apps.find((one) => one.id === only);
   const one: OneApp | null = only === undefined ? null : {
     home,
-    own: at === `app-${only}`,
+    own: atPlace === `app-${only}`,
     places: [...(its?.seeks ? [] : [{ ...SEARCH, name: `Search ${home.name}` }]), notices],
     ...(mine && { person: { lead: mine, acts: [
       { id: 'me.account', label: 'Your avatar', icon: UserRound, does: () => go(mine.to) },
@@ -203,7 +206,7 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell top={only ? undefined : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
+    <Shell top={only ? (alone as Place) : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />

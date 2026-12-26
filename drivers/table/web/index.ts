@@ -16,5 +16,5 @@ export default driver({
       adds: { label: 'Table', does: newTable },
     },
   },
-  apps: [{ id: 'tables', name: 'Tables', icon: Table2, finds: { kind: 'table' }, screen: () => import('./src/app.tsx') }],
+  apps: [{ id: 'tables', name: 'Tables', icon: Table2, finds: { kind: 'table' }, screen: () => import('./src/app.tsx'), beside: { which: 'lately' } }],
 });

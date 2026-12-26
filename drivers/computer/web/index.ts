@@ -16,5 +16,5 @@ export default driver({
       menu: [],
     },
   },
-  apps: [{ id: 'computers', name: 'Computers', icon: Cpu, finds: { shape: 'machines' }, screen: () => import('./src/app.tsx') }],
+  apps: [{ id: 'computers', name: 'Computers', icon: Cpu, finds: { shape: 'machines' }, screen: () => import('./src/app.tsx'), beside: { which: 'all' } }],
 });

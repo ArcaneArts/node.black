@@ -237,6 +237,8 @@ What GitHub does and we do not, or not the same:
 
 ## Vaults
 
+- Opening the Vaults app opens every vault that does not ask, and within the minute after somebody showed who they are, all others too. "Who looked" has a line for each, also if they came for one of them.
+- The search in the Vaults app finds nothing in a vault that is closed, and says how many it did not look in.
 - Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
 - A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
 - Somebody whose avatar was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
@@ -271,6 +273,8 @@ What GitHub does and we do not, or not the same:
 - Somebody who presses, types or scrolls while a page still loads gets the rest of it at once, without it fading in.
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
+- An app in the sidebar says to a screen reader that it opens up before anybody knows whether there is more than one thing in it. After it was opened once, it says so only if there is.
+- Below Code and Tables stand those that are among the last 50 places somebody was at. Whoever was at 50 other places since finds them in the list of the app.
 - The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.

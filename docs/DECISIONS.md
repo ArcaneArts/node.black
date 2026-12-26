@@ -477,6 +477,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A343 | Going to another week or month in the calendar jumps there, and its events come in like on any other page. It glided there before. Scrolling by hand is as it was. |
 | A344 | A wait shows three small dots after half a second, and no gray shapes of what is coming. |
 | A345 | The code of the pages comes one by one while nothing else goes on, a second after the app has started, so the first visit to a page is as quick as the next. The editor is part of that and comes last. |
+| A346 | The Vaults app opens what the server gives out without asking, which is what only holds variables, or everything within the minute after somebody showed who they are. "Who looked" says so for each. One proof opens all that are closed. Words typed into its search go when a vault locks. It does not offer to look everywhere with them, because that would put them into an address. |
+| A347 | Vaults as an app for one job takes nothing from the share sheet. Holding its icon offers a new sign-in. |
+| A348 | An app opens up below itself in the sidebar while somebody is in it, and only that one. There is no arrow for looking into one without going there: pressing the app is one press too, shows all of them together, and it would have to ask the server for apps that nobody opened. It takes 360 ms on our curve, height and fade together, and closing is the same backward. That is how Prism does it. |
+| A349 | Calendar, Mail, Vaults and Computers show all of theirs, by name. Code and Tables show those of lately, which keep their places while somebody goes from one to the next. Calendar leaves out tables with dates: they are between the events, and have an app. With only one in the app, nothing opens up. |
+| A350 | Pressing one stays in the app, and so does everything inside it: `/apps/code?open=…`. From the tree, the same repository is still a place in the tree. The other way would leave the app with the first press, and close it. |
+| A351 | One calendar alone shows what is in it also if it is hidden among the others. The week stays when somebody goes to another one or back to all. In Mail the part of the mailbox stays, and a folder does not, because it is only in one inbox. On a phone, a link to a calendar shows all of them, as before. |
 
 ## Open questions
 

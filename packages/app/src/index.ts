@@ -3,6 +3,7 @@
 
 export { App, type AppProps } from './app.tsx';
 export { type AddressOf, type AppBeside, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody, type These } from './driver.ts';
+export { byName } from './apps-side.tsx';
 export { OwnColors, useOwnColors } from './colors.tsx';
 export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
