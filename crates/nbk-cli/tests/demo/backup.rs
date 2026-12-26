@@ -11,7 +11,8 @@ use crate::git::Copy;
 use crate::{Demo, whole};
 use nbk_store::{Storage, Store};
 use serde_json::{Value, json};
-use std::io::Read;
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -32,6 +33,15 @@ enum Sure {
     Commit(String),
     /// Something that was deleted for good. It must not come back.
     Gone(String),
+}
+
+impl Sure {
+    fn commit(&self) -> Option<&str> {
+        match self {
+            Self::Commit(commit) => Some(commit),
+            _ => None,
+        }
+    }
 }
 
 fn nbk(args: &[&str], paths: &[&Path], folder: &Path) -> String {
@@ -162,6 +172,28 @@ fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
+/// Which of these commits a repository has.
+fn which_are_there(folder: &Path, commits: &[&str]) -> HashSet<String> {
+    let mut git = Command::new("git");
+    git.args(["-c", "safe.directory=*", "--git-dir"])
+        .arg(folder);
+    git.args(["cat-file", "--batch-check=%(objectname) %(objecttype)"]);
+    git.env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    git.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = git.spawn().expect("Git is installed");
+    let (mut asks, all) = (
+        child.stdin.take().expect("piped"),
+        commits.join("\n") + "\n",
+    );
+    let asking = std::thread::spawn(move || asks.write_all(all.as_bytes()));
+    let out = child.wait_with_output().expect("it ends");
+    asking.join().unwrap().expect("it listens");
+    let said = String::from_utf8(out.stdout).expect("text");
+    let there = said.lines().filter_map(|line| line.strip_suffix(" commit"));
+    there.map(str::to_owned).collect()
+}
+
 /// Reads everything that a restored store has or mentions. Gives what is wrong.
 fn look_at_all_of(folder: &Path, sure: &[Sure]) -> Vec<String> {
     let mut wrong = Vec::new();
@@ -209,6 +241,19 @@ fn look_at_all_of(folder: &Path, sure: &[Sure]) -> Vec<String> {
             wrong.push(format!("{}: {said}", folder.display()));
         }
     }
+    // Each node is read once, and every repository is asked once.
+    let mut said: HashMap<(&str, &str), HashSet<String>> = HashMap::new();
+    let commits: Vec<&str> = sure.iter().filter_map(Sure::commit).collect();
+    let mut missing: HashSet<&str> = commits.iter().copied().collect();
+    for folder in &repositories {
+        let there = which_are_there(folder, &commits);
+        missing.retain(|commit| !there.contains(*commit));
+    }
+    wrong.extend(
+        missing
+            .iter()
+            .map(|commit| format!("commit {commit} is not there")),
+    );
     for one in sure {
         match one {
             Sure::File(node, text) => {
@@ -230,22 +275,19 @@ fn look_at_all_of(folder: &Path, sure: &[Sure]) -> Vec<String> {
                 }
             }
             Sure::Record(node, kind, text) => {
-                let all = store.records(node, &nbk_driver::Query::of(*kind, 99_999));
-                let all = all.map(|seen| seen.it).unwrap_or_default();
-                let has = |record: &nbk_driver::Record| {
-                    let fields = record.fields.values();
-                    fields.into_iter().any(|value| value == text.as_str())
-                };
-                if !all.iter().any(has) {
+                let all = said.entry((node, kind)).or_insert_with(|| {
+                    let all = store.records(node, &nbk_driver::Query::of(*kind, 99_999));
+                    let all = all.map(|seen| seen.it).unwrap_or_default().into_iter();
+                    let fields = all.flat_map(|record| record.fields.into_iter());
+                    fields
+                        .filter_map(|(_, value)| Some(value.as_str()?.to_owned()))
+                        .collect()
+                });
+                if !all.contains(text) {
                     wrong.push(format!("{one:?} is not there"));
                 }
             }
-            Sure::Commit(commit) => {
-                let has = |folder| git(folder, &["cat-file", "-e", commit]).is_ok();
-                if !repositories.iter().any(|folder| has(folder)) {
-                    wrong.push(format!("{one:?} is not there"));
-                }
-            }
+            Sure::Commit(_) => {} // Above, all at once.
             Sure::Gone(node) => {
                 if store.entry(node).is_ok() {
                     wrong.push(format!("{one:?} is back"));

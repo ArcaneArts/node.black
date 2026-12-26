@@ -8,8 +8,8 @@
 use crate::{Inner, Tree, hold};
 use nbk_core::Error;
 use nbk_store::DiskIs;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
@@ -39,12 +39,26 @@ impl Watched {
     }
 }
 
+/// What does not answer then.
+const DISK: &str = "the disk of this server";
+
 /// What people hear then: "the disk of this server is not answering". A device
 /// tries again later and keeps what it has.
 pub(crate) fn not_answering() -> Error {
-    Error::Unavailable {
-        what: "the disk of this server".into(),
-    }
+    Error::Unavailable { what: DISK.into() }
+}
+
+/// Whoever hears of problems, without those that are only there because the disk is
+/// gone. That was said, and work that had begun would say it once more for each.
+pub(crate) fn without_echoes(
+    trouble: Arc<dyn Fn(&str) + Send + Sync>,
+) -> Arc<dyn Fn(&str) + Send + Sync> {
+    let echo = not_answering().to_string();
+    Arc::new(move |text| {
+        if !text.contains(&echo) {
+            trouble(text);
+        }
+    })
 }
 
 impl Inner {

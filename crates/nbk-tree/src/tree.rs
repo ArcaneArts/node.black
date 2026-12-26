@@ -29,7 +29,7 @@ impl Tree {
             kinds: setup.kinds,
             clock: setup.clock,
             patience: setup.patience,
-            trouble: setup.trouble,
+            trouble: crate::disk::without_echoes(setup.trouble),
             places: Default::default(),
             people: Default::default(),
             uploads: Default::default(),

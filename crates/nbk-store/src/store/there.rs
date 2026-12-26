@@ -37,7 +37,7 @@ impl Store {
     pub(super) fn look_at_disk(&self) -> DiskIs {
         let wrote = self.lock.write();
         let same = self.lock.is_at(&self.folder.join("lock"));
-        let why = match (wrote, &same) {
+        let why = match (&wrote, &same) {
             // A full disk is there, and says so itself.
             (Err(e), Ok(true)) if e.kind() == ErrorKind::StorageFull => return DiskIs::There,
             (Ok(()), Ok(true)) => return DiskIs::There,

@@ -67,6 +67,8 @@ pub fn open(mut answer: impl FnMut(Ask) -> (u16, Vec<u8>) + Send + 'static) -> S
                 body: Body::of(body),
             };
             let (status, answer) = answer(ask);
+            // Everybody's own repository is below the shared one.
+            let path = path.trim_start_matches("unfinished/");
             let kind = "application/x-git-".to_owned()
                 + match (path, query) {
                     ("info/refs", q) => {

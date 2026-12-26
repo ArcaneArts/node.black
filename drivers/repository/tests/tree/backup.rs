@@ -18,6 +18,15 @@ impl StillFolders for InUse<'_> {
     }
 }
 
+/// Says that nobody pushes any more, also if that is because one failed.
+struct Ends(Arc<AtomicBool>);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// How many states are made.
 const STATES: usize = 6;
 
@@ -37,6 +46,7 @@ async fn a_backup_in_the_middle_of_pushes_is_a_whole_repository() {
         let work = clone(&lab, name, &address).await;
         let (stop, sure) = (stop.clone(), sure.clone());
         all.push(tokio::spawn(async move {
+            let _ends = Ends(stop.clone());
             let own = format!("{address}/unfinished");
             for round in 0.. {
                 if stop.load(Ordering::SeqCst) {
@@ -66,11 +76,12 @@ async fn a_backup_in_the_middle_of_pushes_is_a_whole_repository() {
         Folder::new(&to).make().unwrap();
         let target = Box::new(Folder::new(&to));
         let mut backup = Backup::begin(target, &key, &root.join("remembered")).unwrap();
-        let mut states = Vec::new();
+        let (ends, mut states) = (Ends(stop.clone()), Vec::new());
         for n in 0..STATES {
             // Everybody got somewhere since the last one.
             let before = known.lock().unwrap().len();
             while known.lock().unwrap().len() < before + 5 {
+                assert!(!stop.load(Ordering::SeqCst), "somebody could not push");
                 std::thread::sleep(Duration::from_millis(5));
             }
             let sure = known.lock().unwrap().clone();
@@ -80,7 +91,7 @@ async fn a_backup_in_the_middle_of_pushes_is_a_whole_repository() {
             assert_eq!(made.troubles, [""; 0]);
             states.push((made.state.name, sure));
         }
-        stop.store(true, Ordering::SeqCst);
+        drop(ends);
         for (n, (state, sure)) in states.iter().enumerate() {
             let into = root.join(format!("{n}"));
             let restored = restore(&backup, &key, Some(state), &into, at_the_end()).unwrap();
