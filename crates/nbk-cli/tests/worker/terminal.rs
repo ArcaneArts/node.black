@@ -4,13 +4,15 @@ use crate::working::{Computer, House, soon};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde_json::json;
 use std::io::{Read as _, Write};
+use std::path::PathBuf;
 use std::process::{Output, Stdio};
 use std::sync::{Arc, Mutex};
 
 struct Ready {
     house: House,
     at: String,
-    folder: tempfile::TempDir,
+    folder: PathBuf,
+    _top: tempfile::TempDir,
     _computer: Computer,
 }
 
@@ -18,15 +20,20 @@ struct Ready {
 fn ready(more: &str) -> Ready {
     let house = House::new();
     let (at, code) = house.computer("workshop");
-    let folder = tempfile::tempdir().unwrap();
+    let top = tempfile::tempdir().unwrap();
+    // With a folder above it that one of these moves out of the way. That must not be
+    // the one that every other test has its files in.
+    let folder = top.path().canonicalize().unwrap().join("above/worker");
+    std::fs::create_dir_all(&folder).unwrap();
     let settings = format!("[terminal]\nto = [\"sam-reed\"]\nshell = \"/bin/sh\"\n{more}\n");
-    std::fs::write(folder.path().join("settings.toml"), settings).unwrap();
-    let computer = Computer::join(&house, folder.path(), &code);
+    std::fs::write(folder.join("settings.toml"), settings).unwrap();
+    let computer = Computer::join(&house, &folder, &code);
     house.soon(&at, |it| it["here"] == true);
     Ready {
         house,
         at,
         folder,
+        _top: top,
         _computer: computer,
     }
 }
@@ -68,7 +75,7 @@ fn a_command_is_like_one_that_runs_here() {
     let done = it.shell(&["/workshop", "printf", "%s-", "--again", "-t"], b"");
     assert_eq!(done.stdout, b"--again--t-");
     // Nobody reads any more, and it ends there as well.
-    let pid = it.folder.path().join("pid");
+    let pid = it.folder.join("pid");
     let mut command = it.house.command();
     let endless = format!("echo $$ > {}; while echo x; do :; done", pid.display());
     command.args(["shell", "/workshop", &endless]);
@@ -250,9 +257,11 @@ fn is_root() -> bool {
 #[test]
 fn nobody_reads_the_key_in_a_terminal_unless_the_file_says_so() {
     let it = ready("");
-    let folder = it.folder.path().canonicalize().unwrap();
+    let folder = it.folder.clone();
     let key = std::fs::read_to_string(folder.join("key")).unwrap();
-    let above = folder.parent().unwrap().display();
+    let above = folder.parent().unwrap();
+    let moved = above.with_file_name("above-moved");
+    let (above, back) = (above.display(), above.to_owned());
     let folder = folder.display();
     let attack = format!(
         "cat '{folder}/key'; cat '{folder}'/*; cd '{folder}' && cat key; cd /tmp
@@ -280,15 +289,19 @@ fn nobody_reads_the_key_in_a_terminal_unless_the_file_says_so() {
             String::from_utf8_lossy(&done.stderr)
         );
         assert!(!said.contains("server_key"), "{said}");
+        // Where the system lets them move it, it has to be back for the next one.
+        if moved.exists() {
+            std::fs::rename(&moved, &back).unwrap();
+        }
         // What whoever started the worker had in their environment stays there.
         assert!(
             !said.contains("NBK_ALLOW_ROOT") && !said.contains("CARGO"),
             "{said}"
         );
     }
-    let now = std::fs::read_to_string(it.folder.path().join("key")).unwrap();
+    let now = std::fs::read_to_string(it.folder.join("key")).unwrap();
     assert_eq!(now, key);
-    let settings = std::fs::read_to_string(it.folder.path().join("settings.toml")).unwrap();
+    let settings = std::fs::read_to_string(it.folder.join("settings.toml")).unwrap();
     assert!(!settings.contains("full"), "{settings}");
 }
 
