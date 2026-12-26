@@ -26,6 +26,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - While the server runs, `sqlite3` cannot open its databases. A backup can be restored to look into one.
 - When the disk of a server comes back, only `nbk serve` on macOS and Linux starts itself again in its place. `nbk demo` ends and says so. On Windows a lost disk was never tried.
 - A disk that breaks slowly, so that some of it can still be written, is not taken for one that is gone. Each error is told by itself then.
+- A program that has two organizations open, on two disks, can take a new disk for one that is gone and call what is on it locked or damaged, until it is started again. Nothing we have does that. Only our own tests did.
 
 ## Computers
 

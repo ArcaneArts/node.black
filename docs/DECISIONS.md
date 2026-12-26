@@ -404,6 +404,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A259 | An AI, a script and an automation cannot take anything back in a vault that asks (A170, A207). A person still can without proof. The core asks the driver about this for whatever is closed, also for an Admin. |
 | A260 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
 | A261 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
+| A262 | A server that lost its disk opens no database on it again, also when the disk is back. Until it has started itself again, a second later, it answers with an error and not with something that may be wrong. |
 
 ## Open questions
 
