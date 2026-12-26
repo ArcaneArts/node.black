@@ -35,6 +35,8 @@ let at = 'starting';
 let steps = 0;
 /** Everything that any browser sent, to be read like somebody at the server would. */
 const sent: string[] = [];
+/** What the open line told any browser by itself. */
+const told: string[] = [];
 
 async function open(address: string, { passkeys = false } = {}): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
@@ -42,6 +44,7 @@ async function open(address: string, { passkeys = false } = {}): Promise<Page> {
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   page.on('request', (r) => sent.push(`${r.url()} ${r.postData() ?? ''}`));
+  page.on('websocket', (line) => line.on('framereceived', ({ payload }) => told.push(payload.toString())));
   if (passkeys) {
     const line = await page.context().newCDPSession(page);
     await line.send('WebAuthn.enable');
@@ -313,6 +316,9 @@ try {
     // Answers are written down a moment after they come.
     await me.waitForTimeout(500);
     for (const [page, whose] of [[me, 'Sam'], [dana.page, 'Dana'], [lee.page, 'Lee'], [other, 'the other device']] as const) await nothingStays(page, whose);
+    // Sam has another browser open, and everybody hears that something changed.
+    must(told.some((one) => one.includes('records')), 'nobody heard of any change, so this tries nothing');
+    for (const word of [...WORDS, ...OPEN]) must(!told.some((one) => one.includes(word)), `the open line says ${word}`);
   });
   const mika = await invite('Mika', 'read');
   await step('a box that somebody made up for themselves brings them no key', me, async () => {
