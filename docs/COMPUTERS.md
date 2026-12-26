@@ -250,6 +250,8 @@ The shell is on the computer, and the last 2 MB it printed are kept there. Every
 
 Only who opened it can come back to it. Not somebody else with Write, and not an Admin.
 
+A program that ends right after its last words loses none of them. The computer keeps what it printed and how it ended until the other side has said that it knows, for as long as it would have kept the shell.
+
 To end everything, the computer looks every second who came from whom. On Linux, what was started carries a mark in its environment as well. What cannot be found is in [KNOWN.md](KNOWN.md#computers).
 
 ### Quick on a slow line
