@@ -72,12 +72,12 @@ export const ENTER: Check[] = [
       await watch(page);
       await page.evaluate(() => {
         const drawn: number[] = [];
-        let since: number | undefined;
+        // From before the press, so it is never later than what the app counts from.
+        const since = performance.now();
         const look = () => {
           for (const one of document.querySelectorAll('.nb-main .nb-loading')) {
-            since ??= performance.now();
             // A computer that is busy with other things may take longer, and then it is right.
-            if (performance.now() - since < 400) drawn.push(Number(getComputedStyle(one).opacity));
+            if (performance.now() - since < 490) drawn.push(Number(getComputedStyle(one).opacity));
           }
           requestAnimationFrame(look);
         };
