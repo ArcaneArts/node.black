@@ -255,18 +255,18 @@ export const SIDE: Check[] = [
       await opens(page, 'Calendar', first, 'five of them, without looking again');
       const more = below(page, 'Calendar').getByRole('button', { name: 'Show more' });
       await more.click();
-      const visible = async (many: number) => { for (let i = 0; i < 60; i++) { if (await below(page, 'Calendar').locator('a.nb-place').evaluateAll((all) => all.filter((one) => !one.closest('[inert]')).length) === many) return; await page.waitForTimeout(50); } must(false, `${many} are not there`); };
-      await visible(7);
+      const visible = async (many: number, when: string) => { for (let i = 0; i < 60; i++) { if (await below(page, 'Calendar').locator('a.nb-place').evaluateAll((all) => all.filter((one) => !one.closest('[inert]')).length) === many) return; await page.waitForTimeout(50); } must(false, `${many} are not there ${when}`); };
+      await visible(7, 'after Show more');
       await below(page, 'Calendar').getByRole('link', { name: 'tide 10' }).click();
       await page.waitForURL(/open=/);
       await below(page, 'Calendar').getByRole('button', { name: 'Show fewer' }).click();
-      await visible(5);
+      await visible(5, 'after Show fewer');
       // A link to the seventh shows where that is.
       const at = page.url();
       await app(page, 'Mail').click();
       await opens(page, 'Mail', ['mail', 'support'], 'somewhere else');
       await page.evaluate((to) => { history.pushState({}, '', to); dispatchEvent(new PopStateEvent('popstate')); }, at);
-      await visible(7);
+      await visible(7, 'where the link leads');
       const gone = (await run<{ items: { ref: string; name: string; kind: string }[] }>(page, 'find', { shape: 'events' })).items.filter((one) => one.kind === 'calendar' && one.name !== 'home');
       for (const { ref } of gone) await run(page, 'trash', { ref });
       for (let i = 0; i < 60 && (await page.locator('.nb-fold .nb-place').count()) > 0; i++) await page.waitForTimeout(50);
