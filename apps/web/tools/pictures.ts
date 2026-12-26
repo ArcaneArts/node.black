@@ -23,7 +23,7 @@ await Promise.all([desktop, phone].flatMap((size) => (['light', 'dark'] as const
       if (!to.includes('slow')) {
         await page.locator('.nb-bar h1, .nb-front h1').first().waitFor();
         await page.waitForFunction(() => document.querySelector('.nb-loading') === null);
-      }
+      } else await page.waitForTimeout(600); // Until then nothing is drawn of a wait.
       await page.waitForTimeout(250);
       await then?.(page, size === phone);
       await page.waitForTimeout(150);

@@ -26,6 +26,9 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
 | TREE-10 | In "workshop", in a wide window, press the word "Changed" above the list. In a narrow one the column is not there | The latest change is on top |
 | TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
+| TREE-41 | As Dana, press "Dana" in the sidebar, then a note, a chat and the calendar | The parts of each page fade in from the top, quickly and one after the other. No gray shapes and no empty page in between. The sidebar and the title stand still |
+| TREE-42 | In a folder with pictures, such as "photos", click one file and then go through the others with the arrow keys | After the click the panel on the right comes in part by part. With the keys it just changes, and no picture flashes |
+| TREE-43 | Limit your browser to a slow line in its developer tools ("3G"), and open a page you have not opened yet | Nothing for half a second, then three small dots, then the page |
 
 ## Adding and naming
 

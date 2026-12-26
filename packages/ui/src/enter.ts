@@ -27,7 +27,7 @@ const LONG = 64;
 
 const STILL = '.nb-bar, .nb-foot, .nb-footed-foot, .nb-float, .nb-pull, .nb-loading, .nb-hidden, .nb-thread-down, [data-next], [data-enter=still]';
 /** One of many. If others are there already, it came later than the screen. */
-const ITEM = '[role=listitem], [role=row], [role=option], [data-enter=one], [data-enter=each] > *, article, .nb-noted';
+const ITEM = '[role=listitem], [role=row], [role=option], [role=rowgroup] > *, [role=log] > *, [data-enter=one], [data-enter=each] > *, article';
 const LIST = '[role=list], [role=treegrid], [role=grid], [role=rowgroup], [role=listbox], [role=log], [data-enter=each]';
 const WAITS = '.nb-loading, [aria-busy=true]';
 const BOXES = new Set(['DIV', 'SECTION', 'MAIN', 'FORM', 'FIELDSET', 'UL', 'OL', 'DL', 'TABLE', 'TBODY', 'ASIDE', 'NAV']);
@@ -330,8 +330,14 @@ function fewer(all: Part[], root: Element): Part[] {
     }
     const [most, many] = [...by].reduce<[Element | null, number]>((a, b) => (b[1] > a[1] ? b : a), [null, 1]);
     if (!most || many < 2 || came.has(most)) return parts.slice(0, MANY);
-    const spot = most.getBoundingClientRect();
-    parts = [...parts.filter(({ el }) => !most.contains(el)), { el: most, top: spot.top, left: spot.left }];
+    // In a grid either all rows go as one or none.
+    const grid = most.closest('[data-enter=parts]');
+    const rows = new Set(grid ? parts.flatMap(({ el }) => (grid.contains(el) && el.parentElement ? [el.parentElement] : [])) : [most]);
+    parts = [
+      ...parts.filter(({ el }) => (grid ? !grid.contains(el) : !most.contains(el))),
+      ...[...rows].map((el) => ({ el, top: el.getBoundingClientRect().top, left: el.getBoundingClientRect().left })),
+    ];
+    if (grid) return parts;
   }
   return parts;
 }

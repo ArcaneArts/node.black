@@ -468,6 +468,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A334 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
 | A335 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
 | A336 | Backups do not go to WebDAV or FTP. |
+| A337 | Going to another week or month in the calendar jumps there, and its events come in like on any other page. It glided there before. Scrolling by hand is as it was. |
+| A338 | A wait shows three small dots after half a second, and no gray shapes of what is coming. |
+| A339 | The code of the pages comes one by one while nothing else goes on, a second after the app has started, so the first visit to a page is as quick as the next. The editor is part of that and comes last. |
 
 ## Open questions
 

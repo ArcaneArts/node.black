@@ -266,6 +266,9 @@ What GitHub does and we do not, or not the same:
 
 ## The look
 
+- The pages of a PDF, a terminal and the screen of a computer do not come in part by part. They are there at once.
+- While a page still waits for something, the one before it stays for up to 120 ms, and a press in that time counts for the page before.
+- Somebody who presses, types or scrolls while a page still loads gets the rest of it at once, without it fading in.
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
 - The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
