@@ -419,22 +419,21 @@ async fn another_server_does_not_get_the_password() {
     let liar = Liar::new(always("207 Multi-Status", good.clone())).await;
     let seen = Arc::new(AtomicUsize::new(0));
     let count = seen.clone();
-    let other = Liar::new(Box::new(move |_, _| {
-        count.fetch_add(1, Ordering::SeqCst);
+    let other = Liar::new(Box::new(move |method, _| {
+        // Somebody who only knocks says nothing.
+        count.fetch_add(usize::from(!method.is_empty()), Ordering::SeqCst);
         ("207 Multi-Status".into(), good.clone().into())
     }))
     .await;
     let world = connect(json!({ "way": "webdav", "server": format!("http://{}", liar.at), "user": "sam", "password": "secret word" })).await;
     let servers = json!({ "servers": ["127.0.0.1", "localhost"] });
     world.ok("allow_servers", servers).await;
-    for server in [format!("http://localhost:{}", other.at.port())] {
-        let own = json!({ "way": "webdav", "server": server, "user": "sam" });
-        let set = json!({ "ref": "/far", "own": own });
-        let answer = world.run(&world.dana, "set_settings", set).await;
-        let said = format!("{answer:?}");
-        assert!(answer.is_err() && !said.contains("secret word"), "{said}");
-    }
-    // It may have been knocked at, and nobody asked it anything.
+    let server = format!("http://localhost:{}", other.at.port());
+    let own = json!({ "way": "webdav", "server": server, "user": "sam" });
+    let set = json!({ "ref": "/far", "own": own });
+    let answer = world.run(&world.dana, "set_settings", set).await;
+    let said = format!("{answer:?}");
+    assert!(answer.is_err() && !said.contains("secret word"), "{said}");
     assert_eq!(seen.load(Ordering::SeqCst), 0);
     assert_eq!(world.names(&world.dana, "/far").await, ["plan.txt"]);
 }
