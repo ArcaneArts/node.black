@@ -22,7 +22,7 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 
 The places scroll, and go under what stands at both ends: Search and `top`, and `you`.
 
-- `top` is where everything begins, such as the organization. An app about one thing puts itself there.
+- `top` is where everything begins, such as the organization. Not for a place with others `inside`, because it does not scroll. An app about one thing leaves it out.
 - `you` is about whoever is signed in, and not about a place: the `person`, their `bell`, and a `note` of one or two words for what they should know wherever they are, such as "Offline". A phone has them in `tabs`.
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.

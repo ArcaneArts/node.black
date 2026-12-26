@@ -432,7 +432,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - The line that says there is no connection scrolls away with the page. In a window with a sidebar, "Offline" stays under your name.
 - In Firefox, the address of a link that was pressed stays in the corner until the mouse leaves it.
-- Nobody has seen the contents bounce under a bar that stands still. Browsers without a screen do not bounce. The checks make sure that the bar is not in what scrolls.
+- That the bar stands still while the contents bounce was seen in Safari on a simulated iPhone, and not on a Mac with a trackpad. The checks only make sure that the bar is not in what scrolls, because browsers without a screen do not bounce.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
