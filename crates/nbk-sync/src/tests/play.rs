@@ -156,15 +156,19 @@ impl Actor {
         now: bool,
     ) {
         // The folder may be new too, and then the one around it says who.
-        let up = self.device().it.db.read(|c| nodes::way_up(c, place));
-        let up = up.unwrap();
+        let read = |c: &rusqlite::Connection| {
+            let started = crate::about::started(c)?;
+            Ok((nodes::way_up(c, place)?, started))
+        };
+        let (up, started) = self.device().it.db.read(read).unwrap();
         let mut world = crate::hold(world);
+        let knows = world.knows(started);
         let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
         let place = there.map_or(place, |up| &up.id);
         for it in what {
             for node in [Some(place), node].into_iter().flatten() {
                 match now {
-                    true => world.shown_in(node, it),
+                    true => world.shown_in(node, it, knows),
                     false => world.readable_in(node, it),
                 }
             }

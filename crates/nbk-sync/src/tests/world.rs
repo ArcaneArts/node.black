@@ -56,6 +56,8 @@ pub struct World {
     ever: u64,
     /// How often it started.
     starts: u64,
+    /// The first of them after it was put back the last time.
+    back_since: u64,
     requests: HashMap<(UserId, String), Answer>,
     /// Blobs that somebody uploaded, by user. They do not survive a restart.
     uploads: BTreeSet<(UserId, String)>,
@@ -303,11 +305,22 @@ impl World {
         }
     }
 
-    /// Somebody puts this somewhere now, and shows it to everybody there. Not to those
-    /// who are only there because the server was put back: nobody knew of that.
-    pub fn shown_in(&mut self, node: &NodeId, what: &str) {
-        let before = self.readers.get(what).cloned().unwrap_or_default();
+    /// Whether whoever heard of that start knows that the server was put back.
+    pub fn knows(&self, started: Option<String>) -> bool {
+        let started = started.and_then(|started| started.parse().ok());
+        started.unwrap_or(0) >= self.back_since
+    }
+
+    /// Somebody puts this somewhere now, and shows it to everybody there. But not to those
+    /// who are only there because the server was put back, unless it is new and their
+    /// device `knows` that: then it goes out as always.
+    pub fn shown_in(&mut self, node: &NodeId, what: &str, knows: bool) {
+        let before = self.readers.get(what).cloned();
         self.readable_in(node, what);
+        if before.is_none() && knows {
+            return;
+        }
+        let before = before.unwrap_or_default();
         let back_in = self.back_in.clone();
         if let Some(readers) = self.readers.get_mut(what) {
             readers.retain(|user| before.contains(user) || !back_in.contains(user));
@@ -399,6 +412,7 @@ impl World {
         older.ever = self.ever;
         older.starts = self.starts;
         older.restart();
+        older.back_since = older.starts;
         older.now = self.now;
         // Those of an earlier time stay, because devices may still have what that was
         // about.
