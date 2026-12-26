@@ -18,6 +18,9 @@ pub struct Kept {
     pub told: Vec<String>,
     /// Who was asked what should always be on this computer. Nobody is asked twice.
     pub asked: Vec<String>,
+    /// Whether this computer and others in the same network pass files to each other. They do
+    /// as long as nobody chose anything.
+    pub direct: Option<bool>,
 }
 
 /// How long to pause.

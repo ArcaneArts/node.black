@@ -44,7 +44,7 @@ use tokio::time::sleep;
 
 /// Where it listens, if nobody else on this computer has that already. For whoever
 /// has to say it to a firewall.
-pub const PORT: u16 = 4748;
+pub const PORT: u16 = 4746;
 /// Files below this come from the server as they always did. Asking around takes
 /// longer than to send them.
 pub const LEAST: u64 = 1 << 20;
@@ -53,7 +53,7 @@ pub const LEAST: u64 = 1 << 20;
 /// film goes through, and it may be over a slow kind of air.
 const ROOM: usize = 1 << 20;
 /// How often to say where we are.
-const SAYS: Duration = Duration::from_secs(30);
+pub const OFTEN: Duration = Duration::from_secs(30);
 /// How often to look whether the networks are other ones by now.
 const LOOKS: Duration = Duration::from_secs(5);
 /// How long to wait with a server that does not know any of this.
@@ -77,6 +77,8 @@ pub struct Setup {
     pub least: u64,
     /// The first port to try: [`PORT`].
     pub port: u16,
+    /// How often to say where this computer is: [`OFTEN`].
+    pub often: Duration,
     /// Hears where this computer listens, whenever that is different. Nowhere is an
     /// empty list.
     pub tell: Arc<dyn Fn(&[SocketAddr]) + Send + Sync>,
@@ -101,6 +103,7 @@ pub(crate) struct Inner {
     networks: Arc<dyn Fn() -> Vec<Place> + Send + Sync>,
     least: u64,
     port: u16,
+    often: Duration,
     tell: Arc<dyn Fn(&[SocketAddr]) + Send + Sync>,
     now: Mutex<Now>,
     changed: tokio::sync::Notify,
@@ -176,6 +179,7 @@ impl Direct {
                 networks: setup.networks,
                 least: setup.least,
                 port: setup.port,
+                often: setup.often,
                 tell: setup.tell,
                 now: Mutex::new(Now {
                     state,
@@ -307,7 +311,7 @@ impl Inner {
                         Ok(met) => {
                             there = !at.is_empty();
                             hold(&self.now).state.off_for_all = !met.on;
-                            (met.on && met.near, SAYS)
+                            (met.on && met.near, self.often)
                         }
                         // It does not know any of this, or does not want us to.
                         Err(Error::NotFound { .. } | Error::Unsupported { .. }) => (false, OLD),
@@ -328,7 +332,7 @@ impl Inner {
                     next = clock::now() + wait;
                 }
                 tokio::select! {
-                    () = sleep(LOOKS) => {}
+                    () = sleep(LOOKS.min(self.often)) => {}
                     () = self.changed.notified() => {}
                     () = leases.out.notified() => next = Duration::ZERO,
                 }

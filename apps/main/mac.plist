@@ -10,6 +10,9 @@
   <string>To be heard in a call.</string>
   <key>NSCameraUsageDescription</key>
   <string>To be seen in a call.</string>
+  <!-- Since macOS 15 the system asks before an app reaches another computer in the same network. -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>To get large files from computers next to this one, and to reach a server at home.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

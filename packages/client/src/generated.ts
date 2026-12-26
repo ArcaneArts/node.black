@@ -98,6 +98,19 @@ export type ActivityDef = {
   text: string;
 };
 
+/** Who may have something at this moment. */
+export type Allowed = {
+  /** When the server looked, in milliseconds since it was started. */
+  at: number;
+  /**
+   * For each that was asked about, what to give, or nothing. Nobody says why
+   * not.
+   */
+  permits: (StoredBlob | null)[];
+  /** Another one after every start of the server. `at` counts from there. */
+  run: string;
+};
+
 /** Someone who would like access. */
 export type Asked = {
   /** When they last tried. */
@@ -621,6 +634,24 @@ export type GivenPage = {
   items: Given[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+};
+
+/** Another device in the same network. */
+export type Giver = {
+  /** Where it listens, in networks that both are in. */
+  at: string[];
+  /** The public half of its key. Whoever answers has to have the other half. */
+  key: string;
+  /**
+   * What to show it. It is for this file, you and that device, and worth
+   * nothing to anybody else.
+   */
+  permit: string;
+  /**
+   * Take it only if it has all of it. Otherwise it may have begun to look for
+   * it after you did, and be waiting for you.
+   */
+  whole: boolean;
 };
 
 /**
@@ -1171,6 +1202,28 @@ export type Merged = {
   rev: number;
 };
 
+/** What a device hears that said where it is. */
+export type Met = {
+  /**
+   * Whether somebody else is in the same network. Otherwise there is no
+   * reason to listen.
+   */
+  near: boolean;
+  /**
+   * Whether devices may pass anything to each other here. An Admin can turn
+   * that off for everybody.
+   */
+  on: boolean;
+};
+
+/** Who may have what is in a file. */
+export type Nearby = {
+  /** Whom to ask, the best first. */
+  from: Giver[];
+  /** How long each piece is, in bytes. The last one is shorter. */
+  piece: number;
+};
+
 /** The permanent ID of a node or a user. */
 export type NodeId = string;
 
@@ -1404,6 +1457,14 @@ export type Passage = {
    * a driver lists.
    */
   rev: number | null;
+};
+
+/** The hashes of some pieces, in order. */
+export type PieceList = {
+  /** SHA-256 of each, as 64 letters and digits. */
+  hashes: string[];
+  /** Whether there are more, now or in a moment. */
+  more: boolean;
 };
 
 /**
@@ -1745,6 +1806,14 @@ export type Share = {
   only_here: boolean;
   /** When it ends by itself. */
   until: number | null;
+};
+
+/** What somebody showed a device, to get something from it. */
+export type Shown = {
+  /** The public half of the key they came with. */
+  key: string;
+  /** The permit. */
+  permit: string;
 };
 
 /** A choice about one node and everything in it. */
@@ -3276,7 +3345,9 @@ export interface Operations {
     input: {
       /**
        * The new values, by name, as in `set_choices`. Null takes one back. Only
-       * `colors/accent` and `colors/surface` can have one.
+       * `colors/accent` and `colors/surface` can have one, and `files/direct`.
+       * If that is false, devices in the same network do not pass files to each
+       * other, whatever somebody chose on theirs.
        */
       values: { [name: string]: unknown };
     };
@@ -3388,6 +3459,54 @@ export interface Operations {
       values?: { [name: string]: unknown } | undefined;
     };
     answer: Done;
+  };
+  /** For a device that keeps folders in step. Says where it is in its own networks, so that it and others there can pass each other what is in files, and it does not have to come through this server every time. Say it again twice a minute, or you are not there any more. */
+  meet: {
+    input: {
+      /**
+       * Its addresses in private networks, each with how much of it is the
+       * network, such as `192.168.1.20/24`. With none, it is not there.
+       */
+      at: string[];
+      /** The public half of the key it has for this, as 64 letters and digits. */
+      key: string;
+      /** The port it listens on there. Left out while it does not. */
+      port?: number | null | undefined;
+    };
+    answer: Met;
+  };
+  /** Which devices in the same network may have what is in a file, with a permit for each. Only for a device that said where it is with `meet`. */
+  near: {
+    input: {
+      /**
+       * The hash of what you look for. If something else is in the file by now,
+       * nobody has it.
+       */
+      hash: string;
+      /** The file. */
+      ref: Target;
+    };
+    answer: Nearby;
+  };
+  /** The hashes of the pieces of a file, to check what another device gives you. A large file is still being read, so ask again as long as there are more. */
+  piece_hashes: {
+    input: {
+      /** How many you know already. */
+      after?: number | undefined;
+      /** The hash of all of it. */
+      hash: string;
+      /** The file. */
+      ref: Target;
+    };
+    answer: PieceList;
+  };
+  /** For a device that others ask for something: whether each of them may have it at this very moment. Ask this several times a second for as long as something is on its way, and stop when the answers stop. */
+  may_give: {
+    input: {
+      /** What they showed. */
+      permits: Shown[];
+    };
+    answer: Allowed;
   };
   /** Makes a code that lets a program join and stand for a node, such as the one on a computer: `nbk worker join <address> <code>`. It works once and for fifteen minutes. If another program stood for the node, that one is out as soon as the new one is in. */
   join_code: {
@@ -3699,6 +3818,10 @@ export const OPERATIONS = {
   join_call: { does: 'changes', body: 'none' },
   leave_call: { does: 'changes', body: 'none' },
   signal_call: { does: 'changes', body: 'none' },
+  meet: { does: 'changes', body: 'none' },
+  near: { does: 'looks', body: 'none' },
+  piece_hashes: { does: 'looks', body: 'none' },
+  may_give: { does: 'looks', body: 'none' },
   join_code: { does: 'changes', body: 'none' },
   programs: { does: 'looks', body: 'none' },
   cut_off: { does: 'changes', body: 'none' },

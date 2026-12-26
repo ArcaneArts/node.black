@@ -1,7 +1,7 @@
 //! What the desktop app does while no window is open: it watches the engine, keeps the tray and
 //! its window up to date, and tells people what they should know.
 
-use super::{notices, tray};
+use super::{near, notices, tray};
 use crate::clock;
 use nbk_desktop::{Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet};
 use std::{
@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// The window of the tray listens to this.
 pub(super) const NEWS: &str = "desktop://tray";
+/// The same for what it shows of the settings.
+const SETTINGS: &str = "desktop://settings";
 /// How long one picture of the icon stands while something moves.
 const FRAME: Duration = Duration::from_millis(450);
 /// News in quick succession are looked at once.
@@ -47,10 +49,15 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
     let file = app.path().app_config_dir()?.join("desktop.json");
     let (bell, rings) = mpsc::channel();
+    let kept = Kept::read(&file);
+    let to = app.clone();
+    near::begin(kept.direct != Some(false), move || {
+        let _ = to.emit_to(tray::WINDOW, SETTINGS, ());
+    });
     app.manage(Desk {
         engine: Mutex::default(),
         broken: Mutex::default(),
-        kept: Mutex::new(Kept::read(&file)),
+        kept: Mutex::new(kept),
         file,
         now: Mutex::new(nbk_desktop::tray(&without(None), None, None)),
         arranging: Mutex::default(),
@@ -163,6 +170,12 @@ impl Desk {
         self.remember(|kept| kept.resumes = long.and_then(|it| it.ends(clock.now, clock.minutes)));
         self.look();
         Ok(())
+    }
+
+    /// Lets this computer and others in the same network pass files to each other, or not.
+    pub(super) fn pass_directly(&self, on: bool) {
+        self.remember(|kept| kept.direct = Some(on));
+        near::turn(on);
     }
 
     fn remember(&self, how: impl FnOnce(&mut Kept)) {

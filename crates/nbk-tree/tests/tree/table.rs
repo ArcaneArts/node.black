@@ -231,6 +231,18 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Read,
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
+        ("meet", Anybody, json!({ "key": "0".repeat(64), "at": [] })),
+        (
+            "near",
+            Read,
+            json!({ "ref": page, "hash": "0".repeat(64) }),
+        ),
+        (
+            "piece_hashes",
+            Read,
+            json!({ "ref": page, "hash": "0".repeat(64) }),
+        ),
+        ("may_give", Anybody, json!({ "permits": [] })),
         ("join_code", Write, at.clone()),
         ("programs", Anybody, json!({})),
         ("cut_off", Write, at.clone()),

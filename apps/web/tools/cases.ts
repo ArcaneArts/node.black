@@ -458,6 +458,9 @@ export const CASES: readonly Case[] = [
     await choosing({ 'colors/accent': { hue: 262, saturation: 70 } }, 'set_defaults')(page, false);
     await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
   } },
+  { id: 'direct-for-all', to: '/settings?me=dana', then: async (page) => {
+    await page.getByRole('switch', { name: 'Pass files directly' }).scrollIntoViewIfNeeded();
+  } },
   { id: 'colors-blue', to: '/at/projects/api', then: choosing({ 'colors/accent': { hue: 262, saturation: 80 }, 'colors/surface': { hue: 250, saturation: 70 } }) },
   { id: 'colors-warm', to: '/apps/calendar', then: choosing({ 'colors/accent': { hue: 45, saturation: 80 }, 'colors/surface': { hue: 60, saturation: 100 } }) },
   { id: 'colors-contrast', to: '/at/projects/api', then: async (page, phone) => {

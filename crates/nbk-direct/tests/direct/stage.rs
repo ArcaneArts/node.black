@@ -246,6 +246,7 @@ impl Computer {
             networks: Arc::new(move || places.lock().unwrap().clone()),
             least: 1000,
             port: 0,
+            often: Duration::from_secs(30),
             tell: Arc::new(|_| {}),
         });
         let direct = Arc::new(direct.unwrap());

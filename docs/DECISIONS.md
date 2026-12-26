@@ -399,6 +399,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
 | A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
 | A256 | On the screen, conflicts of a pull request are solved on its own branch, and never while merging. Whoever approves it sees the result first. Whoever has Write can do it. If anybody pushes to either branch meanwhile, nothing is saved, what was chosen for places that stayed the same is kept, and the rest is asked again. |
+| A257 | Computers in the same network pass files to each other by themselves, and that can be turned off on each and by an Admin for all. It is on at first, because it only listens while another computer of the same organization is there, and gives nothing to anybody the server does not name. |
+| A258 | They find each other through our own server and not with mDNS. That needs a private address and nothing else, tells nobody in a café that there is a node.black, and the server has to say who may have what anyway. So two computers without a connection to the server pass nothing on, because then nobody could say whether they still may. |
+| A259 | Only computers in the same network, by their addresses, are told of each other. Two parts of an office with a router in between use the server. |
+| A260 | Somebody who loses access while a file comes from another computer gets nothing more within a second. A download from the server that has begun goes on to its end, as before. |
+| A261 | A file comes from one computer at a time. Ten that want the same line up behind each other, which is as fast in a network and much simpler than collecting pieces from all of them. |
 
 ## Open questions
 

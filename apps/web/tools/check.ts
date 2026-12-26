@@ -347,6 +347,19 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'organization: passing files directly is turned off for everybody, and back on', at: '/settings?me=dana', on: desktop,
+    async run(page) {
+      const direct = page.getByRole('switch', { name: 'Pass files directly' });
+      await direct.waitFor();
+      same(await direct.isChecked(), true, 'on at first');
+      await direct.click();
+      await page.getByText('All files come from the server now').waitFor();
+      same(await direct.isChecked(), false, 'on after that');
+      await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+      await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[role=switch]')?.checked);
+    },
+  },
+  {
     name: 'organization: whoever is no Admin of everything finds no settings', at: '/settings?me=lee', on: desktop,
     async run(page) {
       await page.getByText('Only an Admin of everything can open this').waitFor();

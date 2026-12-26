@@ -42,6 +42,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Automations](qa/automations.md) | `AUTO-` | One that works already, who gets nothing through it, by the clock, one of your own |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
+| [From computer to computer](qa/direct.md) | `NEAR-` | Large files between computers in one network, and turning that off |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs |
 | [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello, Notion and Google give people who leave |

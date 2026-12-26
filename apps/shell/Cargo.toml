@@ -35,6 +35,7 @@ tauri.workspace = true
 tauri-plugin-opener.workspace = true
 
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+nbk-direct.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-autostart.workspace = true

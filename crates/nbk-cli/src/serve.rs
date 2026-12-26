@@ -15,6 +15,7 @@ use nbk_formats::Apart;
 use nbk_hands::Hands;
 use nbk_import::Importing;
 use nbk_jobs::Jobs;
+use nbk_near::Nears;
 use nbk_search::Index;
 use nbk_server::{Door, HostKey, Relay, Settings, Web};
 use nbk_store::Store;
@@ -453,6 +454,7 @@ impl Place {
             clock.clone(),
         );
         let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
+        let core = Nears::new(Arc::new(core), tree.clone()).map_err(|e| e.to_string())?;
         let dials = nbk_dial::Setup {
             core: Arc::new(core),
             tree: tree.clone(),

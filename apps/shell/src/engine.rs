@@ -74,13 +74,18 @@ pub(crate) fn open(
         return Ok(it.device.clone());
     }
     close();
+    // Tauri has one, and work in the background without an app gets one here.
+    let runtime = tauri::async_runtime::handle().inner().clone();
     let how = How {
         http: server.http.clone(),
-        // Tauri has one, and work in the background without an app gets one here.
-        runtime: tauri::async_runtime::handle().inner().clone(),
+        runtime: runtime.clone(),
         notes: Some(folder.clone()),
     };
-    let remote = Arc::new(Remote::new(server.address.clone(), key.clone(), how));
+    let remote: Arc<dyn nbk_sync::Server> =
+        Arc::new(Remote::new(server.address.clone(), key.clone(), how));
+    // Computers in the same network pass files to each other. Phones do not.
+    #[cfg(desktop)]
+    let remote = crate::desktop::near::around(remote, runtime)?;
     #[cfg(desktop)]
     let device_name = name.clone();
     let settings = Settings {
@@ -120,6 +125,8 @@ pub(crate) fn open(
 pub(crate) fn close() {
     let Some(it) = lock(&OPEN).take() else { return };
     it.device.sign_out();
+    #[cfg(desktop)]
+    crate::desktop::near::over();
     thread::spawn(move || {
         for thread in it.threads {
             // One that ended in a panic has said so by itself.

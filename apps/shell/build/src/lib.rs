@@ -25,6 +25,7 @@ const DESKTOP: &[&str] = &[
     "close",
     "quit",
     "fits",
+    "direct",
 ];
 const LINKS: &str = "DEP_NBK_SHELL_PLUGINS";
 /// Settings of every app, seen from the folder of one.

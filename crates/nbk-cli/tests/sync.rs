@@ -5,15 +5,21 @@ mod common;
 
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 fn nbk() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.env("NBK_ALLOW_ROOT", "1");
+    // They pass files to each other as well, and nobody in the real network of this
+    // computer sees any of it.
+    command.env("NBK_DIRECT_ALONE", "1");
     command.stdin(Stdio::null()).stdout(Stdio::piped());
     command.stderr(Stdio::piped());
     command
@@ -101,6 +107,8 @@ struct Computer {
     key: String,
     folder: PathBuf,
     state: PathBuf,
+    /// Another way to the server than the direct one.
+    through: Option<String>,
     runs: Option<Child>,
     _disk: tempfile::TempDir,
 }
@@ -115,6 +123,7 @@ impl Computer {
             key: server.key_for(name),
             state: disk.path().join("state"),
             folder,
+            through: None,
             runs: None,
             _disk: disk,
         }
@@ -127,7 +136,8 @@ impl Computer {
     fn with(&self, server: &Server, there: &str) -> Command {
         let mut command = nbk();
         command.arg("sync").arg(&self.folder).arg(there);
-        command.args(["--server", &server.address, "--computer", self.name]);
+        let address = self.through.as_ref().unwrap_or(&server.address);
+        command.args(["--server", address, "--computer", self.name]);
         command.arg("--state").arg(&self.state);
         command.env("NBK_LOGINS", self.state.with_extension("logins"));
         command.env("NBK_KEY", &self.key);
@@ -398,4 +408,114 @@ fn several_folders_run_at_once_and_one_only_once() {
     let again = mac.command(&server).arg("--once").output().unwrap();
     let said = String::from_utf8_lossy(&again.stderr);
     assert!(said.contains("in step already"), "{said}");
+}
+
+/// The way of one computer to the server, which counts what comes over it.
+struct Counted {
+    address: String,
+    down: Arc<AtomicU64>,
+}
+
+impl Counted {
+    fn to(server: &Server) -> Self {
+        let there = server.address.trim_start_matches("http://").to_owned();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let down = Arc::new(AtomicU64::new(0));
+        let count = down.clone();
+        std::thread::spawn(move || {
+            for here in listener.incoming().flatten() {
+                let Ok(there) = TcpStream::connect(&there) else {
+                    continue;
+                };
+                let back = (there.try_clone().unwrap(), here.try_clone().unwrap());
+                let count = count.clone();
+                std::thread::spawn(move || pass(here, there, None));
+                std::thread::spawn(move || pass(back.0, back.1, Some(count)));
+            }
+        });
+        Self { address, down }
+    }
+}
+
+fn pass(mut from: TcpStream, mut to: TcpStream, count: Option<Arc<AtomicU64>>) {
+    let mut part = vec![0; 64 << 10];
+    while let Ok(read @ 1..) = from.read(&mut part) {
+        if let Some(count) = &count {
+            count.fetch_add(read as u64, Ordering::Relaxed);
+        }
+        if to.write_all(&part[..read]).is_err() {
+            break;
+        }
+    }
+    let _ = to.shutdown(Shutdown::Both);
+    let _ = from.shutdown(Shutdown::Both);
+}
+
+/// Three computers in one room. One of them puts a film in, and the other two get it
+/// from there and not over the line of the server. Then one is told not to do that.
+#[test]
+fn a_film_goes_from_one_computer_to_the_next() {
+    let server = Server::start();
+    let film = |seed: u32| -> Vec<u8> {
+        let mut dice = seed;
+        let bytes = (0..9 << 20).map(|_| {
+            dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (dice >> 24) as u8
+        });
+        bytes.collect()
+    };
+    let ways = [(); 3].map(|()| Counted::to(&server));
+    let mut all = ["Sam's Mac", "Sam's PC", "Sam's Linux"].map(|name| Computer::new(name, &server));
+    for (one, way) in all.iter_mut().zip(&ways) {
+        one.through = Some(way.address.clone());
+    }
+    all[0].write("plan.md", "one");
+    all[0].once(&server);
+    let mut said = Vec::new();
+    for one in &mut all {
+        let mut command = one.command(&server);
+        if one.name == "Sam's Linux" {
+            command.arg("--no-direct");
+        }
+        let mut child = command.spawn().unwrap();
+        said.push(lines(&mut child));
+        one.runs = Some(child);
+    }
+    wait_until("all of them have the plan", || {
+        all.iter().all(|one| one.all().contains_key("plan.md"))
+    });
+    // It says so before it listens to anybody.
+    let hear = |said: &Receiver<String>, what: &str| {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(90) {
+            match said.recv_timeout(Duration::from_secs(1)) {
+                Ok(line) if line.contains(what) => return true,
+                _ => {}
+            }
+        }
+        false
+    };
+    assert!(hear(&said[0], "This one listens for it at 127.0.0.1:"));
+    assert!(hear(&said[1], "This one listens for it at 127.0.0.1:"));
+    let came = |i: usize| ways[i].down.load(Ordering::Relaxed);
+    let before = [0, 1, 2].map(came);
+    let first = film(1);
+    all[0].write("film.mp4", &first);
+    wait_until("all of them have the film", || {
+        all.iter().all(|one| one.all().get("film.mp4") == Some(&first))
+    });
+    let after = [0, 1, 2].map(|i| came(i) - before[i]);
+    let small = 1 << 20;
+    assert!(after[0] < small && after[1] < small, "{after:?}");
+    assert!(after[2] >= first.len() as u64, "{after:?}");
+
+    // The one in the middle ends, and the last one goes on with the server alone.
+    all[0].kill();
+    let second = film(2);
+    all[2].write("second.mp4", &second);
+    wait_until("the PC has the second one", || {
+        all[1].all().get("second.mp4") == Some(&second)
+    });
+    assert!(all[1].runs() && all[2].runs());
 }

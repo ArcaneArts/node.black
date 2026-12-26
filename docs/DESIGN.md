@@ -902,7 +902,33 @@ It puts the whole tree in Finder, with contents arriving as you open things. Eac
 
 It also works from the other end. Right-click any folder you already have and choose "Sync with node.black". It stays exactly where it is as ordinary files, always synced, and appears in the tree where you put it. Share it, and it does what Resilio Sync does.
 
-Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
+Computers holding the same data pass files [directly to each other](#straight-from-the-next-desk) when they can, and use the server when they cannot. The server always gets a complete copy.
+
+### Straight from the next desk
+
+Somebody puts a film of 20 GB in a synced folder. It goes up to the server once. Everybody else in the room gets it from the computers next to them, at the speed of the room. If nobody in the room has it yet, one of them gets it from the server, and the others follow that one while it arrives.
+
+This is [`nbk-near`](../crates/nbk-near/src/lib.rs) on the server and [`nbk-direct`](../crates/nbk-direct/src/lib.rs) on a computer. What is taken in is checked in [`near`](../crates/nbk-sync/src/near.rs) of `nbk-sync`.
+
+| Rule | Why |
+| --- | --- |
+| The server says what is in a file, who may have it, and the hash of every piece of 4 MB. Computers only pass bytes. | Another computer is not to be trusted. One that lies costs a piece, and is left alone for half an hour. |
+| Each computer tells the server twice a minute which private networks it is in, and with which key | They find each other without calling out into the network. In a café, strangers would hear that. |
+| Somebody only hears of computers that may read the very same file | Being asked for a file says that it is there |
+| For each file and each pair of computers there is a permit. The one that gives asks the server five times a second whether it still counts. A yes is good for 0.9 seconds, from when the server looked. | Whoever loses access gets nothing more a moment later, also in the middle of a film. It is the same if the connection to the server breaks, or a computer slept in between. |
+| The two speak [Noise](https://noiseprotocol.org/noise.html), as a computer does with its server. The keys are made anew at every start, and only the server hands them around. | Others in the Wi-Fi see that something goes from here to there, and how much |
+| A wrong permit, no access and "I do not have it" sound the same, and the server is asked before the disk is looked at | A hash, or a permit that somebody found, opens nothing and tells nothing |
+| Everybody only waits for those who began before them. From anybody else, only a complete file counts. | Otherwise two could wait for each other for ever |
+| Whoever gives nothing right now is asked first | With ten computers, each gets it from the one before, and nobody has to send it ten times |
+| It listens in private networks alone, not in a VPN and not between containers, and only while the server says that another computer is there | By yourself, nothing is open |
+| Who does not answer within a second or so, or is slower than half of what the server does, is left alone for five minutes | It is never slower than without this for long |
+| Files below 1 MB come from the server | [Asking around takes longer](SPEED.md#straight-from-computer-to-computer) than to send them |
+
+What was on its way at the moment when access ended still arrives, 1 MB at most. The access log has everybody who got a file, whichever way it came.
+
+It is on by itself. The window of the tray says what it does and where it listens, and has a switch. For `nbk sync` there is `--no-direct`, and an Admin can turn it off for everybody, under Settings of the organization or with `set_defaults` and `files/direct`. It listens on port 4746, or on any other if that is taken. Whoever has a firewall opens that one. Phones and browsers have no part in this.
+
+**What is proven.** The plays of the engine are played in one room as well, where devices pass files to each other, some lie, some leave, and access goes in the middle. Tests with real connections try somebody with a program of their own who goes on taking after they lost access, a stranger with and without a permit that was not theirs, and computers that say nothing, lie, stall, hang up, wait for ever or crawl.
 
 ### A real folder, kept in step
 
@@ -1284,6 +1310,8 @@ crates/
   nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-import      Brings in exports of other services, with the operations above. Exists.
   nbk-server      Doors. HTTP and signing in exist.
+  nbk-near        What the server does so that computers in one network pass files to each other
+  nbk-direct      The way between two of them
   nbk-cli         The nbk program. `nbk serve` and `nbk sync` exist.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
