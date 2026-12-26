@@ -83,7 +83,7 @@ fn a_matrix_cannot_fill_the_memory() {
     let large = "x".repeat(400 * 1024);
     let many: Vec<_> = (0..64).collect();
     let of = json!({ "a": [large], "b": many, "c": many });
-    let done = soon("a matrix", || matrix::combinations(&of));
+    let done = soon("a matrix", || matrix::combinations(&of, &[]));
     let bytes: usize = done
         .iter()
         .flatten()
@@ -92,7 +92,7 @@ fn a_matrix_cannot_fill_the_memory() {
     assert!(bytes < 64 << 20, "{bytes} bytes");
     // The most there can be, of something large.
     let of = json!({ "a": [large], "b": (0..256).collect::<Vec<_>>() });
-    let bytes: usize = matrix::combinations(&of)
+    let bytes: usize = matrix::combinations(&of, &[])
         .iter()
         .flatten()
         .map(|one| json!(one).to_string().len())
@@ -132,6 +132,11 @@ fn a_file_cannot_keep_the_server_busy() {
         "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: |\n",
         &|_| "          ${{ github }}\n".into(),
     );
+    let start = "on: push\njobs:\n  a:\n    runs-on: x\n    steps: [{ run: a }]\n    strategy:\n      matrix:\n";
+    let matrix_names = fill_up(start, &|at| format!("        k{at}: [1]\n"));
+    let included = fill_up(&format!("{start}        include:\n"), &|at| {
+        format!("          - {{ k{at}: 1 }}\n")
+    });
     let deep = format!("on: push\na: {}", "[".repeat(FILE / 2));
     let brackets = format!(
         "on: push\na: \"${{{{ {} }}}}\"\n{end}",
@@ -143,10 +148,23 @@ fn a_file_cannot_keep_the_server_busy() {
         ("many times", &times),
         ("many steps", &steps),
         ("many expressions", &asks),
+        ("names of a matrix", &matrix_names),
+        ("names that are included", &included),
         ("a deep file", &deep),
         ("many signs", &brackets),
     ] {
-        let _ = soon(what, || workflow(text));
+        let _ = soon(what, || {
+            let read = workflow(text)?;
+            for job in &read.jobs {
+                for one in matrix::combinations(&job.matrix, &job.order)
+                    .iter()
+                    .flatten()
+                {
+                    matrix::called(one, &job.order);
+                }
+            }
+            Ok::<_, nbk_workflow::yaml::Broken>(read)
+        });
     }
 }
 
@@ -277,7 +295,7 @@ fn nothing_makes_it_crash() {
         if let Ok(read) = workflow(&text) {
             for job in &read.jobs {
                 let _ = fill::value(&job.raw, &scope);
-                let _ = matrix::combinations(&job.matrix);
+                let _ = matrix::combinations(&job.matrix, &job.order);
                 if let Some(container) = &job.container {
                     let _ = nbk_workflow::contained::options(&container.options);
                 }

@@ -766,7 +766,7 @@ impl One<'_> {
         above: &str,
     ) -> std::result::Result<bool, String> {
         let scope = self.scope(record, false);
-        let all = matrix::combinations(&fill::value(&job.matrix, &scope)?)?;
+        let all = matrix::combinations(&fill::value(&job.matrix, &scope)?, &job.order)?;
         if all.is_empty() {
             self.set(&record.id, |job| job.with("state", SKIPPED));
             return Ok(true);
@@ -792,7 +792,7 @@ impl One<'_> {
             .map(|job| format!("{} / ", job.text("name")));
         let mut new = Vec::new();
         for (nth, one) in all.into_iter().enumerate() {
-            let called = matrix::called(&one);
+            let called = matrix::called(&one, &job.order);
             let mut it = record.clone();
             if nth > 0 {
                 it.id = self.cx.new_id();
