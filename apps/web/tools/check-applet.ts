@@ -85,7 +85,7 @@ const BOATS = "boats: { at: '/shared/Boats', may: 'write' }";
 
 try {
   const sam = await person(link.split('/invite/')[1] ?? '');
-  await sam('add_user', { name: 'Dana' });
+  await sam('add_avatar', { name: 'Dana' });
   const invitation = await sam('invite', { user: 'dana' });
   const dana = await person(invitation.code);
   await sam('create', { in: '/', name: 'shared', kind: 'folder' });
