@@ -892,6 +892,9 @@ pub async fn give_up(cx: &Cx, mut out: Outcome) -> Result<Outcome> {
 
 /// Hears how a job went, and lets the run go on.
 pub async fn went(cx: &Cx, over: Value) -> Result<Outcome> {
+    if over.is_null() {
+        return Ok(Outcome::default());
+    }
     let over: JobOver = serde_json::from_value(over).map_err(|e| Error::broken(e.to_string()))?;
     let found = Query::of(JOB, 1).only("job", Is::Equal, over.id.as_str());
     let Some(job) = cx.records(&found).await?.into_iter().next() else {

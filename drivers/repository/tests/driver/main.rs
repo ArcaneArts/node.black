@@ -211,6 +211,11 @@ async fn keeps_the_contract() {
             "change_pull",
             json!({ "title": "The side", "reviewers": ["lee"] }),
         ),
+        look("workflows"),
+        ("set_runs", json!({ "on": true, "called": "acme/boat" })),
+        ("set_secret", json!({ "name": "TOKEN", "value": "sesame" })),
+        ("set_variable", json!({ "name": "PLACE", "value": "here" })),
+        look("remove_variable"),
         look("pull_state"),
         look("conflicts"),
         ("follow_lines", json!({ "places": [line] })),
@@ -238,9 +243,15 @@ async fn keeps_the_contract() {
     };
     let driver = Arc::new(Prepared(driver()));
     let mut found = problems(driver.clone(), vec![sample.clone()]).await;
-    // Four work on a release, and the one above was taken back again. The others
-    // need a server to answer. All have tests of their own.
+    // Four work on a release, and the one above was taken back again. Two need a server
+    // to answer, and the rest need a workflow. All have tests of their own.
     let later = [
+        "remove_secret",
+        "run_workflow",
+        "run_again",
+        "stop_run",
+        "update_step",
+        "keep_times",
         "change_release",
         "remove_release",
         "add_release_file",
