@@ -198,10 +198,7 @@ impl Look {
 
     /// Does it until it is over. Gives why, if somebody or something here ended it.
     fn run(mut self, told: &Receiver<Tell>) -> Option<String> {
-        let why = match self.go_on(told) {
-            Ok(why) => Some(why),
-            Err(Gone) => None,
-        };
+        let why = self.go_on(told).ok();
         // Whatever they held down would go on, and nobody there would know why.
         self.release();
         if let Some(why) = &why {

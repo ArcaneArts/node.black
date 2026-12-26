@@ -390,6 +390,9 @@ importers:
       '@node-black/client':
         specifier: workspace:*
         version: link:../../../packages/client
+      '@node-black/screen':
+        specifier: workspace:*
+        version: link:../../../packages/screen
       '@node-black/terminal':
         specifier: workspace:*
         version: link:../../../packages/terminal

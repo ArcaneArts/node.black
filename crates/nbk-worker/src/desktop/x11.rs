@@ -375,11 +375,20 @@ impl Screen for Desk {
                 if sign == SHIFT {
                     self.held_shift = *down;
                 }
-                // Shift is a key of its own, and they hold it themselves.
-                match self.key_for(sign)? {
-                    Some((key, _)) => self.press(key, *down),
-                    None => Ok(()),
-                }
+                let Some((code, needs_shift)) = self.key_for(sign)? else {
+                    return Ok(());
+                };
+                // They mean the sign. On their keyboard it can take shift where it does
+                // not here, or the other way round.
+                let shift = self.keys.get(&SHIFT).map(|(code, _)| *code);
+                let is_sign = key.chars().count() == 1 && key != " ";
+                let other = *down && is_sign && needs_shift != self.held_shift;
+                let Some(shift) = shift.filter(|_| other) else {
+                    return self.press(code, *down);
+                };
+                self.press(shift, needs_shift)?;
+                self.press(code, true)?;
+                self.press(shift, self.held_shift)
             }
             Act::Text(text) => text.chars().try_for_each(|c| self.tap(sign_of(c))),
         }
@@ -592,7 +601,10 @@ mod tests {
     fn soon(mut fine: impl FnMut() -> bool) {
         let since = Instant::now();
         while !fine() {
-            assert!(since.elapsed() < Duration::from_secs(20), "it never happened");
+            assert!(
+                since.elapsed() < Duration::from_secs(20),
+                "it never happened"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -604,14 +616,25 @@ mod tests {
     fn a_real_desktop_is_seen_and_used() {
         let folder = tempfile::tempdir().unwrap();
         let typed = folder.path().join("typed");
-        let script = format!("IFS= read -r x; printf %s \"$x\" > {}; sleep 60", typed.display());
+        let script = format!(
+            "IFS= read -r x; printf %s \"$x\" > {}; sleep 60",
+            typed.display()
+        );
         let mut desk = Desk::open().unwrap();
         let all = desk.monitors().unwrap();
         assert_eq!((all[0].width, all[0].height), (1280, 800));
         let empty = desk.picture(0).unwrap();
         let _xterm = Runs(
             Command::new("xterm")
-                .args(["-geometry", "80x20+100+200", "-u8", "-e", "sh", "-c", &script])
+                .args([
+                    "-geometry",
+                    "80x20+100+200",
+                    "-u8",
+                    "-e",
+                    "sh",
+                    "-c",
+                    &script,
+                ])
                 .env("LC_ALL", "C.UTF-8")
                 .spawn()
                 .unwrap(),
@@ -628,16 +651,32 @@ mod tests {
         for down in [true, false] {
             desk.act(0, &Act::Button(Button::Left, down)).unwrap();
         }
-        desk.act(0, &Act::Text("Tide: 6 m, grün € 日本 ~|\\".into())).unwrap();
-        for (key, down) in [("Shift", true), ("A", true), ("A", false), ("Shift", false)] {
-            desk.act(0, &Act::Key(key.into(), down)).unwrap();
+        desk.act(0, &Act::Text("Tide: 6 m, grün € 日本 ~|\\".into()))
+            .unwrap();
+        // With shift and without, and the same signs from a keyboard that is laid out in
+        // another way: shift is held where it is not needed, and is not where it is.
+        for (shift, key) in [
+            (true, "A"),
+            (false, "B"),
+            (false, "\""),
+            (true, "/"),
+            (true, "ü"),
+        ] {
+            desk.act(0, &Act::Key("Shift".into(), shift)).unwrap();
+            for down in [true, false] {
+                desk.act(0, &Act::Key(key.into(), down)).unwrap();
+            }
         }
+        desk.act(0, &Act::Key("Shift".into(), false)).unwrap();
         for down in [true, false] {
             desk.act(0, &Act::Key("Enter".into(), down)).unwrap();
         }
         soon(|| typed.exists());
         std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(std::fs::read_to_string(&typed).unwrap(), "Tide: 6 m, grün € 日本 ~|\\A");
+        assert_eq!(
+            std::fs::read_to_string(&typed).unwrap(),
+            "Tide: 6 m, grün € 日本 ~|\\AB\"/ü"
+        );
         // A terminal hides the pointer while somebody types.
         assert_eq!(desk.shape(), Some(None));
         // Nothing here ends anything.
@@ -647,10 +686,18 @@ mod tests {
 
         // The clipboard, both ways, with another program.
         desk.copy("from far away").unwrap();
-        let read = Command::new("xclip").args(["-o", "-selection", "clipboard"]).output();
+        let read = Command::new("xclip")
+            .args(["-o", "-selection", "clipboard"])
+            .output();
         assert_eq!(read.unwrap().stdout, b"from far away");
         let write = "printf 'from here' | xclip -selection clipboard >/dev/null 2>&1";
-        assert!(Command::new("sh").args(["-c", write]).status().unwrap().success());
+        assert!(
+            Command::new("sh")
+                .args(["-c", write])
+                .status()
+                .unwrap()
+                .success()
+        );
         soon(|| desk.copied().as_deref() == Some("from here"));
 
         // The bar is above everything, and its button ends it.
@@ -668,8 +715,11 @@ mod tests {
         assert!(!bar.ended().unwrap());
         let picture = desk.picture(0).unwrap();
         // The button is at the end of it.
-        let end = (0..1280).rev().find(|x| picture.dots[8 * 1280 + x] == 0xb4_2318);
-        desk.act(0, &Act::Move(end.unwrap() as i32 - 30, 17)).unwrap();
+        let end = (0..1280)
+            .rev()
+            .find(|x| picture.dots[8 * 1280 + x] == 0xb4_2318);
+        desk.act(0, &Act::Move(end.unwrap() as i32 - 30, 17))
+            .unwrap();
         for down in [true, false] {
             desk.act(0, &Act::Button(Button::Left, down)).unwrap();
         }

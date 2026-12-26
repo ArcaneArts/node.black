@@ -41,6 +41,8 @@ export interface Shows {
 }
 
 const [SOON, LATER] = [400, 5_000];
+/** What is said when a line went away and nobody decided anything, in `nbk-link`. */
+const GONE: readonly string[] = ['the connection ended', 'nobody is there any more'];
 /** The longest text that goes to the other clipboard, in bytes. */
 export const LONGEST_COPY = 8 << 10;
 
@@ -95,7 +97,7 @@ export class Session {
       over: mine(({ problem, why }) => {
         this.#line = undefined;
         // Somebody decided it, here or there. Trying again would be rude.
-        if (why !== undefined && !/connection/.test(why)) return this.#set({ at: 'over', why });
+        if (why !== undefined && !GONE.includes(why)) return this.#set({ at: 'over', why });
         if (problem && problem.wrong.error !== 'unavailable') return this.#set({ at: 'over', why: problem.message });
         if (this.phase.at !== 'lost') this.#set({ at: 'lost', since: Date.now() });
         this.#again = setTimeout(() => this.#connect(), this.#pause);

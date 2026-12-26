@@ -6,7 +6,7 @@
 .sc-box canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .sc-box:not([data-phase='open']) canvas { opacity: .45; }
 /* An arrow, until the computer says what it looks like. */
-.sc-pointer { position: absolute; left: 0; top: 0; width: 15px; height: 22px; transform-origin: 0 0; pointer-events: none; background: #fff; clip-path: polygon(0 0, 0 78%, 27% 60%, 46% 100%, 68% 91%, 49% 54%, 88% 52%); filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 1px #000); }
+.sc-pointer { position: absolute; left: 0; top: 0; width: 18px; height: 26px; transform-origin: 0 0; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 26'%3E%3Cpath d='M1.5 1.5v19l4.6-4 3 7 3.6-1.6-3-6.8 6-.6z' fill='%23fff' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat; }
 .sc-pointer:not([data-always]) { display: none; }
 .sc-typing { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; pointer-events: none; }
 .sc-notice { position: absolute; left: 50%; top: 14px; z-index: 5; display: grid; justify-items: center; gap: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 2px 14px rgb(0 0 0 / 30%); font-size: 14px; line-height: 1.4; text-align: center; }

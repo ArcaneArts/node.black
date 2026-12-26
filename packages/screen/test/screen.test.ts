@@ -92,7 +92,7 @@ test('it comes back after a break, and not after somebody ended it', async () =>
   it.show(shows);
   last().hears.open(about, '');
   it.choose(1);
-  last().hears.over({});
+  last().hears.over({ why: 'nobody is there any more' });
   assert.equal(it.phase.at, 'lost');
   mock.timers.tick(400);
   assert.deepEqual(last().ask, { monitor: 1 });

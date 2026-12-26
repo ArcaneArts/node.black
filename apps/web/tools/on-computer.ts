@@ -23,7 +23,7 @@ const running = new Set<ChildProcess>();
 if (SHOW) mkdirSync(SHOW, { recursive: true });
 
 export async function start(args: readonly string[], says: RegExp): Promise<{ it: ChildProcess; said: string }> {
-  const it = spawn(NBK, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, NBK_ALLOW_ROOT: '1', HOME: folder, PS1: '$ ' } });
+  const it = spawn(NBK, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, NBK_ALLOW_ROOT: '1', NBK_SCREEN_STAND_IN: '1', HOME: folder, PS1: '$ ' } });
   running.add(it);
   for await (const line of createInterface(it.stdout!)) {
     const found = says.exec(line);

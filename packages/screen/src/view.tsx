@@ -127,7 +127,7 @@ export function ScreenView({ session, label, handle }: ScreenViewProps) {
         arrow.hidden = shape === null;
         const url = shape && `url(data:image/png;base64,${shape.png})`;
         hot = shape ?? { x: 0, y: 0 };
-        arrow.style.cssText += shape ? `;background:${url} no-repeat;width:${shape.w}px;height:${shape.h}px;clip-path:none` : '';
+        arrow.style.cssText += shape ? `;background:${url} no-repeat;width:${shape.w}px;height:${shape.h}px` : '';
         // Somebody with a mouse sees their own pointer, and it looks like that one.
         el.style.cursor = !control() ? 'default' : shape ? `${url} ${shape.x} ${shape.y}, default` : 'none';
         place();

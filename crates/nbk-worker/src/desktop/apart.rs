@@ -34,6 +34,8 @@ pub(super) struct Desk {
     /// Only once somebody uses it, so that looking alone needs one thing less.
     hands: Option<Enigo>,
     clipboard: Option<Clipboard>,
+    /// Which of the keys are held that make a command of a letter.
+    held: Vec<String>,
 }
 
 impl Desk {
@@ -42,6 +44,7 @@ impl Desk {
             monitors: vec![],
             hands: None,
             clipboard: Clipboard::new().ok(),
+            held: vec![],
         })
     }
 
@@ -162,6 +165,15 @@ impl Screen for Desk {
 
     fn act(&mut self, monitor: usize, act: &Act) -> Result<()> {
         let (dots, left, top) = self.scale(monitor)?;
+        if let Act::Key(key, down) = act
+            && ["Control", "Alt", "Meta"].contains(&&**key)
+        {
+            self.held.retain(|one| one != key);
+            if *down {
+                self.held.push(key.clone());
+            }
+        }
+        let is_command = !self.held.is_empty();
         let hands = self.hands()?;
         let way = |down: &bool| match down {
             true => Direction::Press,
@@ -190,11 +202,27 @@ impl Screen for Desk {
                     x => down.and_then(|()| hands.scroll(*x, Axis::Horizontal)),
                 }
             }
-            Act::Key(key, down) => match key_of(key) {
-                Some(key) => hands.key(key, way(down)),
-                None => Ok(()),
-            },
-            Act::Text(text) => hands.text(text),
+            // What this computer cannot type is no reason to end it. They see that it
+            // is not there.
+            Act::Key(..) | Act::Text(_) => {
+                let _ = match act {
+                    // They mean the sign, however their own keyboard is laid out.
+                    Act::Key(key, down) if key.chars().count() == 1 && !is_command => {
+                        if *down {
+                            hands.text(key)
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    Act::Key(key, down) => match key_of(key) {
+                        Some(key) => hands.key(key, way(down)),
+                        None => Ok(()),
+                    },
+                    Act::Text(text) => hands.text(text),
+                    _ => Ok(()),
+                };
+                return Ok(());
+            }
         };
         done.map_err(words)
     }
