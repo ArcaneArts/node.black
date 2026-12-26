@@ -33,7 +33,7 @@ export type ActionDef = {
    * The one type of record that an action for `anyone`
    * may add. It cannot change or remove anything.
    *
-   * For an action `by link`, somebody without an account may
+   * For an action by link, somebody without an account may
    * also change one. The core does not know which of them are theirs. The driver
    * has to, such as from a secret it gave them.
    */
@@ -50,7 +50,7 @@ export type ActionDef = {
   /**
    * Whether somebody without an account may use it, who has a link that leads
    * straight to this node, such as to fill in a form. The caller is a
-   * `stranger` then. It takes no user, node or
+   * stranger then. It takes no user, node or
    * secret from them, and it may only reply, or do what
    * `adds` says. Nothing it replies may be news to anybody
    * who has the link.
@@ -222,7 +222,7 @@ export type CallDef = {
   needs: Level;
   /**
    * The runner that runs once when a call is over, as nobody. In place of its
-   * memo it gets a `CallOver` to `read`, and nobody else can
+   * memo it gets a `CallOver` to read, and nobody else can
    * give it one. It is one that runs when `Asked`.
    */
   over: string;
@@ -1069,7 +1069,7 @@ export type Kind = {
   /**
    * For a kind that does things in other nodes, such as an automation: the
    * types of record that say what it does. It only does so for somebody who
-   * `stands behind` it, and only as long as these
+   * stands behind it, and only as long as these
    * records are exactly what they were at that moment.
    */
   acts_by?: string[] | undefined;
@@ -1413,11 +1413,11 @@ export type OneCall = {
 
 /** One test on a field. */
 export type Only = {
-  /** The field, or `ID`. */
+  /** The field, or `@id` for the ID of the record. */
   field: string;
   /** How to compare. */
   is: Is;
-  /** What to compare with. Not used by `Is::Missing` and `Is::There`. */
+  /** What to compare with. Not used by `missing` and `there`. */
   value?: unknown | undefined;
 };
 
@@ -1619,14 +1619,13 @@ export type Provides = {
 /**
  * Which records to fetch, in what order.
  *
- * Every store answers a query the way `holds` and
- * `order` say, however it gets there. A test on, or a sort by,
+ * Every store gives the same answer, however it gets there. A test on, or a sort by,
  * an indexed field is fast. Anything else looks at every record of the type.
  */
 export type Query = {
   /**
    * Skip everything up to and including this place. For the next page, use
-   * the `place` of the last record on this one.
+   * the place of the last record on this one.
    */
   after?: Place | null | undefined;
   /** The type of record. */
@@ -1698,7 +1697,7 @@ export type RecordDef = {
    * sees and only that avatar says: whether they come, a vote, a reaction, a
    * review. That avatar may add, change and remove it with no more than Read,
    * as long as the field names them before and after. It has to be filled in,
-   * unless this is what an action `adds by link`: what came
+   * unless this is what an action adds by link: what came
    * from somebody without an avatar here is of nobody.
    */
   of: string | null;
@@ -3376,7 +3375,7 @@ export interface Operations {
       ref: Target;
       /** The revision of the contents that `place` is in. Left out, the newest. */
       rev?: number | null | undefined;
-      /** The text. A link to an avatar in it mentions them: ``@Dana``. */
+      /** The text. A link to an avatar in it mentions them: `@Dana`. */
       text: string;
       /** The conversation to reply in. Left out, this starts one. */
       thread?: string | null | undefined;

@@ -214,6 +214,10 @@ fn what_is_said_has_no_links_into_the_code() {
         let schema = op.input_schema().to_string();
         assert!(!schema.contains("[`"), "{}: {schema}", op.id);
     }
+    let all = catalog().to_string();
+    assert!(!all.contains("[`") && !all.contains("](crate::"), "{all}");
+    // What is said around it stays.
+    assert!(all.contains("A moment, as `Time`."));
 }
 
 /// Nothing is left out of an answer, so clients need not check for it.

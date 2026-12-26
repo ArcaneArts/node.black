@@ -73,7 +73,11 @@ impl Work<'_> {
         let config = ureq::Agent::config_builder().http_status_as_error(false);
         let config = config.timeout_global(Some(Duration::from_secs(120)));
         let ask = config.build().new_agent();
-        let ask = ask.post(format!("{}/v1/{op}", self.address));
+        // Not by the name `localhost`, which is tried with IPv6 first. Nobody listens
+        // there, and once in thousands of times the system takes that very port for this
+        // side. Then it talks to itself.
+        let address = self.address.replace("localhost", "127.0.0.1");
+        let ask = ask.post(format!("{address}/v1/{op}"));
         let ask = ask.header("authorization", format!("Bearer {}", self.key));
         let mut got = ask.send_json(&body).expect("an answer");
         let said: Value = got.body_mut().read_json().expect("JSON");
@@ -116,7 +120,8 @@ impl Work<'_> {
         let mut input = json!({ "text": text });
         if n.is_multiple_of(2) {
             let bytes = format!("What is in {n}. ").repeat(300);
-            let agent = ureq::post(format!("{}/v1/upload", self.address));
+            let address = self.address.replace("localhost", "127.0.0.1");
+            let agent = ureq::post(format!("{address}/v1/upload"));
             let sent = agent.header("authorization", format!("Bearer {}", self.key));
             let mut got = sent.send(bytes.as_bytes()).expect("it is taken");
             let blob: Value = got.body_mut().read_json().expect("JSON");

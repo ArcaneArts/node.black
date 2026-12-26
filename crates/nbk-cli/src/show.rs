@@ -194,8 +194,8 @@ pub fn job(job: &Job) -> String {
 /// cannot open the top knows no whole path, only the way from the first folder
 /// that they can open. For them its ref comes first, which always works.
 fn place(it: &Entry) -> String {
-    let names = it.above.iter().chain(Some(it)).map(|one| plain(&one.name));
-    let names: Vec<String> = names.collect();
+    let above = it.above.iter().map(|one| plain(&one.name));
+    let names: Vec<String> = above.chain([plain(&it.name)]).collect();
     match it.above.first() {
         None if it.r#ref.to_string() == TOP => "/".into(),
         Some(first) if first.r#ref.to_string() == TOP => format!("/{}", names[1..].join("/")),
