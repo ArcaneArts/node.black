@@ -75,6 +75,9 @@ pub enum Tell {
     Seen(u64),
     /// Nobody looks at it any more. It goes on.
     Away {},
+    /// They know that the program is over, and how it ended. Until they say so it is
+    /// kept, because a line can break with the last words still on it.
+    Known {},
     /// End it, with everything it started.
     End {},
     /// Say the same back, so that they know that all of the way works.

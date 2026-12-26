@@ -93,6 +93,56 @@ fn a_command_is_like_one_that_runs_here() {
     assert_eq!(done.status.code(), Some(255));
 }
 
+/// A program that says a lot and ends at once. Its last words and how it ended arrive,
+/// however busy everything is, in a terminal and without one.
+#[test]
+fn the_last_words_of_a_program_arrive() {
+    let it = ready(FULL);
+    let one = |n: usize| {
+        let script = format!("seq 1 3000; echo last-words-{n}; exit {}", n % 7 + 2);
+        let plain = ["/workshop", &*script];
+        let terminal = ["-t", "/workshop", &script];
+        let args = if n.is_multiple_of(4) {
+            &plain[..]
+        } else {
+            &terminal[..]
+        };
+        let done = it.shell(args, b"");
+        let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        let wrong = String::from_utf8_lossy(&done.stderr).into_owned();
+        let whole = said.contains(&format!("2999\n3000\nlast-words-{n}"))
+            || said.contains(&format!("2999\r\n3000\r\nlast-words-{n}"));
+        let fine = whole && done.status.code() == Some(n as i32 % 7 + 2);
+        (!fine).then(|| {
+            let end: String = said.chars().rev().take(60).collect();
+            let end: String = end.chars().rev().collect();
+            format!("{n}: {:?} {wrong:?} after {end:?}", done.status.code())
+        })
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let wrong = Mutex::new(Vec::new());
+    std::thread::scope(|all| {
+        for _ in 0..12 {
+            all.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n >= 120 {
+                        return;
+                    }
+                    wrong.lock().unwrap().extend(one(n));
+                }
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(
+        wrong.is_empty(),
+        "{} of 120:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
 /// A terminal with `nbk shell` in it, as somebody has it in front of them.
 struct Window {
     child: Box<dyn Child + Send + Sync>,

@@ -241,7 +241,10 @@ impl View {
         let end = async {
             loop {
                 match self.next(true).await {
-                    Ok(Some(said @ (Said::Over { .. } | Said::Taken {}))) => return Ok(said),
+                    Ok(Some(said @ (Said::Over { .. } | Said::Taken {}))) => {
+                        let _ = self.stream.out.note(&Tell::Known {}).await;
+                        return Ok(said);
+                    }
                     Ok(_) => {}
                     Err(e) => return Err(e.to_string()),
                 }
@@ -333,6 +336,38 @@ async fn a_shell_is_still_there_after_the_line_was_gone() {
     other.types("echo three-$X; exit\n").await;
     assert_eq!(other.ends().await, over(0));
     assert!(other.text.contains("three-kept"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_words_wait_for_whoever_has_not_heard_them() {
+    let rig = Rig::new(SETTINGS);
+    let at = rig.dial().await;
+    let mut it = at.shell("sam").await;
+    it.sees("$ ").await;
+    let (id, have) = (it.id.clone().unwrap(), it.at);
+    it.types("echo last-$((1 + 1)); exit 5\n").await;
+    // All of it was on the line, and nobody says that it arrived.
+    while !matches!(it.next(true).await, Ok(Some(Said::Over { .. }))) {}
+    drop(it);
+    drop(at);
+    let at = rig.dial().await;
+    for _ in 0..2 {
+        let mut it = at.again("sam", &id, Some(have)).await.unwrap();
+        while !matches!(
+            it.next(true).await,
+            Ok(Some(Said::Over { code: Some(5), .. }))
+        ) {}
+        assert!(it.text.contains("last-2"), "{:?}", it.text);
+    }
+    let mut it = at.again("sam", &id, Some(have)).await.unwrap();
+    assert_eq!(it.ends().await, over(5));
+    // Now they know, and it is gone.
+    let gone = async || at.again("sam", &id, None).await.is_err();
+    let since = Instant::now();
+    while !gone().await {
+        assert!(since.elapsed() < Duration::from_secs(5));
+        sleep(Duration::from_millis(20)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

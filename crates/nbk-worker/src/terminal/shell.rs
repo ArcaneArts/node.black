@@ -13,6 +13,7 @@ use std::io::{Read, Write};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
+use tokio::time::timeout;
 
 /// How much is read from a program at once.
 const PIECE: usize = 16 << 10;
@@ -21,6 +22,8 @@ const PIECE: usize = 16 << 10;
 const PATIENCE: Duration = Duration::from_secs(3);
 /// How long to listen to what a shell left behind once it is over.
 const LAST_WORDS: Duration = Duration::from_millis(500);
+/// How long to wait until they say that they know how it ended.
+const KNOWN: Duration = Duration::from_secs(10);
 /// How much of what is typed may wait.
 const TYPED: usize = 16;
 
@@ -61,6 +64,8 @@ struct State {
     shown: u64,
     title: String,
     over: Option<Over>,
+    /// Whether whoever looks knows that it is over.
+    known: bool,
 }
 
 /// A terminal.
@@ -354,8 +359,15 @@ impl Shell {
                 }
                 Next::Over(Over { code, why }, seen) => {
                     let _ = out.note(&Said::Over { code, why }).await;
+                    let known = async {
+                        while !hold(&self.state).known {
+                            let _ = news.changed().await;
+                        }
+                    };
+                    // If nobody says so, whoever comes back hears it once more.
+                    let known = seen && timeout(KNOWN, known).await.is_ok();
                     let _ = out.end().await;
-                    return if seen { Left::Over } else { Left::OverUnseen };
+                    return if known { Left::Over } else { Left::OverUnseen };
                 }
                 Next::Nothing => {
                     let _ = news.changed().await;
@@ -396,6 +408,7 @@ impl Shell {
                     }
                     match tell {
                         Tell::Echo(_) => {}
+                        Tell::Known {} => state.known = state.over.is_some(),
                         Tell::End {} => return Left::Ended("they ended it".into()),
                         Tell::Seen(seen) => {
                             // Nobody has seen what was not printed yet.
