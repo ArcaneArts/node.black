@@ -2,11 +2,11 @@
 // room. Text can be changed right there. Versions, comments and spots in a picture
 // are on the page.
 
-import { download, type KindQuick, TextQuick, useKinds, useLooked } from '@node-black/app';
+import { download, type KindQuick, later, TextQuick, useKinds, useLooked } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAsk, useClient, useNode } from '@node-black/client';
-import { Act, Loading, Nothing, Picture, QuickPage, Text } from '@node-black/ui';
-import { Download, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { Act, Canvas, Loading, Nothing, Picture, QuickPage, Text } from '@node-black/ui';
+import { Download, FileAudio, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
@@ -17,7 +17,7 @@ import { Reading, whyNot } from './reading.tsx';
 import { VIEWERS } from './viewers.tsx';
 import { cannotDraw, draws, isText, type What, whatIs, writtenAs } from './what.ts';
 
-const Pages = lazy(() => import('./pages.tsx'));
+const Pages = later(() => import('./pages.tsx'));
 /** As on the page: a longer one is only read. */
 const MOST = 1_500_000;
 /** The server takes these apart below the file. */
@@ -75,18 +75,29 @@ function Shown({ node, what }: { node: Entry; what: What }) {
       return <Playing node={node} src={src} sound={what === 'sound'} />;
     // Not in the viewer of the browser, which would keep every key for itself.
     case 'pdf':
-      return <QuickPage room="under"><Suspense fallback={<Loading />}><Pages src={src} name={node.name} not={nothing} /></Suspense></QuickPage>;
+      return <QuickPage room="under"><Pages src={src} name={node.name} not={nothing} /></QuickPage>;
     case 'web':
       return <QuickPage room="full"><Boxed src={src} name={node.name} as="web" /></QuickPage>;
     case 'grid':
-      return <QuickPage room="full"><Grid node={node} not={(why) => (writtenAs(node.name) ? <Text quiet>Nothing is in it yet.</Text> : nothing(why))} /></QuickPage>;
+      return <Rows node={node} not={nothing} />;
     case 'reading':
       return <QuickPage room="reading"><Reading node={node} found={null} not={nothing} /></QuickPage>;
     case 'font':
       return <QuickPage><Font src={src} name={node.name} not={nothing} /></QuickPage>;
     default:
-      return viewer ? <QuickPage room={viewer.full ? 'full' : 'normal'}><Suspense fallback={<Loading />}><Viewed node={node} what={what} not={nothing} /></Suspense></QuickPage> : <QuickPage>{nothing('')}</QuickPage>;
+      return viewer ? <QuickPage room={viewer.full ? 'full' : 'normal'}><Viewed node={node} what={what} not={nothing} /></QuickPage> : <QuickPage>{nothing('')}</QuickPage>;
   }
+}
+
+/** An empty CSV has no rows, and is text to write in. */
+function Rows({ node, not }: { node: Entry; not: (why: string) => ReactNode }) {
+  const [asText, setAsText] = useState(false);
+  if (asText) return <TextQuick node={node} what="plain" />;
+  return <QuickPage room="full"><Grid node={node} not={(why) => (writtenAs(node.name) ? <Instead does={() => setAsText(true)} /> : not(why))} /></QuickPage>;
+}
+function Instead({ does }: { does: () => void }) {
+  useEffect(does, []);
+  return <Loading />;
 }
 
 /** What is stored may be an archive with this in it. */
@@ -120,10 +131,11 @@ function Playing({ node, src, sound }: { node: Entry; src: string; sound: boolea
     tell();
     return () => { for (const one of all) it.removeEventListener(one, tell); };
   }, [it]);
+  const player = <Player src={src} name={node.name} sound={sound} node={node} starts onMedia={setIt} />;
   const known = it !== null && Number.isFinite(it.duration) && it.duration > 0;
   return (
     <QuickPage
-      room="full"
+      room={sound ? 'normal' : 'full'}
       tools={known && (
         <>
           <Act quiet do={it.paused ? { label: 'Play', icon: Play, does: () => void it.play().catch(() => {}) } : { label: 'Pause', icon: Pause, does: () => it.pause() }} />
@@ -132,7 +144,7 @@ function Playing({ node, src, sound }: { node: Entry; src: string; sound: boolea
         </>
       )}
     >
-      <Player src={src} name={node.name} sound={sound} node={node} starts onMedia={setIt} />
+      {!sound ? player : <Canvas reason="A sound, with its mark above it" label={node.name}><div className="ply-hear">{it && <FileAudio size={88} strokeWidth={1} aria-hidden />}{player}</div></Canvas>}
     </QuickPage>
   );
 }

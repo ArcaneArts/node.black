@@ -897,14 +897,7 @@ pub(crate) fn throw_away(
 ) -> Result<()> {
     let waits = waiting::of_node(tx, &node.id)?;
     if node.told.is_none() && waits.iter().any(|wait| wait.stuck.is_some()) {
-        // It never got away from here. What was in it is kept, because there is no
-        // trash it could be in.
-        for inside in nodes::below(tx, &node.id)?.into_iter().rev() {
-            for wait in waiting::of_node(tx, &inside)? {
-                clash::set_aside(tx, here, &wait)?;
-            }
-        }
-        return Ok(());
+        return clash::never_got_away(tx, here, &node.id);
     }
     let what = What::Trash {
         on: node.hash.clone(),

@@ -191,7 +191,7 @@ export function Year({ events, day: from, now, starts = 0, onGo, onMonth }: { ev
         const long = Date.UTC(year, i + 1, 1) / DAY - first;
         const empty = (weekday(first) - starts + 7) % 7;
         return (
-          <section key={name} className="cal-small" aria-label={`${name} ${year}`}>
+          <section key={name} className="cal-small" data-enter="one" aria-label={`${name} ${year}`}>
             <h3><button type="button" onClick={() => onMonth(first)}>{name}</button></h3>
             <div role="grid">
               {NAMES.map((_, day) => <span key={day} aria-hidden>{NAMES[(day + starts) % 7]?.slice(0, 1)}</span>)}

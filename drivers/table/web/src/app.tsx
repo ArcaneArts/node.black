@@ -1,7 +1,7 @@
 // The Tables app: what is mine to do, wherever it is, and below that every
 // table somebody can open.
 
-import { actsOn, type AppScreen, go, replace, toApp, useAddress, useKinds, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
+import { actsOn, type AppScreen, go, quickNode, replace, toApp, useAddress, useKinds, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useNode } from '@node-black/client';
 import { type Action, ActMenu, type Acts, Canvas, List, Loading, NotHere, Nothing, openMenu, type Row, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
 import { ArrowRight, CircleCheck, Plus, Table2 } from 'lucide-react';
@@ -23,8 +23,7 @@ export default function TablesApp({ open }: AppScreen) {
   return open ? <One open={open} /> : <All />;
 }
 
-/** One table, where this is an app of its own. In the main app a table has its
- * own address. */
+/** One table. In the tree it has an address of its own. */
 function One({ open }: { open: string }) {
   const { data: node, error } = useNode(refOf(nodeOf(open)));
   if (error) return <Screen title="Tables" back={HOME}><NotHere name="This table" /></Screen>;
@@ -116,7 +115,7 @@ function All() {
             </Section>
           ))}
           <Section title="Tables">
-            <List label="Tables" acts={rowActs} rows={tables.map((one) => ({ node: one, id: one.ref, name: one.name, icon: Table2, ...lookOf(one), note: path(one), to: address(one) }))} />
+            <List label="Tables" quick={({ node }) => quickNode(node)} acts={rowActs} rows={tables.map((one) => ({ node: one, id: one.ref, name: one.name, icon: Table2, ...lookOf(one), note: path(one), to: address(one) }))} />
           </Section>
         </>
       )}

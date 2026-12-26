@@ -281,10 +281,10 @@ async fn what_a_protected_branch_asks_for() {
         why(json!({})).await,
         "somebody wants changes, tests is failed"
     );
-    assert!(
-        rig.notices()
-            .contains(&(To::User("dana".into()), "tests failed on Side".into()))
-    );
+    assert!(rig.notices().contains(&(
+        To::User("dana".into()),
+        "reported that tests failed on Side".into()
+    )));
     report("passed").await;
     assert_eq!(rig.records("check").len(), 1);
     // The last word counts.

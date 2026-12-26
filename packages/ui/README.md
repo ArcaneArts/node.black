@@ -23,6 +23,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | Things in stages, moved from one to the next | `Board` |
 | A handful of things in a panel or a dialog | `List` |
 | One thing, chosen from a list | `Summary`, in the `panel` of the `Screen` |
+| One thing, for a moment, without leaving the list | `QuickLook`, in the `quick` of the list |
 | One thing, by itself | `Screen` with a `Heading` or a `Headline` |
 | A list with what is chosen from it beside it | `Split` |
 | Messages between people | `Thread` with `Compose` in the `foot` |

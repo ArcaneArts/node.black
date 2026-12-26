@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { isValidElement, type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import './look.css';
 import { useWho } from './host.tsx';
 import { bare, FaceAt, LeadMark, type Lead, Shot, Status, SyncMark, useBroken, useSyncWords, People } from './marks.tsx';
@@ -79,6 +79,50 @@ export function Summary({ name, note, look, lead, live, acts, children, path }: 
       {acts && <div className="nb-summary-acts">{acts}</div>}
       {children}
       {path && <p className="nb-summary-path">{path}</p>}
+    </>
+  );
+}
+
+/** Longer than this nobody waits for the next one, whatever is still missing. */
+const PATIENCE = 150;
+/** Nothing came for this long, so everything is there. */
+const QUIET = 30;
+
+/** Around what stands in a panel about one of many things. The one before stays until
+ * the next has its words and pictures, so nothing is empty or flashes for whoever goes
+ * through them. */
+export function Steady({ id, children }: { /** Which one it is about. */ id: string; children: ReactNode }) {
+  const [shown, setShown] = useState(id);
+  const last = useRef(children);
+  const next = useRef<HTMLDivElement>(null);
+  const waits = id !== shown;
+  useLayoutEffect(() => { if (!waits) last.current = children; });
+  useLayoutEffect(() => {
+    const box = next.current;
+    if (!waits || !box) return;
+    const end = performance.now() + PATIENCE;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      const isThere = !box.querySelector('.nb-loading') && [...box.querySelectorAll('img')].every((one) => one.complete);
+      if (isThere || performance.now() >= end) setShown(id);
+      else timer = setTimeout(look, QUIET);
+    };
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(look, Math.min(QUIET, Math.max(0, end - performance.now())));
+    };
+    const watch = new MutationObserver(soon);
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    soon();
+    return () => {
+      watch.disconnect();
+      clearTimeout(timer);
+    };
+  }, [id, waits]);
+  return (
+    <>
+      <div key={shown} className="nb-panel-in" inert={waits}>{waits ? last.current : children}</div>
+      {waits && <div key={id} ref={next} className="nb-panel-in" data-next aria-hidden>{children}</div>}
     </>
   );
 }

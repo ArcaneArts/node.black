@@ -21,6 +21,27 @@ async function look(page: Page, name: string) {
   await page.keyboard.press('Space');
   await called(page, name);
 }
+/** Everything the page asks for from now on. `looks` is an action that only looks. */
+async function heard(page: Page): Promise<() => Promise<{ op: string; on: string; looks: boolean }[]>> {
+  await page.evaluate(() => {
+    const all: { op: string; on: string; looks: boolean }[] = [];
+    const wire = (window as unknown as { wire: Wire & { run: (...all: unknown[]) => Promise<unknown> } }).wire;
+    const real = wire.run.bind(wire) as (...all: unknown[]) => Promise<unknown>;
+    wire.run = (...said: unknown[]) => {
+      const [op, input] = said as [string, { ref?: string; action?: string }];
+      all.push({ op, on: input.ref ?? '', looks: /^(look|hints|branches|commits|show|unfinished|history|last_changes)/.test(input.action ?? '') });
+      return real(...said);
+    };
+    Object.assign(window, { heardOps: all });
+  });
+  return () => page.evaluate(() => (window as unknown as { heardOps: { op: string; on: string; looks: boolean }[] }).heardOps);
+}
+async function refOf(page: Page, kind: string, name: string): Promise<string> {
+  const { items } = (await run(page, 'find', { kind, limit: 50 })) as { items: { ref: string; name: string }[] };
+  const ref = items.find((one) => one.name === name)?.ref;
+  must(ref !== undefined, `there is no ${kind} called ${name}`);
+  return ref;
+}
 const API = '/tidewater/projects/api';
 
 export const QUICK: Check[] = [
@@ -45,7 +66,7 @@ export const QUICK: Check[] = [
         same(await chosen(page), 'contracts', `what is chosen after ${way}`);
         same(at(page), API, `the address after ${way}`);
       }
-      same(await page.locator('[inert]').count(), 0, 'what cannot be reached');
+      same(await page.locator('.nb-shell[inert]').count(), 0, 'pages that cannot be reached');
     },
   },
   {
@@ -237,6 +258,197 @@ export const QUICK: Check[] = [
       await called(page, name);
       await quick(page).getByRole('img', { name }).waitFor();
       same(await quick(page).locator('.nb-picture').count(), 1, 'pictures');
+    },
+  },
+  {
+    name: 'quick: each kind shows what is in it', at: '/at', on: desktop,
+    async run(page) {
+      const all: [folder: string, name: string, shows: RegExp][] = [
+        ['projects/api', 'code', /Open pull requests[^]*Last commits on main[^]*Books boats/], ['projects/api', 'launch', /Launch call|Try it on the water/], ['projects/api', 'contracts', /2 files[^]*insurance\.pdf/],
+        ['projects/boathouse', 'launch tasks', /Paint the hull/], ['projects/boathouse', 'harbor day', /8 questions, 5 answers/], ['projects/boathouse', 'letters to tasks', /On, and acts for Sam[^]*Last runs/],
+        ['projects/crew', 'general', /I moved the launch call/], ['projects', 'harbor.example', /Records[^]*ns1\.harbor\.example/], ['projects', 'Booking server', /only shown on its page/], ['avatars', 'dana', /@dana/], ['avatars/sam?files', 'mail', /Dinner on Saturday[^]*Two books are due/],
+      ];
+      for (const [folder, name, shows] of all) {
+        await page.evaluate((to) => (window as unknown as { go: (to: string) => void }).go(to), `/at/${folder}`);
+        await look(page, name);
+        await page.waitForFunction((want) => new RegExp(want).test(document.querySelector<HTMLElement>('.nb-quick-page')?.innerText ?? ''), shows.source).catch(async () => { throw new Error(`${name} says ${(await quick(page).locator('.nb-quick-page').innerText()).slice(0, 300)}`); });
+        await page.keyboard.press('Space');
+        await gone(page);
+      }
+    },
+  },
+  {
+    name: 'quick: a vault says its name and nothing about what is in it', at: '/at/projects?proven', on: desktop,
+    async run(page) {
+      const vault = await refOf(page, 'vault', 'Booking server');
+      const ops = await heard(page);
+      await look(page, 'Booking server');
+      await quick(page).getByText('only shown on its page').waitFor();
+      await page.waitForTimeout(300);
+      same((await ops()).filter((one) => ['call', 'query', 'tally', 'read', 'activity'].includes(one.op) && one.on === vault).length, 0, 'questions about what is in it');
+      same(await quick(page).locator('.nb-quick-name').innerText().then((one) => one.replace(/\s+/g, ' ')), 'Booking server Vault', 'what it says');
+    },
+  },
+  {
+    name: 'quick: looking marks nothing as read, and only what is shown whole counts as opened', at: '/at/avatars/sam?files', on: desktop,
+    async run(page) {
+      const ops = await heard(page);
+      const said = (ref: string) => run(page, 'get_status', { ref });
+      const [mail, talk] = [await refOf(page, 'inbox', 'mail'), await refOf(page, 'channel', 'general')];
+      const before = [await said(mail), await said(talk)];
+      const go = (to: string) => page.evaluate((where) => (window as unknown as { go: (to: string) => void }).go(where), to);
+      await look(page, 'mail');
+      await quick(page).getByText('Dinner on Saturday').waitFor();
+      await page.waitForTimeout(2300);
+      await page.keyboard.press('Escape');
+      await go('/at/projects/crew');
+      await look(page, 'general');
+      await quick(page).getByText('I moved the launch call').waitFor();
+      await page.waitForTimeout(2300);
+      await page.keyboard.press('Escape');
+      same([await said(mail), await said(talk)], before, 'what is unread');
+      const visits = async () => (await ops()).filter((one) => one.op === 'visit').map((one) => one.on);
+      must(!(await visits()).some((one) => one === mail || one === talk), 'a look at an inbox or a channel counts as opening it');
+      await go('/at/projects/api');
+      await look(page, 'README.md');
+      await quick(page).getByText('The booking service').waitFor();
+      must(!(await visits()).includes('node:readme'), 'it counts at once');
+      await page.waitForTimeout(2300);
+      must((await visits()).includes('node:readme'), 'reading a note does not count as opening it');
+      const changes = (await ops()).filter((one) => ['call', 'set_choices', 'see_notices', 'write'].includes(one.op) && !one.looks).map((one) => one.op);
+      same(changes, [], 'what was changed by looking');
+    },
+  },
+  {
+    name: 'quick: what comes late does not take the place of what is newer', at: API, on: desktop,
+    async run(page) {
+      await page.evaluate(() => {
+        const wire = (window as unknown as { wire: { run: (...all: unknown[]) => Promise<unknown> } }).wire;
+        const real = wire.run.bind(wire);
+        wire.run = async (op, input, ...more) => {
+          if (op === 'read' && (input as { ref: string }).ref === 'node:brief') await new Promise((done) => setTimeout(done, 1200));
+          return real(op, input, ...more);
+        };
+      });
+      await look(page, 'launch brief.md');
+      await page.keyboard.press('ArrowDown');
+      await called(page, 'README.md');
+      await quick(page).getByText('The booking service').waitFor();
+      await page.waitForTimeout(1500);
+      await called(page, 'README.md');
+      same(await quick(page).locator('.cm-content').count(), 1, 'texts');
+      must((await quick(page).locator('.cm-content').innerText()).includes('The booking service'), 'it is another text');
+    },
+  },
+  {
+    name: 'quick: a sound begins, has its controls at the top, and stops when somebody goes on', at: API, on: desktop,
+    async run(page) {
+      // Ten seconds of nearly nothing, which every browser plays.
+      await page.evaluate(() => {
+        const wire = (window as unknown as { wire: { address: (input: { ref: string }, ...more: unknown[]) => string } }).wire;
+        const [rate, long] = [8000, 80_000];
+        const bytes = new DataView(new ArrayBuffer(44 + long));
+        [...'RIFF'].forEach((one, i) => bytes.setUint8(i, one.charCodeAt(0)));
+        bytes.setUint32(4, 36 + long, true);
+        [...'WAVEfmt '].forEach((one, i) => bytes.setUint8(8 + i, one.charCodeAt(0)));
+        for (const [at, value, two] of [[16, 16, false], [20, 1, true], [22, 1, true], [24, rate, false], [28, rate, false], [32, 1, true], [34, 8, true], [40, long, false]] as const) if (two) bytes.setUint16(at, value, true); else bytes.setUint32(at, value, true);
+        [...'data'].forEach((one, i) => bytes.setUint8(36 + i, one.charCodeAt(0)));
+        for (let i = 44; i < 44 + long; i += 1) bytes.setUint8(i, 128 + (i % 2));
+        const source = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+        const real = wire.address.bind(wire);
+        wire.address = (input, ...more) => (input.ref === 'node:bells' ? source : real(input, ...more));
+      });
+      await run(page, 'create', { id: 'bells', in: 'node:api', name: 'zz bells.wav', text: 'x' });
+      await look(page, 'zz bells.wav');
+      await page.waitForFunction(() => { const it = document.querySelector('audio'); Object.assign(window, { sound: it }); return it !== null && it.readyState >= 1; });
+      await page.evaluate(() => document.querySelector('audio')?.play());
+      await quick(page).getByRole('button', { name: 'Pause' }).click();
+      await quick(page).getByRole('button', { name: 'Play' }).click();
+      await quick(page).getByRole('button', { name: 'Pause' }).waitFor();
+      await quick(page).getByText(/^0:0\d of 0:10$/).waitFor();
+      await page.locator('.nb-quick').evaluate((el) => (el as HTMLElement).focus());
+      await page.keyboard.press('ArrowUp');
+      await called(page, 'README.md');
+      same(await page.evaluate(() => { const it = (window as unknown as { sound: HTMLAudioElement }).sound; return [it.paused, it.hasAttribute('src')]; }), [true, false], 'still playing, and still loading');
+    },
+  },
+  {
+    name: 'quick: search, Shared with me, the trash and the files in a message have it too', at: '/search?q=booking', on: desktop,
+    async run(page) {
+      const go = (to: string) => page.evaluate((where) => (window as unknown as { go: (to: string) => void }).go(where), to);
+      const first = page.locator('.nb-found-main').first();
+      await first.focus();
+      await page.keyboard.press('Space');
+      await quick(page).waitFor();
+      const one = await quick(page).locator('h2').first().innerText();
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction((was) => document.querySelector('.nb-quick h2')?.textContent !== was, one);
+      await page.keyboard.press('Space');
+      await gone(page);
+      must(await page.evaluate(() => document.activeElement === document.querySelectorAll('.nb-found-main')[1]), 'the second result does not have the keys');
+      await go('/shared');
+      await page.getByRole('list', { name: 'Shared with me' }).locator('.nb-row-main').first().focus();
+      await page.keyboard.press('Space');
+      await quick(page).waitFor();
+      await page.keyboard.press('Escape');
+      await gone(page);
+      await run(page, 'trash', { ref: 'node:readme' });
+      await go('/trash');
+      // A press opens it there, so the keys choose.
+      await row(page, 'README.md').waitFor();
+      await page.getByRole('treegrid', { name: 'Trash' }).focus();
+      await page.keyboard.type('readme');
+      await page.keyboard.press('Space');
+      await called(page, 'README.md');
+      await quick(page).getByText('The booking service').waitFor();
+      same(await quick(page).locator('.cm-content').getAttribute('contenteditable'), 'false', 'to be written in, in the trash');
+      await page.keyboard.press('Escape');
+      await gone(page);
+      await go('/at/projects/crew/general');
+      await page.getByRole('list', { name: 'Things in this message' }).locator('.nb-row-main').first().focus();
+      await page.keyboard.press('Space');
+      await called(page, 'launch brief.md');
+    },
+  },
+  {
+    name: 'quick: a picture has its zoom, Escape first shows all of it, and moving can be off', at: API, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await look(page, 'harbor at dusk.png');
+      const picture = quick(page).locator('.nb-picture');
+      await quick(page).getByRole('img', { name: 'harbor at dusk.png' }).waitFor();
+      await page.waitForFunction(() => document.querySelector('.nb-quick .nb-picture')?.hasAttribute('data-waiting') === false);
+      await page.keyboard.press('+');
+      await page.waitForFunction(() => document.querySelector('.nb-quick .nb-picture')?.hasAttribute('data-zoomed'));
+      // Zoomed in, the arrows move the picture.
+      await page.keyboard.press('ArrowDown');
+      await called(page, 'harbor at dusk.png');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => document.querySelector('.nb-quick .nb-picture')?.hasAttribute('data-zoomed') === false);
+      same(await picture.count(), 1, 'pictures');
+      await page.keyboard.press('Escape');
+      same(await quick(page).count(), 0, 'left right after it closed');
+    },
+  },
+  {
+    name: 'quick: a click in a web page does not take the keys away', at: API, on: desktop,
+    async run(page) {
+      await run(page, 'create', { in: 'node:api', name: 'zz page.html', text: '<h1>Tide</h1>' });
+      await look(page, 'zz page.html');
+      await quick(page).locator('iframe').waitFor();
+      await page.waitForTimeout(500);
+      await quick(page).locator('iframe').click({ position: { x: 300, y: 200 } });
+      await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'dialog');
+      await page.keyboard.press('Space');
+      await gone(page);
+    },
+  },
+  {
+    name: 'quick: access that ends while somebody looks takes it away', at: API, on: desktop,
+    async run(page) {
+      await look(page, 'README.md');
+      await quick(page).getByText('The booking service').waitFor();
+      await page.evaluate(() => (window as unknown as { wire: Wire }).wire.other('dana', 'trash', { ref: 'node:readme' }));
+      await page.waitForFunction(() => !document.querySelector('.nb-quick')?.textContent?.includes('The booking service'));
     },
   },
   {

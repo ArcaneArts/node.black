@@ -9,8 +9,9 @@ import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { goWith, type Leads } from './elsewhere.ts';
-import { later } from './later.tsx';
-import { go, toApp, toPath, toRef, toSearch, useRoute } from './route.ts';
+import { type Later, later } from './later.tsx';
+import { go, toApp, toPath, toRef, toSearch, useInApp, useRoute } from './route.ts';
+import { TextPage } from './text/lazy.tsx';
 
 /** The phone's own sheet, for sending something to anybody. */
 export type ShareTo = (what: { text?: string; url?: string }) => void;
@@ -56,13 +57,26 @@ export const useMe = (): Me | undefined => useAsk('me', {}).data;
 
 const loaded = new WeakMap<object, unknown>();
 /** Loads a screen once, however often it is shown. */
-export function load<P extends object>(screen: Lazy<P>): ComponentType<P> {
+export function load<P extends object>(screen: Lazy<P>): Later<P> {
   const had = loaded.get(screen);
   // It was put there under this very screen, so it is of this type.
-  if (had) return had as ComponentType<P>;
+  if (had) return had as Later<P>;
   const made = later(screen);
   loaded.set(screen, made);
   return made;
+}
+
+/** Brings the pages that somebody may open next, one by one while nothing else goes
+ * on. So the first visit to one is as quick as the next. */
+export async function bringAhead(drivers: readonly DriverWeb[]): Promise<void> {
+  const idle = () => new Promise<void>((go) => { if ('requestIdleCallback' in window) requestIdleCallback(() => go()); else setTimeout(go, 200); });
+  await new Promise((go) => setTimeout(go, 1000));
+  const apps = drivers.flatMap((one) => (one.apps ?? []).map((app) => load(app.screen)));
+  const kinds = drivers.flatMap((one) => Object.values(one.kinds)).flatMap(({ screen, look }) => [...(screen ? [load(screen)] : []), ...(look ? [load(look)] : [])]);
+  for (const one of new Set<{ ahead: () => Promise<void> }>([...apps, ...kinds, TextPage])) {
+    await idle();
+    await one.ahead();
+  }
 }
 
 /** Whether the server has it. What is still being made or sent has no revision,
@@ -184,18 +198,21 @@ const WHOLE: Part = { kind: 'node' };
 export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'> & { link?: string | null }, more?: { query?: string | undefined; at?: Part | undefined }) => string {
   const { appOf, web } = useKinds();
   const { only } = useSetup();
+  const inApp = useInApp();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
     // A link is the way to something else, and not a place.
     if (node.link && at.kind === 'node') return toRef(node.link);
-    // In an app for one job, what it is about opens in it and not by itself.
-    const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
-    if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
+    // In an app, what it is about opens in it and not by itself. The sidebar shows
+    // each of them below the app, so going to one must not leave that.
+    const app = appOf(node.kind);
+    const own = only !== undefined ? app?.id === only : app?.beside && app.id === inApp;
+    if (app && (own || (only === undefined && !web(node.kind)?.screen))) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
     if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
     const path = pathOf(node);
     if (at.kind === 'path') return toPath(`${path}/${at.path}`, query);
     const on = at.kind === 'record' ? `on=${encodeURIComponent(at.type)}/${encodeURIComponent(at.id)}` : '';
     return toPath(path, [on, query].filter(Boolean).join('&'));
-  }, [appOf, web, only]);
+  }, [appOf, web, only, inApp]);
 }
 
 /** Where a link to a node leads. An app shows what is of its own kind itself, so

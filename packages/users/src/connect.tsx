@@ -146,7 +146,8 @@ export function Connect({ account: it, changing, onClose, onDone }: { account: A
         start={{ name: changing?.name ?? '', level: changing && changing.limits.level !== 'read' ? 'write' : 'read', only: changing ? (changing.limits.only?.map(nodeOf) ?? [map.id]) : [] }}
         onSave={async ({ name, limits, can }) => {
           if (changing) {
-            const done = act('set_connection', { id: changing.id, name, ...limits });
+            // Left out it would stay as it is, so everything has to be said.
+            const done = act('set_connection', { id: changing.id, name, level: limits.level, only: limits.only ?? ['/'] });
             onDone(await done.done);
             say(`${name} can ${can}`, done.undo);
             return onClose();

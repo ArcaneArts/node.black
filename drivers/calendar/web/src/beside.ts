@@ -2,7 +2,7 @@
 // the app.
 
 import { type Entry, useClient } from '@node-black/client';
-import type { These } from '@node-black/app';
+import { byName, type These } from '@node-black/app';
 import { type Shade, type Tint, TINTS } from '@node-black/ui';
 import { useMemo, useSyncExternalStore } from 'react';
 import { colored, named } from './events.ts';
@@ -18,6 +18,9 @@ export function sayColors(all: readonly { node: Entry; tint: Tint | Shade }[]): 
 }
 const listen = (tell: () => void) => { tells.add(tell); return () => { tells.delete(tell); }; };
 
+/** The order beside the calendar and in the sidebar: calendars first, by name. */
+export const inOrder = <T extends { node: Entry; other: boolean }>(all: readonly T[]): T[] => all.toSorted((a, b) => Number(a.other) - Number(b.other) || byName(a.node, b.node));
+
 /** Not the tables and other things with dates. They are between the events, and have
  * an app of their own. */
 export function useCalendars(nodes: readonly Entry[]): readonly These[] {
@@ -25,6 +28,6 @@ export function useCalendars(nodes: readonly Entry[]): readonly These[] {
   const known = useSyncExternalStore(listen, () => colors);
   return useMemo(() => {
     const own = colored(nodes, TINTS);
-    return named(nodes.filter((one) => one.kind === 'calendar'), me).map(({ ref, name, look }) => ({ ref, name, tint: look?.color ?? known.get(ref) ?? own.get(ref) ?? 'blue' }));
+    return named(nodes.filter((one) => one.kind === 'calendar'), me).toSorted(byName).map(({ ref, name, look }) => ({ ref, name, tint: look?.color ?? known.get(ref) ?? own.get(ref) ?? 'blue' }));
   }, [nodes, me, known]);
 }

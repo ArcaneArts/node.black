@@ -21,8 +21,18 @@ export interface Store {
 
 /** Pages in this window that are letting go, so that the next one waits. */
 const closing = new Map<string, Promise<unknown>>();
+/** Whatever sends the words of a closed page. It stops for somebody who opens that
+ * page: without the words they would not see what they wrote, and what they type
+ * would be kept nowhere. */
+const sending = new Map<string, () => Promise<void>>();
+/** `stop` ends once the words are free for the next one. Gives what forgets it. */
+export function givesWay(key: string, stop: () => Promise<void>): () => void {
+  sending.set(key, stop);
+  return () => { if (sending.get(key) === stop) sending.delete(key); };
+}
 
-export function alone(keep: Keep, key: string): Store {
+/** With `first`, for a page that somebody has in front of them. */
+export function alone(keep: Keep, key: string, first = false): Store {
   let mine = false;
   let free = () => {};
   const until = new Promise<void>((done) => (free = done));
@@ -30,6 +40,7 @@ export function alone(keep: Keep, key: string): Store {
   let released: Promise<unknown> = Promise.resolve();
   let last: Promise<unknown> = Promise.resolve();
   const read = async () => {
+    if (first) await sending.get(key)?.();
     await closing.get(key);
     mine = await new Promise<boolean>((resolve) => {
       // Missing on plain HTTP, where nothing opens without a connection anyway.

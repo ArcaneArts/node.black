@@ -161,12 +161,21 @@ export function MenuHost() {
  * hold on the page around it. */
 const taken = new WeakSet<Event>();
 
+const isInput = (it: Element) => it.closest('input, textarea, [contenteditable=true]') !== null;
+/** Words that somebody can choose, such as to copy them. */
+const isWords = (it: Element) => {
+  const { userSelect, webkitUserSelect } = getComputedStyle(it);
+  return (userSelect || webkitUserSelect) !== 'none' && [...it.childNodes].some((one) => one.nodeType === Node.TEXT_NODE && one.textContent?.trim());
+};
+
 /** Everything that opens the menu on one thing, and keeps the tap that ends a
- * hold from doing anything else. */
-export function useMenuOn(open: ((at: At) => void) | undefined) {
+ * hold from doing anything else. `page` is for a whole page: a finger that rests on
+ * words there chooses them, and the phone brings its own menu for that. */
+export function useMenuOn(open: ((at: At) => void) | undefined, { page = false } = {}) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const from = useRef<At | null>(null);
   const was = useRef(false);
+  const chooses = useRef(false);
   const stop = () => clearTimeout(timer.current);
   return {
     /** True once, for the tap that ends a hold. */
@@ -177,9 +186,14 @@ export function useMenuOn(open: ((at: At) => void) | undefined) {
     },
     stop,
     on: {
+      // Nothing in it is chosen by a finger, or the phone puts its own menu over this one.
+      'data-holds': open && !page ? '' : undefined,
       onPointerDown: (e: PointerEvent) => {
         was.current = false;
+        chooses.current = false;
         if (!open || e.pointerType === 'mouse' || taken.has(e.nativeEvent)) return;
+        chooses.current = e.target instanceof Element && (isInput(e.target) || (page && isWords(e.target)));
+        if (chooses.current) return;
         taken.add(e.nativeEvent);
         const at = { x: e.clientX, y: e.clientY };
         from.current = at;
@@ -197,7 +211,7 @@ export function useMenuOn(open: ((at: At) => void) | undefined) {
       onPointerUp: stop,
       onPointerCancel: stop,
       onContextMenu: (e: MouseEvent) => {
-        if (!open || (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable=true]'))) return;
+        if (!open || chooses.current || (e.target instanceof Element && isInput(e.target))) return;
         e.preventDefault();
         e.stopPropagation();
         // The browser sends this for a hold as well.

@@ -102,7 +102,7 @@ function Servers({ top }: { top: string }) {
   }];
   return (
     <Section title="Servers in your own network">
-      <Text quiet>A mailbox or a calendar that you connect may be anywhere on the internet. One in your own network, such as at home or in the office, can only be reached if its server is on this list.</Text>
+      <Text quiet>A mailbox, a calendar or a folder that you connect may be anywhere on the internet. One in your own network, such as at home or in the office, can only be reached if its server is on this list.</Text>
       {servers.length > 0 && <List label="Servers in your own network" rows={servers.map((one): Row => ({ id: one, name: one, icon: Server }))} acts={acts} />}
       <ActRow><Act do={{ label: 'Add a server', icon: Plus, not, does: () => { show((close) => <AddServer servers={servers} onClose={close} />); } }} /></ActRow>
     </Section>

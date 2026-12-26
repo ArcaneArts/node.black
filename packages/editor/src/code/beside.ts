@@ -3,7 +3,7 @@
 
 import { Chunk } from '@codemirror/merge';
 import { type EditorState, type Extension, RangeSet, RangeSetBuilder, StateEffect, StateField, Text } from '@codemirror/state';
-import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, hoverTooltip } from '@codemirror/view';
+import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, hoverTooltip, ViewPlugin } from '@codemirror/view';
 
 export interface Comment {
   id: string;
@@ -211,10 +211,34 @@ class Offer extends GutterMarker {
 }
 const offer = new Offer();
 
+/** Shows the plus of the line that is pointed at, wherever on it. A finger that
+ * taps a line points at it too. */
+const near = ViewPlugin.define(() => {
+  let last: Element | null = null;
+  return {
+    point(view: EditorView, y: number | null) {
+      const all = y === null ? [] : [...view.dom.querySelectorAll('.ed-talk .cm-gutterElement')];
+      const now = all.find((one) => {
+        const { top, bottom } = one.getBoundingClientRect();
+        return y !== null && y >= top && y < bottom;
+      }) ?? null;
+      if (now === last) return;
+      last?.removeAttribute('data-near');
+      now?.setAttribute('data-near', '');
+      last = now;
+    },
+  };
+}, {
+  eventObservers: {
+    mousemove(event, view) { this.point(view, event.clientY); },
+    mouseleave(_event, view) { this.point(view, null); },
+  },
+});
+
 export function beside({ onComment, onNewComment }: BesideOptions): Extension {
   const talks = onComment || onNewComment;
   return [
-    changed, bars, faces, troubles, about,
+    changed, bars, faces, troubles, about, onNewComment ? near : [],
     talks ? gutter({
       class: 'ed-talk',
       markers: (view) => view.state.field(faces),

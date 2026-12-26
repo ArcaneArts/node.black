@@ -41,7 +41,7 @@ Messages in the order they were written. `talk` for chat: close together, by day
 
 ## Shots
 
-Pictures that came with a message, side by side. Their place is kept free while they load, so nothing moves. Give `width` and `height` if you know them, for the shape. A press opens a picture large, with a button to keep it if there is an `onSave`, or leads to `to`. For one picture as a page, with pins and versions, use `Picture`.
+Pictures that came with a message, side by side. Their place is kept free while they load, so nothing moves. Give `width` and `height` if you know them, for the shape. A press opens a picture in a quick look, with a button to keep it if there is an `onSave`, or leads to `to`. Space always opens the quick look. `quick` says what that shows, and `largeShot` is the picture alone. For one picture as a page, with pins and versions, use `Picture`.
 
 ```tsx
 <Shots label="Pictures" all={[{ id: 'boat', name: 'The boat in spring', source: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', width: 4, height: 3 }]} />

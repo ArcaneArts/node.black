@@ -270,7 +270,7 @@ export const CASES: readonly Case[] = [
   { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
   { id: 'chats-menu', to: '/apps/chat?me=dana', then: async (page) => { await page.getByRole('row', { name: 'weather' }).getByRole('button', { name: /^More/ }).click(); await page.locator('[role=menu]').waitFor(); } },
   { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New channel' }).click(); await page.getByRole('dialog').waitFor(); } },
-  ...['chat', 'calendar', 'mail', 'notes', 'code', 'tables'].map((one) => ({ id: `alone-${one}`, to: `/?only=${one}&told` })),
+  ...['chat', 'calendar', 'mail', 'notes', 'code', 'tables', 'vaults'].map((one) => ({ id: `alone-${one}`, to: `/?only=${one}&told` })),
   { id: 'alone-bell', to: '/notices?only=chat&told' },
   { id: 'alone-bell-empty', to: '/notices?only=mail' },
   { id: 'alone-search', to: '/search?q=harbor&only=calendar' },
@@ -455,6 +455,8 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'lost', to: '/at/projects/nowhere' },
   { id: 'notes', to: '/apps/notes' },
+  { id: 'vaults', to: '/apps/vaults' },
+  { id: 'vaults-open', to: '/apps/vaults?proven' },
   { id: 'notes-one', to: '/apps/notes/ropes' },
   { id: 'notes-journal', to: '/apps/notes/day', then: async (page) => {
     const tab = page.getByRole('tab', { name: 'Journal' });

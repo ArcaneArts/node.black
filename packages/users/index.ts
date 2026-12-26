@@ -14,6 +14,7 @@ export default driver({
       adds: { label: 'Avatar', in: 'users', does: () => { void import('./src/invite.tsx').then(({ Invite }) => show((close) => createElement(Invite, { onClose: close }))); } },
       lead: (node) => ({ face: nodeOf(node.ref) }),
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       screen: () => import('./src/user.tsx'),
     },
   },

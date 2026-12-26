@@ -69,7 +69,7 @@ Keeps a mistake inside from taking the whole window away. Give `on` whatever mak
 
 ## Loading
 
-The shape of what is on its way, so nothing jumps when it arrives. Only when there is nothing older to show.
+Something is on its way. For the first half second it draws nothing, because it is nearly always there by then. Then three small dots fade in. A screen reader hears it from the start. What takes its place comes in one part after the other, without anything to do for it. Only when there is nothing older to show.
 
 ```tsx
 <Loading as="page" />

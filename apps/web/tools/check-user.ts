@@ -107,6 +107,21 @@ export const USER: Check[] = [
     },
   },
   {
+    name: 'user: a key for one folder is opened to everything, and undo closes it again', at: '/at/avatars/sam?through=editor', on: desktop,
+    async run(page) {
+      const says = (what: string) => page.locator('.nb-main').getByText(`Editor at work can open and change ${what}`).first().waitFor();
+      await says('projects/api');
+      await page.locator('.nb-main').getByRole('button', { name: 'Change', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'What it can reach' });
+      await dialog.getByRole('treeitem', { name: /^Tidewater/ }).click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await says('everything you can');
+      same((await connection(page, 'Editor at work'))?.limits.only, null, 'what the server keeps');
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await says('projects/api');
+    },
+  },
+  {
     name: 'user: an AI is cut off, and comes back', at: '/at/avatars/sam?through=laptop', on: desktop,
     async run(page) {
       await page.locator('.nb-main').getByRole('button', { name: 'Cut off', exact: true }).first().click();

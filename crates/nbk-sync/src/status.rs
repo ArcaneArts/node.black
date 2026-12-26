@@ -227,10 +227,11 @@ impl Device {
             };
             let mut stuck = Vec::new();
             let mut waiting = 0;
+            let held_up = waiting::held_up(c)?;
             let held = about::held(c)?;
             for wait in waiting::everything(c)? {
                 let Some(why) = wait.stuck else {
-                    waiting += 1;
+                    waiting += usize::from(!held_up.contains_key(&wait.seq));
                     continue;
                 };
                 let node = match &wait.node {

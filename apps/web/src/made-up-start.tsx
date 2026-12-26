@@ -1,6 +1,7 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?wait for so many ms before each answer, ?out, ?tasks for lists that mail can add to, ?big for an
+// ?plug=off, ?slow, ?wait for so many ms before each answer,
+// ?cold where no page comes before somebody opens it, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
@@ -10,11 +11,11 @@
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?mac leaves room for the buttons of a window.
 // ?only=chat is the app that is only that one, and ?app what every app for a
-// phone has. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
+// phone has. ?gone is a server that nobody reaches for the first two seconds. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
 // says which others are on the phone.
 // Never part of what a server sends.
 
-import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
+import { type Auth, backStill, bringAhead, go, isBehind, madeUpDevice, Start } from '@node-black/app';
 import { withAutomations } from '@node-black/automation-web/stand-in';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
@@ -48,6 +49,7 @@ const filled = (world: World): World => {
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : Number(asked.get('wait') ?? 0), world: filled });
+if (asked.has('gone')) { played.plug(false); setTimeout(() => played.plug(true), 2_000); }
 let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
@@ -106,6 +108,7 @@ function auth(): Auth {
     ways: async () => ways,
     prove: async (proof) => { if ('digits' in proof) isApp(String(proof.digits)); proven = true; provenAt = Date.now(); },
     proveWithPasskey: async () => { proven = true; provenAt = Date.now(); return undefined; },
+    forget: async () => { proven = false; provenAt = undefined; },
     addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
     removeAuthenticator: async () => { sure(); ways = { ...ways, authenticator: null }; },
@@ -122,6 +125,8 @@ function auth(): Auth {
     },
     turnAway: async () => back({ error: 'access_denied' }),
     signOut: async () => { isOut = true; },
+    // Only an app can belong to another server.
+    ...(asked.has('app') && { elsewhere: () => say('Where is your node.black?') }),
   };
 }
 
@@ -156,4 +161,5 @@ const inApp = asked.has('app') ? {
   } }),
   onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
 } : { share: null };
+if (!asked.has('cold')) void bringAhead(DRIVERS);
 export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} {...(asked.has('mac') && { titlebar: 'mac' as const })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

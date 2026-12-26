@@ -172,7 +172,7 @@ fn what_is_wrong_here_is_said_once() {
         kept.keeper.run(&kept.store, &Busy, &now, &GO).unwrap()
     };
     let news = run(1);
-    let [News::Damaged { what }] = &news[..] else {
+    let [News::Damaged { what, .. }] = &news[..] else {
         panic!("{news:?}")
     };
     assert!(what.contains("never still") && what.contains("as it was before"));

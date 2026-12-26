@@ -18,6 +18,8 @@ pub struct Checked {
     pub states: u64,
     /// How many of them can be restored as a whole.
     pub whole: u64,
+    /// Whether the newest of them can.
+    pub newest: bool,
     /// How many bytes were read.
     pub bytes: u64,
     /// What is wrong with it, in words.
@@ -71,7 +73,9 @@ impl Backup {
                 }
             }
         }
-        for found in self.states()? {
+        let all = self.states()?;
+        let newest = all.first().map(|found| found.name.clone());
+        for found in all {
             let state = self.state(&found.name);
             if self.target.is_far() && matches!(state, Err(Error::Missing { .. })) {
                 continue; // Removed since the list was made.
@@ -87,7 +91,10 @@ impl Backup {
                 looked => looked?,
             }
             match needed.missing.first() {
-                None => checked.whole += 1,
+                None => {
+                    checked.whole += 1;
+                    checked.newest |= newest.as_ref() == Some(&found.name);
+                }
                 Some(first) => checked.troubles.push(format!(
                     "{}: {} things are missing, the first is {first}",
                     found.name,

@@ -28,7 +28,7 @@ export { Broken, Caught } from './broken.tsx';
 export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
 export { Printed } from './printed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
-export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
+export { Heading, Keep, Look, type LookAt, Steady, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
 export { type Cover, Covered, useUnseen } from './covered.tsx';
 export { History, type Version } from './history.tsx';
@@ -38,7 +38,7 @@ export { type Pin, Picture, Steps } from './picture.tsx';
 export { closeLook, QuickLook, QuickPage } from './quick.tsx';
 
 // Talk
-export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { Comments, largeShot, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { Poll, type PollOption } from './poll.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';

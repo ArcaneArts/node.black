@@ -173,6 +173,8 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
       await usePasskey(true, (used) => { known = secretOf(used); }, question);
       return known;
     },
+    /** From now on it is asked again, such as after they locked something. */
+    forget: async () => void (await step('forget')),
     /** Adds a passkey. */
     addPasskey: (name?: string) => makePasskey<{ id: string }>({ name }),
     /** Removes one. The last way in stays. */

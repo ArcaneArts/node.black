@@ -127,6 +127,7 @@ Found by going through every screen as somebody new. Each of these was broken so
 - **An arrow means there are things inside that somebody put there.** Not comments, and not files a driver makes by itself.
 - **A line that says what happened says to what.** "Noor added it" only works on the page of that thing. In a folder it is "Noor added list.md", and pressing it leads there.
 - **A link is a way, not a place.** It opens what it leads to, and looks like a link in a list.
+- **Space shows, Enter goes.** In every list of things from the tree, Space opens a quick look and Space closes it. The address stays, the list behind it goes on with the arrow keys, and Back closes it. It is one component with one frame (`QuickLook`), and pictures in messages use it too. Nothing opens a second one on top.
 - **No half of a window is empty.** With nothing chosen, `Split` says what to do first.
 - **The name comes first.** Where a bar is too narrow, faces go before the name is cut. The menu has the same way to share.
 - **The tab is called what is on the screen.** Ten tabs called "node.black" are one tab ten times.
@@ -136,6 +137,7 @@ Found by going through every screen as somebody new. Each of these was broken so
 - **A column that is empty for everybody is left out.**
 - **What stands still is not in what scrolls.** The bar of a page, and both ends of the sidebar, stand over the contents, or a Mac moves them along when the contents bounce. `useBar` gives them the wheel and leaves the scrollbar its place. Where a head has to be in what scrolls, such as the names of columns, `overscroll-behavior: none` ends the bouncing.
 - **The top of the sidebar is where everything begins, and its bottom is about you.** Places are in between.
+- **An app opens up to what is in it.** Being in Calendar shows each calendar below it, so somebody who needs two calendars and an inbox gets to each with one press, and not through Recent. Pressing one shows it alone, and pressing the app shows all of them again. The one that is open has the gray fill, and the app above it a firmer name. Five at most, then "Show more". The room grows and the rows show up with it, for 360 ms on `--ease`, while the app somebody left closes in the same moment. A driver asks for it with [`beside`](DRIVERS.md#what-is-below-an-app-in-the-sidebar).
 - **No address in the corner.** A link of the app gives its address away while the mouse is on it (`corner.ts`). Links in what people wrote, and those that leave the app, say where they lead. Make the first kind with `useLink`, the other with `useWrittenLink`.
 - **The same thing has one word.** `Open`, `Put back`, `Add`. A person reads Note, not Document in one menu and Note in the next.
 - **Nobody reads our words.** No driver, node, ref or kind on a screen.
@@ -161,6 +163,16 @@ Everybody can choose light or dark, high contrast, and a hue and a saturation fo
 - **High contrast is pure black or pure white**, whatever hue somebody chose. What floats has a thin edge there (`--rim`), because black on black has none.
 - **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one avatar, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
 - **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
+
+### How a screen comes in
+
+What is in sight when a screen loads fades up, one part after the other, in the order it is read. [`enter.ts`](../packages/ui/src/enter.ts) does it for every `Screen`, `Split`, `Front` and `Dialog`, so no screen has to. The three times stand in `base.css`: `--enter`, `--enter-step` and `--enter-most`.
+
+- **Only when it loads.** That is a new page, another week, another chat, and what takes the place of a `Loading`. Never by scrolling, typing, sorting or a new message, nor after a gesture that moved the page itself. Whoever goes through a list with the arrow keys sees things change, and nothing moves. The bar at the top, the sidebar and the bar for writing always stand still.
+- **Nothing is drawn while something loads, for half a second.** It is nearly always there by then. After that three small dots fade in, and the contents come in when they are there. No gray shapes. A part below something that is still missing waits for it, at most 300 ms, so it does not jump.
+- **The page before stays for up to 120 ms** if the next one still waits. Going at once was tried too: it left an empty page for a tenth of a second, and was done no sooner.
+- **It stays cheap.** At most 40 things move, and only what is in sight is looked at. With more, whole groups go together, such as the weeks of a full month. It uses the Web Animations API and no classes, because an editor reacts to those.
+- **Drawing by hand** in a `Canvas`, say with `data-enter` what is a part: `one`, `each`, `parts` or `still`. Say `aria-busy` while some of it is on its way. Whoever measures something right after a page appears uses `shiftOf`, or finds it up to 10 pixels lower.
 
 ### Colors and signs of things
 

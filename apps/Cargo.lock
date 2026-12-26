@@ -3922,6 +3922,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-vaults"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

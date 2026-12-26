@@ -23,6 +23,7 @@ const APPS: &[(&str, &[&str])] = &[
     ("mail", &["inbox"]),
     ("notes", &["note"]),
     ("tables", &["table"]),
+    ("vaults", &["vault"]),
 ];
 const FILE: &str = "told.json";
 /// How far ahead the phone keeps reminders, in days. Whoever does not open the app for longer than

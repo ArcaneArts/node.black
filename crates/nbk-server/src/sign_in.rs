@@ -159,6 +159,7 @@ pub(crate) async fn step(
         "begin" => visit.begin(read(&body)?).await,
         "ways" => visit.ways(read(&body)?).await,
         "prove" => visit.prove(read(&body)?).await,
+        "forget" => visit.forget(read(&body)?).await,
         "new_passkey" => visit.new_passkey(read(&body)?).await,
         "new_passkey_answer" => visit.new_passkey_answer(read(&body)?).await,
         "remove_passkey" => visit.remove_passkey(read(&body)?).await,
@@ -484,23 +485,31 @@ impl Visit {
         };
         self.door.guard.was_right(&counted);
         let stays = self.door.settings.demo;
-        let left = Arc::new(Mutex::new(Vec::new()));
+        let left = Arc::new(Mutex::new(None));
         let tell = left.clone();
         let change = Box::new(move |way: &mut WayIn| {
             if !stays {
                 way.use_code(&hash)?;
             }
-            *tell.lock().unwrap_or_else(PoisonError::into_inner) = way.codes.clone();
+            *tell.lock().unwrap_or_else(PoisonError::into_inner) = Some(way.codes.clone());
             Ok(())
         });
-        match self.door.accounts.change_way_in(&user.id, change).await {
-            Ok(()) => {
-                let left =
-                    std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
-                Ok((user, Shown::Code(left)))
+        let done = self.door.accounts.change_way_in(&user.id, change).await;
+        let left = std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
+        match (done, left) {
+            (Ok(()), left) => Ok((user, Shown::Code(left.unwrap_or_default()))),
+            // It was right, and nobody could let anybody in again without it.
+            (Err(Error::Refused { .. }), Some(_)) => {
+                let why = format!(
+                    "this code is the last way in of the only Admin, so it is not used up. On the \
+                     computer with the server, `nbk serve --let-in {}` makes a link that lets \
+                     them in",
+                    user.handle
+                );
+                Err(Error::refused(why).into())
             }
-            Err(Error::Refused { .. }) => Err(wrong_code()),
-            Err(e) => Err(e.into()),
+            (Err(Error::Refused { .. }), None) => Err(wrong_code()),
+            (Err(e), _) => Err(e.into()),
         }
     }
 
@@ -705,6 +714,7 @@ impl Visit {
     }
 
     async fn authenticator(&self, it: WithAuthenticator) -> Reply {
+        self.has_a_name(it.app.as_ref())?;
         let typed = Typed {
             code: &it.digits,
             next: it.next.as_ref(),
@@ -713,7 +723,20 @@ impl Visit {
         self.let_in(user, &shown, it.app, None).await
     }
 
+    /// Whether somebody can come in this way at all, before what they show is used up.
+    /// A code works once.
+    fn has_a_name(&self, app: Option<&String>) -> Reply<()> {
+        if let Some(app) = app {
+            connect::said_name(app.clone())?;
+        } else if self.page.is_none() {
+            let why = "is required outside a browser: a name to recognize this by";
+            return Err(Error::bad_input("app", why).into());
+        }
+        Ok(())
+    }
+
     async fn code(&self, it: WithCode) -> Reply {
+        self.has_a_name(it.app.as_ref())?;
         let (user, shown) = self.kept_code(&it.code, None).await?;
         self.let_in(user, &shown, it.app, None).await
     }
@@ -913,6 +936,14 @@ impl Visit {
             }
         };
         self.is_fresh(&person, &shown).await
+    }
+
+    /// Somebody locked what they had open, and may be about to leave. From now on
+    /// nothing counts as shown any more, until they show it again.
+    async fn forget(&self, _: Nothing) -> Reply {
+        let person = self.person().await?;
+        self.door.proofs.forget(&person.through.id);
+        Ok(ok(&json!({})))
     }
 
     /// Who gets a new way in, and the ID that a passkey for it remembers.
@@ -1126,6 +1157,11 @@ impl Proofs {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, at| at.elapsed() < PROVED);
         all.insert(connection.to_owned(), at);
+    }
+
+    fn forget(&self, connection: &str) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(connection);
     }
 
     /// How long ago that was, if it was within the last hour.

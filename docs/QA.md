@@ -43,7 +43,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [From computer to computer](qa/direct.md) | `NEAR-` | Large files between computers in one network, and turning that off |
-| [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
+| [The phone apps](qa/phones.md) | `PHONE-` | Six apps on the iPhone simulator and the Android emulator |
 | [Computers](qa/computers.md) | `COMP-`, `RUN-` | Joining, what a computer allows, who uses it, running jobs, terminals, files, screens, workflows of repositories |
 | [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello, Notion and Google give people who leave |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
