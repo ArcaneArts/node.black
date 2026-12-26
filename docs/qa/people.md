@@ -128,10 +128,10 @@ Without a password anywhere. For a new organization start `nbk serve --folder /t
 
 - Nobody has a picture. Everybody is a letter.
 - Who looks after an avatar can cut off what is connected to it, and cannot turn the avatar itself off. That is for whoever manages avatars.
-- A link that opens something for anybody, without an avatar, is being built.
 
 ## Never tested
 
 - Safari and Firefox. Every step was done in Chromium.
+- WHO-69 by hand. `pnpm --dir apps/web check:leaving` does it on a real server and a real computer.
 - WHO-31 with a real finger. The browser played a device that knows one.
 - Two people who change the access to the same folder at the same moment.

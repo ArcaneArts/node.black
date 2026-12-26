@@ -614,6 +614,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - An AI that was replaced or taken off is only told that its key does not work. It does not say why.
 - Moving a way in, or taking it off, cannot be taken back with Undo. Moving it back does the same.
+- No test cuts somebody off in the middle of an import or of a copy between computers. By the code both ask as their connection at every step, and end.
 - Mail that waits in the outbox goes out, also if whoever wrote it leaves the avatar before that. It belongs to the inbox, and everybody who can open that can stop it.
 - Whoever signs in to another avatar cannot take the key for encrypted vaults along. The app says so before, for any vault, because it cannot see which ones only they can open.
 - What an avatar was called in `Sam, through Claude` before there was one kind of account stays in the data, and is not shown any more.

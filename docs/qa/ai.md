@@ -73,6 +73,7 @@ What a key may do, and cutting it off, is also in [People, sharing and AIs](peop
 
 - AI-13 to AI-22 and AI-29 to AI-30 with Claude Code since there are only avatars. A script of ours and a browser went through all of it against the real program. AI-23 and AI-24 were done with Claude Code.
 - Claude Code with its real model. We use no real account, so a script of ours said which tools to use, and Claude Code did the rest. What a model makes of our words is not known.
+- AI-37 with an AI. The same check as in WHO-69 of [People](people.md) makes the link with the key of one, and cuts it off.
 - Any other AI app: Claude on the web, Claude Desktop, ChatGPT, Cursor.
 - `nbk rm` by hand. The automatic tests do it.
 - `nbk` on Windows, and on Linux by hand.
