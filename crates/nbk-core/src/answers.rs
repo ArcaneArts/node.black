@@ -847,20 +847,24 @@ answers! {
         pub access: bool,
         /// Stands for the change with the number `last`. Send it as `seen`,
         /// together with that number.
+        #[serde(default)]
         pub mark: String,
         /// Whether the server was put back from a backup that does not have the
         /// change you know. Then nothing is listed, and every revision you were told
         /// may mean something else now. Look again at everything you keep. What is
         /// missing here may be only on your device.
+        #[serde(default)]
         pub restored: bool,
         /// Whether somebody else may have lost access to something you can open. A
         /// server that is put back from a backup from before this has forgotten it,
         /// and lets them in again. So whatever is missing there then must not go
         /// back by itself, or they would see what they never could.
+        #[serde(default)]
         pub closed: bool,
         /// Another one each time the server starts. If it is not the one you know,
         /// the same goes for what other answers told you since you last asked for
         /// changes, because no number stands for that yet.
+        #[serde(default)]
         pub started: String,
     }
 

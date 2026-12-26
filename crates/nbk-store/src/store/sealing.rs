@@ -27,7 +27,9 @@ impl Store {
         let new = known.key.is_none() && !known.secrets && matches!(known.so_far, None | Some(0));
         let key = match self.read_key(file, new, known.key.as_deref()) {
             // Without the key the secrets are lost, and nothing else is.
-            Err(Error::NoKey { .. }) if so_far == NOTHING => return Ok(()),
+            Err(Error::NoKey { .. } | Error::Damaged { .. }) if so_far == NOTHING => {
+                return Ok(());
+            }
             key => key?,
         };
         if known.key.is_none() {

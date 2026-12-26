@@ -41,7 +41,7 @@ impl Inner {
                 .read(|c| Ok((about::tick(c)?, about::started(c)?)))?;
             let changes = op::Changes {
                 after: Some(after),
-                seen: self.db.read(about::mark)?,
+                seen: self.db.read(about::mark)?.filter(|mark| !mark.is_empty()),
                 limit,
             };
             let page = ask(server, changes, None)?;
@@ -90,7 +90,9 @@ impl Inner {
                 if page.access && !broken!("does not notice that access was taken") {
                     about::set_again(tx, true)?;
                 }
-                if page.closed || about::closed(tx)?.is_none() {
+                // Without a mark it was a server that does not say so yet.
+                let known = about::closed(tx)?.is_some_and(|(_, mark)| !mark.is_empty());
+                if page.closed || !known {
                     // If it is not known yet, somebody may have until now.
                     about::set_closed(tx, page.last, &page.mark)?;
                 }
@@ -112,7 +114,8 @@ impl Inner {
     /// The server was put back. Whether that was from before the last time that
     /// somebody may have lost access to something here.
     fn forgot_who_lost_access(&self) -> Result<bool> {
-        let Some((number, mark)) = self.db.read(about::closed)? else {
+        let closed = self.db.read(about::closed)?;
+        let Some((number, mark)) = closed.filter(|(_, mark)| !mark.is_empty()) else {
             return Ok(true);
         };
         let changes = op::Changes {
@@ -174,7 +177,16 @@ impl Inner {
         let now = ask(server, changes, None)?;
         let me = ask(server, op::GetMe {}, None)?;
         let kinds = ask(server, op::Kinds {}, None)?;
+        // We were cut off for a while, and it was put back meanwhile.
+        let was_here = self.db.read(about::closed)?.is_some();
+        let forgot = was_here
+            && !broken!("forgets who lost access when it is cut off")
+            && self.forgot_who_lost_access()?;
         self.note(|tx| {
+            if forgot {
+                about::set_held(tx, true)?;
+                run(tx, "UPDATE waiting SET before = 1", &[])?;
+            }
             about::set_me(tx, &me)?;
             about::set_kinds(tx, &kinds)?;
             about::set_started(tx, &now.started)?;

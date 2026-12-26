@@ -768,6 +768,34 @@ fn what_was_closed_before_a_device_came_back_counts_too() {
     });
 }
 
+/// The Mac is cut off, the server is put back from before Lee lost access, and only
+/// then the Mac is let in again. What it never sent is still not for Lee.
+#[test]
+fn a_device_that_was_cut_off_meanwhile_minds_who_got_in_again() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        desk.file(MAC, &docs, "secret.md", "without Lee");
+        desk.on(MAC).line.plug(true);
+        desk.on(MAC).line.cut_off(true);
+        desk.on(MAC).settle().unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(MAC).line.cut_off(false);
+        desk.settle();
+        assert_eq!(desk.there(), ["/docs"]);
+        assert!(desk.device(MAC).status().unwrap().held);
+        desk.device(MAC).give_back().unwrap();
+        desk.settle();
+        assert_eq!(desk.says("/docs/secret.md"), "without Lee");
+    });
+}
+
 /// Nobody lost access since the backup, only before it. Then nobody has to be asked.
 #[test]
 fn what_was_closed_before_the_backup_is_no_matter() {
@@ -856,7 +884,11 @@ fn a_name_that_was_given_away_is_not_taken_back() {
 #[test]
 fn these_flaws_are_noticed() {
     type Test = fn();
-    let others: [(&str, Test); 4] = [
+    let others: [(&str, Test); 5] = [
+        (
+            "forgets who lost access when it is cut off",
+            a_device_that_was_cut_off_meanwhile_minds_who_got_in_again,
+        ),
         (
             "takes it that nobody lost access since",
             what_was_closed_before_a_device_came_back_counts_too,

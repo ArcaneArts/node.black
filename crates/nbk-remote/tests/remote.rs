@@ -693,3 +693,21 @@ fn the_server_hears_where_this_computer_is() {
     let here = here.iana_name().unwrap_or("UTC");
     assert_eq!((me.zone.as_str(), me.zone_chosen), (here, false));
 }
+
+/// Apps are updated before servers. One from before marks refuses what it does not
+/// know, and leaves out what it cannot say.
+#[test]
+fn a_server_from_before_marks_is_asked_the_old_way() {
+    let ask = op::Changes {
+        after: Some(7),
+        seen: None,
+        limit: Some(5),
+    };
+    let sent = serde_json::to_value(ask).unwrap();
+    assert_eq!(sent, serde_json::json!({ "after": 7, "limit": 5 }));
+    let old = serde_json::json!({
+        "items": [], "entries": [], "last": 9, "more": false, "access": false
+    });
+    let page: nbk_core::CaughtUp = serde_json::from_value(old).unwrap();
+    assert!(!page.restored && !page.closed && page.mark.is_empty());
+}

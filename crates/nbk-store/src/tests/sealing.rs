@@ -321,6 +321,26 @@ fn a_store_with_secrets_is_not_switched_to_a_new_key() {
     assert_eq!(secret.reveal(), b"a password");
 }
 
+/// Its key file is there, and half of it is missing. It was of use before that was
+/// noticed, and still is.
+#[test]
+fn an_older_store_with_a_damaged_key_still_opens() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    attach(&store, "one");
+    drop(store);
+    make_older(folder.path());
+    std::fs::write(folder.path().join("key"), "half").unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    assert_eq!(attached(&store), 1);
+    let refused = store.seal_older_files(&mut |_| true, &GO).err();
+    assert!(
+        matches!(refused, Some(Error::Damaged { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(on_disk(folder.path()), (1, 0));
+}
+
 /// The same for what a vault keeps, which is sealed inside of its records.
 #[test]
 fn a_store_with_something_sealed_in_a_record_is_not_switched_either() {

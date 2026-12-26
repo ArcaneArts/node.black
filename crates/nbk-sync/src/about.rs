@@ -130,10 +130,10 @@ pub(crate) fn set_out(tx: &Tx<'_>, out: Out) -> Result<()> {
     Ok(())
 }
 
-/// Forgets how far we are, so that everything is looked at from the start.
+/// Forgets how far we are, so that everything is looked at from the start. Not who may
+/// have lost access, because the server can be another one by the time we are back.
 pub(crate) fn start_over(tx: &Tx<'_>) -> Result<()> {
-    let sql = "UPDATE about SET last = NULL, mark = NULL, started = NULL, again = 1,
-                 closed = NULL, closed_mark = NULL";
+    let sql = "UPDATE about SET last = NULL, mark = NULL, started = NULL, again = 1";
     run(tx, sql, &[])?;
     Ok(())
 }
