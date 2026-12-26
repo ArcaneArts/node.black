@@ -320,6 +320,36 @@ async fn moving_something_does_not_bring_its_past_along() {
     assert!(told.is_empty(), "told by {told:?}");
 }
 
+/// A script does many things within one millisecond. A folder has another name, goes
+/// to where Sam can look, and is given to Sam. What was said about the first of these
+/// is not told with the last one.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_happened_at_the_same_moment_brings_no_old_name_along() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let folder = ground.make("/", "letting Kim go", "folder").await;
+    let open = ground.make("/", "open", "folder").await;
+    ground.share(&open, "sam", "read").await;
+    ground.wait(10);
+    // The clock stands still from here on.
+    let name = json!({ "ref": folder, "name": "a plan" });
+    ground.ok(&ground.dana, "move", name).await;
+    let to = json!({ "ref": folder, "to": open });
+    ground.ok(&ground.dana, "move", to).await;
+    ground.share(&folder, "sam", "write").await;
+    let history = json!({ "ref": folder, "limit": 100 });
+    let told = ground.ok(&sam, "history", history.clone()).await;
+    assert!(!told.to_string().contains("Kim"), "{told}");
+    let whole = ground.ok(&ground.dana, "history", history.clone()).await;
+    assert!(whole.to_string().contains("Kim"), "{whole}");
+    // What comes later has its words.
+    ground.wait(10);
+    let name = json!({ "ref": folder, "name": "the plan" });
+    ground.ok(&ground.dana, "move", name).await;
+    let told = ground.ok(&sam, "history", history).await.to_string();
+    assert!(told.contains("a plan") && !told.contains("Kim"), "{told}");
+}
+
 /// A draft is its owner's, and "is not mentioned in the activity list". Not when
 /// the driver says something about it, not when it is taken back, and not in the
 /// list of who opened what.

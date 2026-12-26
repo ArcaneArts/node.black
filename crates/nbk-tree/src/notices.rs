@@ -295,11 +295,8 @@ impl Inner {
     /// What a notice says stays as it was then, such as what the node was called. If
     /// it was somewhere else, that is as little for them as its history from there.
     fn was_told_here(&self, me: &Me, place: &Place, it: &nbk_store::Notice) -> Result<bool> {
-        let since = match self.known_since(me, place)? {
-            0 => return Ok(true),
-            since => self.storage.change(since).map_err(|e| self.wrong(e))?,
-        };
-        Ok(since.is_none_or(|came| it.by.at > came.by.at))
+        let came = self.time_of(self.known_since(me, place)?)?;
+        Ok(came.is_none_or(|came| it.by.at > came))
     }
 
     /// How many notices somebody has not seen.

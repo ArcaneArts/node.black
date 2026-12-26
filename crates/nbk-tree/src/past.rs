@@ -172,6 +172,16 @@ impl Inner {
         Ok(since)
     }
 
+    /// When the change happened that [`Self::known_since`] gives. For what has a time
+    /// and no number: up to that moment it is before their time as well.
+    pub fn time_of(&self, since: i64) -> Result<Option<Time>> {
+        if since == 0 {
+            return Ok(None);
+        }
+        let came = self.storage.change(since).map_err(|e| self.wrong(e))?;
+        Ok(came.map(|came| came.by.at))
+    }
+
     /// The versions of a node's contents that somebody may read, newest first:
     /// none that were replaced while it was somewhere they cannot open.
     pub fn versions_for(&self, me: &Me, at: &Found) -> Result<Vec<nbk_store::Version>> {
@@ -286,7 +296,7 @@ impl Inner {
             let all = page.len();
             page.retain(|changed| changed.number > since);
             let Some(last) = page.last() else {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             };
             before = Some(last.number);
             for changed in &page {
@@ -303,17 +313,17 @@ impl Inner {
                 items.push(it);
                 if items.len() == limit {
                     let next = Some(changed.number.to_string());
-                    return self.with_words(at, Page { items, next });
+                    return self.with_words(at, Page { items, next }, since);
                 }
             }
             if only.as_ref().is_some_and(|only| {
                 let first = only.last().copied().unwrap_or(Rev::MAX);
                 page.iter().any(|c| c.what == "inside" && c.after <= first)
             }) {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             }
             if all < 200 {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             }
         }
     }
@@ -377,8 +387,15 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same time, and with the same user unless one is about somebody else.
-    fn with_words(&self, at: &Found, mut page: Page<Happened>) -> Result<Page<Happened>> {
+    /// same time, and with the same user unless one is about somebody else. A line
+    /// from up to `since` can have the same time as a later change, and is left out.
+    fn with_words(
+        &self,
+        at: &Found,
+        mut page: Page<Happened>,
+        since: i64,
+    ) -> Result<Page<Happened>> {
+        let came = self.time_of(since)?;
         // Not the first and the last. A change has the time when somebody began
         // with it, and another one may have been done sooner.
         let times = || page.items.iter().map(|it| it.at);
@@ -397,7 +414,8 @@ impl Inner {
             let Some(end) = lines.last() else { break };
             query.before = Some((end.by.at, end.number));
             let done = end.by.at < oldest || lines.len() < 500;
-            for logged in &lines {
+            let known = |logged: &&Logged| came.is_none_or(|came| logged.by.at > came);
+            for logged in lines.iter().filter(known) {
                 let same = |it: &Happened| it.at == logged.by.at;
                 let theirs = |it: &Happened| {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
