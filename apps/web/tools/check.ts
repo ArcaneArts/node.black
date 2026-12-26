@@ -78,6 +78,27 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'touch: a finger on words chooses them, and on what has a menu opens only that', at: '/at/projects/api/README.md', on: phone,
+    async run(page) {
+      const holdsWords = async (which: string) => {
+        const words = await boxOf(page, '.cm-line:nth-child(3)');
+        await touch(page, words.x + 40, words.y + 12, { hold: 700 });
+        must((await page.getByRole('menu').count()) === 0, `the menu of the page is over the words of a text ${which}`);
+      };
+      await holdsWords('to write in');
+      const chosen = (what: string) => page.locator(what).first().evaluate((el) => getComputedStyle(el).userSelect);
+      const title = await boxOf(page, '.nb-bar h1');
+      await touch(page, title.x + 20, title.y + title.height / 2, { hold: 700 });
+      await page.getByRole('menuitem', { name: 'Copy link' }).waitFor();
+      same(await chosen('.nb-bar h1'), 'none', 'the title');
+      await page.goto(new URL('/at/handbook.md?me=lee', page.url()).href);
+      await holdsWords('to read');
+      await page.goto(new URL('/at/projects/crew/harbor', page.url()).href);
+      await page.locator('.nb-said').first().waitFor();
+      for (const one of ['.nb-said', '.nb-tabbar a']) same(await chosen(one), 'none', one);
+    },
+  },
+  {
     name: 'tree: the keyboard reaches everything', at: '/at', on: desktop,
     async run(page) {
       const list = page.getByRole('treegrid');
@@ -505,7 +526,7 @@ const CHECKS: Check[] = [
       await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
       await dialog(page).getByRole('textbox', { name: /^Starts/ }).fill('2026-12-31');
       await dialog(page).getByRole('button', { name: 'Add event' }).click();
-      await page.getByText('Add event: launch').waitFor();
+      await page.getByText('Add event: Regatta').waitFor();
       await page.goto(new URL('/apps/calendar', page.url()).href);
       await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
     },

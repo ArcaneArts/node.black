@@ -3,7 +3,7 @@
 
 import { type AboutServer, Problem, type User } from '@node-black/client';
 import { Act, Codes, type Field, Form, Front, Loading, Strip, Text, type Values } from '@node-black/ui';
-import { ArrowLeft, ExternalLink, Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Fingerprint, KeyRound, Server, Smartphone, StickyNote } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AddApp, DIGITS, nextDigits } from './app-code.tsx';
 import { type Auth, whyNot } from './auth.ts';
@@ -52,6 +52,7 @@ export function SignIn({ auth, about, onIn, why, inApp }: { auth: Auth; about: A
       {other('beside', auth.outside ? 'Use the browser or a phone' : 'Use a phone that is signed in', Smartphone)}
       {other('code', about.demo ? 'Use a code from the terminal' : 'Use a code I kept', StickyNote)}
       {inApp && <Act plain do={{ label: 'I am signed in in the app', icon: ExternalLink, does: () => { location.href = inApp; } }} />}
+      {auth.elsewhere && <Act plain do={{ label: 'Use another address', icon: Server, does: auth.elsewhere }} />}
     </>
   );
   const titled = (title: string, note: ReactNode, children: ReactNode) => <Front title={title} note={why ?? note}>{children}{others}</Front>;

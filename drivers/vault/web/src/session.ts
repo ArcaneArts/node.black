@@ -166,7 +166,7 @@ export class Session {
       this.lock(whyNot(e), e instanceof Older);
     }
   }
-  /** Somebody knows that the server was brought back from a backup. */
+  /** Somebody knows why the server gives an older key, such as after a backup. */
   async believe(): Promise<void> {
     await Sealed.believe(this.client, this.ref);
     await this.open(true);

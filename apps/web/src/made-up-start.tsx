@@ -122,6 +122,8 @@ function auth(): Auth {
     },
     turnAway: async () => back({ error: 'access_denied' }),
     signOut: async () => { isOut = true; },
+    // Only an app can belong to another server.
+    ...(asked.has('app') && { elsewhere: () => say('Where is your node.black?') }),
   };
 }
 

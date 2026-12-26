@@ -115,6 +115,25 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
+    name: 'sign in: an app leaves a server that is gone, and a browser waits for it', at: '/at/avatars/sam', on: desktop,
+    async run(page) {
+      const plug = (on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
+      const out = page.getByRole('button', { name: 'Sign out', exact: true });
+      await out.waitFor();
+      await plug(false);
+      await page.getByText('No connection').first().waitFor();
+      must(await out.isDisabled(), 'a browser offers what only the server can do');
+      await page.goto(new URL('/at/avatars/sam?app', page.url()).href);
+      await out.waitFor();
+      await plug(false);
+      await page.getByText('No connection').first().waitFor();
+      await out.click();
+      await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+      await page.getByRole('button', { name: 'Use another address' }).click();
+      await page.getByText('Where is your node.black?').waitFor();
+    },
+  },
+  {
     name: 'sign in: changing the way in asks who it is first, once', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'More for Phone' }).last().click();

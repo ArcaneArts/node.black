@@ -111,7 +111,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
     >
       {covered ? <Nothing icon={Lock} title={node.name} />
         : state.at === 'opening' ? <Loading />
-        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }} {...(state.older && { others: [{ label: 'It was brought back from a backup', does: () => void session.believe() }] })}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
+        : state.at === 'locked' ? <Nothing icon={Lock} title={`${node.name} is locked`} act={{ label: 'Open it', icon: LockOpen, does: () => void session.open(true) }} {...(state.older && { others: [{ label: 'That is right, open it', does: () => void session.believe() }] })}>{state.why ?? 'It opens once you show that it is you, with a passkey or a code.'}</Nothing>
         : state.at === 'no-key' ? <NoKey session={session} hasFile={state.hasFile} name={node.name} />
         : state.at === 'waiting' ? <Waiting session={session} state={state} name={node.name} />
         : items.length === 0 ? <Nothing icon={KeyRound} title="Nothing in it yet" {...(can && { act: { label: state.asks ? 'Add a sign-in' : 'Add a variable', icon: Plus, does: () => askEntry(session, state.asks ? 'login' : 'variable', []) } })}>Add what you have to keep, or bring in what another password manager exported.</Nothing>

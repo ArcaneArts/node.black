@@ -22,7 +22,7 @@ const last = {
 /** Whoever comes next must not see the colors of whoever was here. */
 const others = (id: string | null) => { if (keptColors()?.who !== id) keepColors(null); };
 
-type Here = { is: 'asking' } | { is: 'out'; why?: string } | { is: 'in'; me: string };
+type Here = { is: 'asking' } | { is: 'out'; why?: string; gone?: boolean } | { is: 'in'; me: string };
 
 /** What goes on after signing in, for a page that somebody was sent to. */
 const WHY: Readonly<Record<string, string>> = {
@@ -51,6 +51,8 @@ function Account({ auth, ...props }: Omit<StartProps, 'linkWire'>) {
   const { wire } = props;
   const route = useRoute();
   const [here, setHere] = useState<Here>({ is: 'asking' });
+  // Asked only when nobody is in, or a link brought somebody here.
+  const [about, setAbout] = useState<AboutServer>();
   const look = useCallback(() => {
     wire.run('me', {}).then(({ user }) => {
       last.set(user.id);
@@ -60,19 +62,26 @@ function Account({ auth, ...props }: Omit<StartProps, 'linkWire'>) {
       const known = last.get();
       if (isOut(e)) {
         others(null);
+        // Asked while nobody answered, it is not known yet.
+        setAbout((it) => (it?.ways.length === 0 ? undefined : it));
         setHere({ is: 'out' });
       }
       else if (e instanceof Unreachable && known) setHere({ is: 'in', me: known });
-      else setHere({ is: 'out', why: e instanceof Unreachable ? 'The server cannot be reached right now.' : e instanceof Error ? e.message : String(e) });
+      else if (e instanceof Unreachable) setHere({ is: 'out', why: 'The server cannot be reached right now.', gone: true });
+      else setHere({ is: 'out', why: e instanceof Error ? e.message : String(e) });
     });
   }, [wire]);
   useEffect(look, [look]);
+  // Whoever is still signed in there goes on by themselves once it answers.
+  useEffect(() => {
+    if (here.is !== 'out' || !here.gone) return;
+    const again = setTimeout(look, 4_000);
+    return () => clearTimeout(again);
+  }, [here, look]);
 
   const page = route.is === 'page' ? route.page : '';
   const inside = (start: string) => (page.startsWith(start) ? page.slice(start.length) : null);
   const [code, own] = [inside('invite/'), inside('in/')];
-  // Asked only when nobody is in, or a link brought somebody here.
-  const [about, setAbout] = useState<AboutServer>();
   const needs = here.is === 'out' || own !== null;
   useEffect(() => {
     if (!needs || about) return;

@@ -1,7 +1,7 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
 import { type AppProps, browserTab, go, replace, Start } from '@node-black/app';
-import { beDiscreet, openCommandBar, say, type Worn } from '@node-black/ui';
+import { beDiscreet, closeMenu, openCommandBar, say, type Worn } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { StrictMode, useEffect, useMemo, useState } from 'react';
@@ -37,13 +37,14 @@ await onArrived(here, ({ link, shared }) => {
 
 /** Links lead somewhere on our server, and nowhere else. */
 async function follow(link: string) {
+  // It is about the page from before.
+  closeMenu();
   if (link.startsWith('/')) return go(link);
   const [to, ours] = [new URL(link), await placeNow()];
   if (ours && new URL(ours.address).host === to.host) go(to.pathname + to.search);
   else say(`That link is for another server, ${to.host}`);
 }
 
-const auth = shellAuth();
 /** Only the app with everything in it, on a computer, has the engine and folders on the disk. */
 const hasFolders = !isPhone(here) && !here.only;
 const device = hasFolders ? heldDevice({ disk: true }) : browserTab();
@@ -79,14 +80,17 @@ const after = ({ invite, code }: Found) => (invite ? `/invite/${encodeURICompone
 function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<typeof placeNow>>; asks: boolean }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
+  // What is filled in when somebody has to say it again.
+  const [was, setWas] = useState(last?.address);
   const [first, setFirst] = useState(asks);
+  const auth = useMemo(() => ({ ...shellAuth(), elsewhere: () => setPlace(null) }), []);
   useEffect(() => {
     if (!hasFolders) return;
     const stops = [listen('signed-in', () => void isFirst().then(setFirst)), listen('signed-out', () => setFirst(false))];
     return () => { for (const stop of stops) void stop.then((it) => it()); };
   }, []);
   const around = useMemo(() => (place ? onPhone(about, new URL(place.address).origin) : {}), [about, place]);
-  if (!place) return <Address app={about.name} device={device.name} last={last?.address} onFound={(found) => { replace(after(found)); setPlace(found); }} />;
+  if (!place) return <Address app={about.name} device={device.name} last={was} onFound={(found) => { replace(after(found)); setWas(found.address); setPlace(found); }} />;
   if (first) return <First wire={wire} device={device.name} onDone={() => setFirst(false)} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
