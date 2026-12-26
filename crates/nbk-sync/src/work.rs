@@ -408,7 +408,7 @@ impl Inner {
         }
         if let Some(near) = &mut near {
             let to = (&mut file, &*path);
-            have = self.from_near(&mut **near, name, to, &mut hasher, (have, size), &moving)?;
+            have = self.take_near(&mut **near, name, to, &mut hasher, (have, size), &moving)?;
         }
         if have < size || size == 0 {
             let read = op::Read {

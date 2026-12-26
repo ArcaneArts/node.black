@@ -98,7 +98,7 @@ impl Ways {
     }
 
     /// The server gave so many bytes in this time.
-    fn from_server(&self, bytes: u64, took: Duration) {
+    fn server_gave(&self, bytes: u64, took: Duration) {
         if bytes >= 4 << 20 {
             self.server.store(pace(bytes, took), Ordering::Relaxed);
         }
@@ -482,6 +482,6 @@ impl Read for Measured {
 impl Drop for Measured {
     fn drop(&mut self) {
         let took = self.began.elapsed();
-        self.it.ways.from_server(self.bytes, took);
+        self.it.ways.server_gave(self.bytes, took);
     }
 }

@@ -924,7 +924,7 @@ This is [`nbk-near`](../crates/nbk-near/src/lib.rs) on the server and [`nbk-dire
 | Whoever gives nothing right now is asked first | With ten computers, each gets it from the one before, and nobody has to send it ten times |
 | It listens in private networks alone, not in a VPN and not between containers, and only while the server says that another computer is there | By yourself, nothing is open |
 | Who does not answer within a second or so, or is slower than half of what the server does, is left alone for five minutes | It is never slower than without this for long |
-| Files below 1 MB come from the server | [Asking around takes longer](SPEED.md#straight-from-computer-to-computer) than to send them |
+| Files below 256 KB come from the server | [Asking around takes as long](SPEED.md#straight-from-computer-to-computer) as to send them |
 
 What was on its way at the moment when access ended still arrives, 1 MB at most. The access log has everybody who got a file, whichever way it came.
 

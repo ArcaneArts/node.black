@@ -82,7 +82,16 @@ A film of 5 GB that somebody puts into a folder two others keep in step, with a 
 
 The line is all that counts in the first column: at 100 Mbit/s it is 13 minutes. In the second, it was the Mac: 250 MB a second to each, which is more than a cable of 1 Gbit/s carries. The film is encrypted on the way, hashed twice, and written to the disk.
 
-SIZES
+Many files at once, that two computers get and a third one has. In seconds, until the last one is in the folder:
+
+| | 100 Mbit/s, 20 ms: server | others | 1 Gbit/s, 10 ms: server | others |
+| --- | --- | --- | --- | --- |
+| 300 files of 64 KB | 11.5 | 11.4 | | |
+| 200 files of 256 KB | 18.3 | **6.6** | 12.5 | 11.4 |
+| 100 files of 1 MB | 17.3 | **9.5** | 7.1 | 7.0 |
+| 32 files of 4 MB | 22.1 | **4.0** | 2.8 | **1.4** |
+| 32 files of 16 MB | | | 9.2 | **3.5** |
+So it is worth it from 256 KB on, and that is where it begins. Below that, a file takes as long to ask for as to send. Where the times are the same, most of them is putting the files into the folder, which the engine does at its own pace.
 
 It is measured with [`measure.py`](../crates/nbk-direct/speed/measure.py), such as `python3 -I measure.py target/release/nbk film:5000 125 10 after`.
 

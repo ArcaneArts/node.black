@@ -42,7 +42,7 @@ pub trait Near: Send {
 impl Inner {
     /// Takes as much as there is from other computers, and says how much of the file
     /// is here after that.
-    pub(crate) fn from_near(
+    pub(crate) fn take_near(
         &self,
         near: &mut dyn Near,
         name: &str,

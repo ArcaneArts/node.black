@@ -46,8 +46,8 @@ use tokio::time::sleep;
 /// has to say it to a firewall.
 pub const PORT: u16 = 4746;
 /// Files below this come from the server as they always did. Asking around takes
-/// longer than to send them.
-pub const LEAST: u64 = 1 << 20;
+/// about as long as to send them. `docs/SPEED.md` has what was measured.
+pub const LEAST: u64 = 256 << 10;
 
 /// How much one stream may have on its way. More than in `nbk-link`, because a whole
 /// film goes through, and it may be over a slow kind of air.
@@ -65,6 +65,9 @@ const OLD: Duration = Duration::from_secs(60 * 60);
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+/// Hears where this computer listens.
+pub type Tell = Arc<dyn Fn(&[SocketAddr]) + Send + Sync>;
 
 /// What this is made of.
 pub struct Setup {
@@ -84,7 +87,7 @@ pub struct Setup {
     pub often: Duration,
     /// Hears where this computer listens, whenever that is different. Nowhere is an
     /// empty list.
-    pub tell: Arc<dyn Fn(&[SocketAddr]) + Send + Sync>,
+    pub tell: Tell,
 }
 
 /// How it is doing.
@@ -107,7 +110,7 @@ pub(crate) struct Inner {
     least: u64,
     port: u16,
     often: Duration,
-    tell: Arc<dyn Fn(&[SocketAddr]) + Send + Sync>,
+    tell: Tell,
     now: Mutex<Now>,
     changed: tokio::sync::Notify,
     ways: Ways,

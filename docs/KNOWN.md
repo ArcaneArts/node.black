@@ -695,7 +695,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
 - Behind a proxy that lets no WebSocket through, a device hears of a change within five seconds, because it asks. Notices do not arrive that way.
-- Files below 1 MB always come from the server, also with twenty thousand of them. Asking for many at once would make that quicker in a room, and is not built.
+- Files below 256 KB always come from the server, also with twenty thousand of them. Asking for many at once would make that quicker in a room, and is not built.
 - Computers in the same building that are in different networks, by their addresses, do not pass files to each other. Neither do those that only see each other through a VPN.
 - Files that are kept on another server, such as in S3, only come through our server. So do checkouts of repositories.
 - If the line to the server is so slow that a question takes more than a second to get there, such as while the same line is full of an upload, a computer stops giving now and then, and the rest comes from the server.
