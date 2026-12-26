@@ -1,7 +1,7 @@
 //! What operations answer. Every type here is sent as it is, by every door.
 
-use crate::{Level, Limits, NodeId, Ref, Rev, Share, Time, UserId};
-use nbk_driver::{Blob, Fields, Health, Holds, Kind, Record, Stat, Value};
+use crate::{Level, Limits, NodeId, Ref, Rev, Share, Target, Time, UserId};
+use nbk_driver::{Blob, Fields, Health, Holds, JobState, Kind, Record, Stat, Value};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -446,6 +446,9 @@ answers! {
         pub id: String,
         /// The file.
         pub file: Crumb,
+        /// The other files that belong to it, if it came in several.
+        #[serde(default)]
+        pub with: Vec<Crumb>,
         /// The service it is from, such as `Slack`. Empty while that is not known.
         pub service: String,
         /// How far it is.
@@ -588,6 +591,14 @@ answers! {
         pub connects: Vec<UserName>,
     }
 
+    /// A place that a user was given.
+    struct Given {
+        /// The place.
+        pub entry: Entry,
+        /// What they were given there.
+        pub share: Share,
+    }
+
     /// Access that comes from a folder above.
     struct Above {
         /// What was given there.
@@ -709,6 +720,18 @@ answers! {
         pub zone: String,
         /// Whether you chose it. If not, it follows the device you used last.
         pub zone_chosen: bool,
+        /// How programs get in over SSH. Null if this server does not listen for it.
+        pub ssh: Option<OverSsh>,
+    }
+
+    /// How programs get in over SSH.
+    struct OverSsh {
+        /// The port, at the same name as everything else.
+        pub port: u16,
+        /// What `ssh` shows the first time, to compare: `SHA256:…`.
+        pub fingerprint: String,
+        /// The public key of the server, for a `known_hosts` file.
+        pub key: String,
     }
 
     /// A way in for someone who cannot sign in yet.
@@ -743,6 +766,9 @@ answers! {
         pub until: Option<Time>,
         /// Whether it works. One that was cut off can be let in again.
         pub on: bool,
+        /// For an SSH key, how `ssh-keygen -l` shows it: `SHA256:…`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub fingerprint: Option<String>,
     }
 
     /// What a connection is.
@@ -911,6 +937,9 @@ answers! {
         pub name: String,
         /// Who opened it.
         pub who: Who,
+        /// What they did with it, such as `copied something`, if that is more than
+        /// opening it.
+        pub did: Option<String>,
         /// When first.
         pub at: Time,
         /// When last.
@@ -1096,6 +1125,9 @@ answers! {
     struct Choices {
         /// The values, by name. What was never chosen is not in here.
         pub values: Fields,
+        /// What an Admin chose for everybody. It holds where `values` has nothing.
+        #[serde(default)]
+        pub defaults: Fields,
     }
 
     /// Hours that are quiet every week.
@@ -1239,7 +1271,7 @@ answers! {
     }
 
     /// How to pass sound and pictures through this server. This is what browsers
-    /// call a TURN server.
+    /// call a TURN server. It works for as long as you are in the call.
     struct Relay {
         /// Its addresses, such as `turn:black.example:3478?transport=udp`.
         pub urls: Vec<String>,
@@ -1247,8 +1279,6 @@ answers! {
         pub username: String,
         /// The password that goes with it.
         pub credential: String,
-        /// When it stops working.
-        pub until: Time,
     }
 
     /// A code that lets a program join.
@@ -1296,6 +1326,245 @@ answers! {
         pub about: Option<String>,
     }
 
+    /// A file for a job.
+    struct FileForJob {
+        /// Where the job finds it, such as `src/main.rs`.
+        pub to: String,
+        /// The file. You need Read there.
+        pub from: Target,
+    }
+
+    /// Something that runs on a computer, or did, or will.
+    struct Job {
+        /// Its ID.
+        pub id: String,
+        /// The node it belongs to.
+        pub r#ref: Ref,
+        /// What it is called.
+        pub title: String,
+        /// Where it is.
+        pub state: JobState,
+        /// Why it waits, or what went wrong.
+        pub why: Option<String>,
+        /// Whom it runs for.
+        pub who: Who,
+        /// Whether its node started it by itself, such as after a change, and not a
+        /// person.
+        pub automatic: bool,
+        /// When it was started.
+        pub asked: Time,
+        /// When it will be tried again, if it waits for that.
+        pub due: Option<Time>,
+        /// When it was over.
+        pub ended: Option<Time>,
+        /// The image it runs in.
+        pub image: Option<String>,
+        /// Its script.
+        pub run: Option<String>,
+        /// Its program, if it has no script.
+        pub args: Vec<String>,
+        /// What it finds in its environment.
+        pub env: BTreeMap<String, String>,
+        /// What its secrets are called.
+        pub secrets: Vec<String>,
+        /// Its files, by where it finds them.
+        pub files: Vec<String>,
+        /// Which files it leaves to keep.
+        pub keep: Vec<String>,
+        /// Where those are, once it worked.
+        pub left: Vec<Ref>,
+        /// The tags it needs.
+        pub tags: Vec<String>,
+        /// The only computer it may run on, if you can see that.
+        pub computer: Option<Crumb>,
+        /// How many cores it needs.
+        pub cores: u32,
+        /// How much memory it needs, in bytes.
+        pub memory: Option<u64>,
+        /// After how many seconds it is ended.
+        pub limit: u32,
+        /// How often it is tried, all in all.
+        pub tries: u32,
+        /// Each time that a computer tried, the first one first.
+        pub turns: Vec<JobTurn>,
+        /// Whether you may stop it and run it again.
+        pub yours: bool,
+    }
+
+    /// One time that a computer tried a job.
+    struct JobTurn {
+        /// Its number, from 1.
+        pub turn: u32,
+        /// Where, if you can see that computer.
+        pub computer: Option<Crumb>,
+        /// When it began.
+        pub began: Time,
+        /// When it was over.
+        pub ended: Option<Time>,
+        /// What the program gave back at its end. 0 means that it worked.
+        pub code: Option<i32>,
+        /// What there is to say about it.
+        pub why: Option<String>,
+        /// Whether the computer went away in the middle.
+        pub lost: bool,
+        /// Whether the computer did not want it, which does not count as a try.
+        pub refused: bool,
+    }
+
+    /// A piece of what a job printed.
+    struct Printed {
+        /// Which try it is from. 0 if there was none yet.
+        pub turn: u32,
+        /// The text.
+        pub text: String,
+        /// Where it begins. 0 is the very first letter.
+        pub from: u64,
+        /// Send this as `after` to go on.
+        pub next: u64,
+        /// Whether there is nothing more to come.
+        pub over: bool,
+        /// Where the job is by now.
+        pub state: JobState,
+    }
+
+    /// What became of a command.
+    struct Ran {
+        /// What it gave back at its end. 0 means that it worked. Null if it was ended.
+        pub code: Option<i32>,
+        /// What it printed.
+        pub out: String,
+        /// What it printed as complaints.
+        pub errors: String,
+        /// Whether there was more than fits. Then a part in the middle is missing.
+        pub cut: bool,
+        /// What there is to say about its end.
+        pub why: Option<String>,
+    }
+
+    /// A terminal that somebody has open.
+    struct OpenTerminal {
+        /// Its ID, for coming back to it.
+        pub id: String,
+        /// What the program in it calls itself.
+        pub title: String,
+        /// When it was opened.
+        pub at: Time,
+        /// When somebody last typed in it.
+        pub used: Time,
+        /// Whether somebody looks at it right now.
+        pub looking: bool,
+        /// Its ID for `end_use`.
+        pub r#use: String,
+    }
+
+    /// A picture of a screen.
+    struct ScreenShot {
+        /// What all the screens are called.
+        pub screens: Vec<String>,
+        /// Which one this is.
+        pub screen: usize,
+        /// How wide the picture is, in dots.
+        pub width: u32,
+        /// How high.
+        pub height: u32,
+        /// The picture, as a PNG in Base64.
+        pub picture: String,
+        /// What is missing over there, such as something that macOS does not allow yet.
+        pub lacks: Option<String>,
+    }
+
+    /// Something to do with the mouse or the keyboard of a computer.
+    #[serde(tag = "do", rename_all = "snake_case")]
+    enum ScreenAct {
+        /// Presses a button of the mouse at a place, and lets go of it.
+        Click {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// `left`, `middle` or `right`. Left out, the left one.
+            button: Option<String>,
+            /// How many times, such as 2. Left out, once.
+            times: Option<u32>,
+        },
+        /// Only moves the mouse there.
+        Move {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+        },
+        /// Holds the left button, and moves the mouse to another place.
+        Drag {
+            /// Where it begins, from the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// Where it ends, from the left.
+            to_x: i32,
+            /// From the top.
+            to_y: i32,
+        },
+        /// Turns the wheel over a place.
+        Scroll {
+            /// From the left.
+            x: i32,
+            /// From the top.
+            y: i32,
+            /// How many steps down, or up if it is less than 0.
+            down: i32,
+        },
+        /// Types a text.
+        Type {
+            /// The text.
+            text: String,
+        },
+        /// Presses a key, or several at once.
+        Press {
+            /// Such as `Enter`, `Control+c` or `Alt+Shift+Tab`.
+            keys: String,
+        },
+        /// Waits.
+        Wait {
+            /// So many milliseconds, 10,000 at most.
+            milliseconds: u32,
+        },
+    }
+
+    /// Something that is copied.
+    struct Copying {
+        /// Its ID.
+        pub id: String,
+        /// The names of what is copied.
+        pub names: Vec<String>,
+        /// The folder it goes to.
+        pub to: Ref,
+        /// What that is called.
+        pub to_name: String,
+        /// Whether it goes on.
+        pub busy: bool,
+        /// How many files are there already.
+        pub files: u64,
+        /// How many bytes were copied.
+        pub bytes: u64,
+        /// What is on its way right now.
+        pub now: Option<String>,
+        /// What was left out, and why. The first hundred.
+        pub left_out: Vec<LeftOut>,
+        /// Why it ended before everything was copied.
+        pub why: Option<String>,
+        /// When it began.
+        pub at: Time,
+    }
+
+    /// Something that could not be copied.
+    struct LeftOut {
+        /// Its path, from what was copied.
+        pub path: String,
+        /// Why.
+        pub why: String,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -1341,6 +1610,22 @@ answers! {
             /// The node.
             r#ref: Ref,
         },
+        /// The server that a connected folder is on stopped answering, or answers
+        /// again. Ask again for whatever you show of what is in there. You hear this
+        /// for everything you can open, also without naming it.
+        Away {
+            /// The connected folder.
+            r#ref: Ref,
+        },
+        /// Something about a job is different, such as that a computer has it now.
+        /// Ask again for it. Not for what it prints. You hear this for everything you
+        /// can open, also without naming it.
+        Job {
+            /// The node it belongs to.
+            r#ref: Ref,
+            /// The job.
+            id: String,
+        },
         /// There is a new notice for you.
         Notice {
             /// The notice.
@@ -1351,8 +1636,8 @@ answers! {
         /// A user has another name, picture or status, came or left. Ask again for
         /// `users`.
         People,
-        /// You chose something for yourself, on this device or another one. Ask
-        /// again for `get_choices`.
+        /// You chose something for yourself, on this device or another one, or an
+        /// Admin did for everybody. Ask again for `get_choices`.
         Choices,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.

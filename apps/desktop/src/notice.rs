@@ -113,8 +113,8 @@ impl Notices {
     }
 
     /// What the tray has now that it did not have before. Each thing is told once, and again only
-    /// if it was solved in between.
-    pub fn from_tray(&mut self, tray: &Tray, quiet: bool) -> Vec<Show> {
+    /// if it was solved in between. `quiet` is asked only if there is something to tell.
+    pub fn from_tray(&mut self, tray: &Tray, quiet: impl FnOnce() -> bool) -> Vec<Show> {
         let mut there: BTreeSet<String> = tray
             .needs
             .iter()
@@ -130,12 +130,15 @@ impl Notices {
             .iter()
             .filter(|need| need.tells && !self.told.contains(&need.id))
             .collect();
+        let tells_out = signed_out && !self.told.contains("signed out");
+        let quiet = (tells_out || !new.is_empty()) && quiet();
         let mut show = Vec::new();
-        if signed_out && !self.told.contains("signed out") {
+        if tells_out {
             show.push(Show {
                 id: "signed out".into(),
-                title: "You are signed out".into(),
-                body: "Nothing is synced until you sign in again.".into(),
+                // Somebody may have cut this computer off, and that is another thing to hear.
+                title: tray.title.clone(),
+                body: tray.note.clone().unwrap_or_default(),
                 opens: Opens::Page("/".into()),
                 quiet,
             });
@@ -163,7 +166,7 @@ impl Notices {
 }
 
 /// A sentence with the values in their places: `moved {title} to {start}`.
-fn filled(said: &Said, moment: &dyn Fn(Time) -> String) -> String {
+pub(crate) fn filled(said: &Said, moment: &dyn Fn(Time) -> String) -> String {
     let mut out = String::new();
     let mut rest = said.text.as_str();
     while let Some((before, after)) = rest.split_once('{') {
@@ -289,13 +292,18 @@ mod tests {
         let stuck = tray(&StandIn::new(Scene::Stuck).now(), None, None);
         let fine = tray(&StandIn::new(Scene::InStep).now(), None, None);
         let mut notices = Notices::default();
-        assert!(!notices.from_tray(&stuck, false).is_empty());
-        assert_eq!(notices.from_tray(&stuck, false), []);
+        assert!(!notices.from_tray(&stuck, || false).is_empty());
+        assert_eq!(notices.from_tray(&stuck, || false), []);
         // Also after a restart.
         let mut again = Notices::after(notices.told().cloned().collect::<Vec<_>>());
-        assert_eq!(again.from_tray(&stuck, false), []);
-        assert_eq!(again.from_tray(&fine, false), []);
-        assert!(!again.from_tray(&stuck, true).iter().any(|show| !show.quiet));
+        assert_eq!(again.from_tray(&stuck, || false), []);
+        assert_eq!(again.from_tray(&fine, || false), []);
+        assert!(
+            !again
+                .from_tray(&stuck, || true)
+                .iter()
+                .any(|show| !show.quiet)
+        );
     }
 
     #[test]
@@ -308,7 +316,7 @@ mod tests {
                 ..one.clone()
             })
             .collect();
-        let shown = Notices::default().from_tray(&crowd, false);
+        let shown = Notices::default().from_tray(&crowd, || false);
         assert_eq!(shown.len(), 1);
         assert_eq!(
             (shown[0].title.as_str(), &shown[0].opens),

@@ -9,10 +9,11 @@
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
 use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time, UserId};
-use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
+use nbk_driver::{Blob, Change, Fields, JobState, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer};
+use std::collections::BTreeMap;
 
 /// The input of one operation, which knows the type of its answer.
 pub trait Ask: Serialize + DeserializeOwned + Into<Op> {
@@ -70,6 +71,7 @@ macro_rules! operations {
         /// Any operation, with its input.
         #[derive(Debug, Clone, PartialEq)]
         #[allow(missing_docs, reason = "each is documented on its input")]
+        #[allow(clippy::large_enum_variant, reason = "there is one at a time, on its way in")]
         pub enum Op { $( $name($name), )+ }
 
         /// The answer to any operation. Sent without saying which, because
@@ -206,11 +208,11 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Names that fit what was typed so far, best first, with what you used
-    /// lately before the rest. For a link, a path, or choosing somebody.
+    /// Names that fit what was typed so far, best first, with what you use often
+    /// before the rest. For a link, a path, or choosing somebody.
     Suggest "suggest" (Looks, Needs::SignIn) -> Vec<Suggestion> {
-        /// What was typed so far. Empty gives what you used last, and
-        /// `projects/ap` what is in a folder with that name.
+        /// What was typed so far. Empty gives where you were last, the latest
+        /// first, and `projects/ap` what is in a folder with that name.
         text: String,
         /// What to suggest. Left out, everything.
         what: Option<Suggested>,
@@ -262,6 +264,9 @@ operations! {
         /// If the name is taken, use a free one, such as `plan 2.md`.
         #[serde(default)]
         rename: bool,
+        /// When it was last changed, if it comes from somewhere else and is older
+        /// than today. Its history still says who brought it here and when.
+        dated: Option<Time>,
     }
 
     /// Shows a node in a second place. The node itself still decides who can
@@ -276,6 +281,8 @@ operations! {
         /// If the name is taken, use a free one.
         #[serde(default)]
         rename: bool,
+        /// The day it has in lists, if what it leads to is older than today.
+        dated: Option<Time>,
     }
 
     /// Moves or renames a node, with everything in it. Refs to it keep working.
@@ -540,10 +547,11 @@ operations! {
 
     // Bringing things in from another service.
 
-    /// Looks into a file that another service gave somebody, such as Slack or
-    /// Trello, and says what is in it, what would be made of it and what would be
-    /// left out. Makes nothing yet. A large file is still being read when this
-    /// answers. Then ask `imports` how far it is.
+    /// Looks into a file that another service gave somebody, such as Google, Notion,
+    /// Slack or Trello, and says what is in it, what would be made of it and what
+    /// would be left out. Makes nothing yet. A large file is still being read when
+    /// this answers. Then ask `imports` how far it is. If Google gave several, put
+    /// all of them in one folder and give any of them.
     ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
         /// The file.
         r#ref: Target,
@@ -674,6 +682,19 @@ operations! {
         limit: Option<usize>,
     }
 
+    /// What a user was given, one line for each place, with what they may do there.
+    /// Whatever is in it goes with it, apart from folders with a list of people of
+    /// their own. Only places that you can open too. A user can always open their
+    /// own folder, and it is not in here.
+    Given "given" (Looks, Needs::SignIn) -> Page<crate::answers::Given> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
     // People and AIs.
 
     /// Who you are here, and what you are connected through.
@@ -785,6 +806,26 @@ operations! {
         kind: ConnectionKind,
         /// The most it may do. An AI on a person's account gets Write at most.
         level: Level,
+        /// The folders it may use, with everything in them. Left out,
+        /// everything the account can reach.
+        only: Option<Vec<Target>>,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
+    /// Adds an SSH key to an account, with what it may use. Whoever has the
+    /// private half of it gets in over SSH. From then on it is one of the
+    /// connections. An AI cannot do this.
+    AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
+        /// Whose account it uses. Left out, yours.
+        user: Option<String>,
+        /// A name to recognize it by. Left out, what is written at the end of the
+        /// key.
+        name: Option<String>,
+        /// The public half: the one line in `id_ed25519.pub`.
+        public_key: String,
+        /// The most it may do. Left out, Write.
+        level: Option<Level>,
         /// The folders it may use, with everything in them. Left out,
         /// everything the account can reach.
         only: Option<Vec<Target>>,
@@ -1043,7 +1084,7 @@ operations! {
     }
 
     /// What you chose for yourself, by name, the same on every device you use.
-    /// Nobody else can see it.
+    /// Nobody else can see it. Also what holds here for whoever chose nothing.
     GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
 
     /// Chooses something for yourself. Every name is a choice of its own, and the
@@ -1051,10 +1092,27 @@ operations! {
     SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
         /// The new values, by name. Null takes a choice back. A name is made of
         /// lowercase letters, digits and `-_./`, such as `open/json`.
+        ///
+        /// Colors are `colors/accent` and `colors/surface`, each as
+        /// `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+        /// up to 100, `colors/contrast` as `true` for pure black or white, and
+        /// `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+        /// the device.
+        ///
+        /// What is pinned in the sidebar is `pins/` and the ID of a node, as in
+        /// `pins/k29x`, with a number. Lower ones come first.
         values: Fields,
         /// How long ago you chose this, in milliseconds, if it had to wait for a
         /// connection. What was chosen after that on another device stays.
         ago: Option<u64>,
+    }
+
+    /// Chooses for everybody here who has not chosen for themselves. What people
+    /// chose stays, and whoever takes that back gets this.
+    SetDefaults "set_defaults" (Changes, Needs::Top) -> Choices {
+        /// The new values, by name, as in `set_choices`. Null takes one back. Only
+        /// `colors/accent` and `colors/surface` can have one.
+        values: Fields,
     }
 
     // Right now.
@@ -1083,6 +1141,14 @@ operations! {
         r#ref: Target,
         /// The name of the screen.
         screen: String,
+    }
+
+    /// Remembers that you were at a node just now. `suggest` with nothing typed
+    /// lists where you were, the latest first, and after that what you only read.
+    /// Say it when a person has the node in front of them. Nobody else can see it.
+    Visit "visit" (Changes, Needs::Level(Level::Read), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
     }
 
     /// Sends a message to everybody who is watching a node. It is not kept.
@@ -1195,6 +1261,180 @@ operations! {
         /// The node.
         r#ref: Target,
         /// Which use, from `programs`.
+        id: String,
+    }
+
+    // Jobs.
+
+    /// Runs something on a computer: whichever has the tags, has room, and lets you.
+    /// It is tried again if you say so, and never runs twice at once. The job belongs
+    /// to the node: whoever can open that sees it, with all it prints.
+    StartJob "start_job" (Changes, Needs::Level(Level::Write), of r#ref) -> Job {
+        /// The node it belongs to, such as a folder. At a computer, it runs on that
+        /// one.
+        r#ref: Target,
+        /// What to call it. Left out, the beginning of what it runs.
+        title: Option<String>,
+        /// The image of a container, such as `alpine:3`. Without one it runs on the
+        /// computer itself, which few computers allow.
+        image: Option<String>,
+        /// A script for the shell. It stops at the first thing that fails.
+        run: Option<String>,
+        /// A program and what it gets, in place of a script. With neither, the image
+        /// does what it does by itself.
+        #[serde(default)]
+        args: Vec<String>,
+        /// What it finds in its environment. Whoever sees the job can read this.
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+        /// The same for what nobody may see. It is encrypted here, taken out of what
+        /// the job prints, and gone once the job is over. Whoever owns the computer
+        /// that runs it could see it.
+        #[serde(default)]
+        secrets: BTreeMap<String, Hidden>,
+        /// Files for it. It finds them where it starts.
+        #[serde(default)]
+        files: Vec<FileForJob>,
+        /// Which files it leaves to keep, by their paths, such as `dist/app.zip` or
+        /// `dist`.
+        #[serde(default)]
+        keep: Vec<String>,
+        /// The folder for them. They go in a new one in it. Left out, the node, if it
+        /// is a folder.
+        into: Option<Target>,
+        /// Only on computers that have all of these. Every computer has `linux`,
+        /// `macos` or `windows`, `x64` or `arm64`, and `containers` if it can.
+        #[serde(default)]
+        tags: Vec<String>,
+        /// Only on this computer.
+        computer: Option<Target>,
+        /// How many cores it needs. Left out, one.
+        cores: Option<u32>,
+        /// How much memory it needs, in bytes.
+        memory: Option<u64>,
+        /// After how many seconds it is ended. Left out, an hour.
+        limit: Option<u32>,
+        /// How often it is tried, all in all. Left out, once.
+        tries: Option<u32>,
+        /// How many seconds to wait before the second try. After that it is twice as
+        /// long each time. Left out, ten.
+        wait: Option<u32>,
+    }
+
+    /// Jobs, newest first: all that you can see, or those of one node.
+    Jobs "jobs" (Looks, Needs::SignIn) -> Page<Job> {
+        /// Only what belongs to this node.
+        r#ref: Option<Target>,
+        /// Only what ran on this computer.
+        computer: Option<Target>,
+        /// Only what is waiting, running, done, failed or stopped.
+        state: Option<JobState>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// One job.
+    GetJob "get_job" (Looks, Needs::SignIn) -> Job {
+        /// The job.
+        id: String,
+    }
+
+    /// What a job printed, bit by bit, also while it runs. Colors stay, and everything
+    /// else that a terminal would obey is taken out.
+    JobOutput "job_output" (Looks, Needs::SignIn) -> Printed {
+        /// The job.
+        id: String,
+        /// Which try. Left out, the last one.
+        turn: Option<u32>,
+        /// Where the last piece ended. Left out, from the start.
+        after: Option<u64>,
+        /// Only about the last so many bytes, if there is no `after`.
+        last: Option<u64>,
+        /// If there is nothing new yet, how many seconds to wait for something, 25 at
+        /// most.
+        wait: Option<u32>,
+        /// Leaves out the colors as well.
+        #[serde(default)]
+        plain: bool,
+    }
+
+    /// Stops a job. If it runs, it gets five seconds to end by itself.
+    StopJob "stop_job" (Changes, Needs::SignIn) -> Job {
+        /// The job.
+        id: String,
+    }
+
+    /// Runs a job that is over once more, as a new one and as you. Not one with
+    /// secrets, because those are gone.
+    RunJobAgain "run_job_again" (Changes, Needs::SignIn) -> Job {
+        /// The job.
+        id: String,
+    }
+
+    // Using a computer.
+
+    /// Runs a command on a computer, and gives back what it printed once it is over.
+    /// This is for something short. A job is for what takes long, or has to be tried
+    /// again. It counts as a terminal: the computer decides whether you get one.
+    RunCommand "run_command" (Changes, Needs::Level(Level::Write), of r#ref) -> Ran {
+        /// The computer.
+        r#ref: Target,
+        /// What to run, for the shell there.
+        run: String,
+        /// What it reads.
+        input: Option<String>,
+        /// After how many seconds it is ended, 600 at most. Left out, 60.
+        seconds: Option<u32>,
+    }
+
+    /// The terminals that you have open on a computer, also those you do not look at
+    /// right now. `end_use` ends one.
+    Terminals "terminals" (Looks, Needs::Level(Level::Write), of r#ref) -> Vec<OpenTerminal> {
+        /// The computer.
+        r#ref: Target,
+    }
+
+    /// Takes a picture of the screen of a computer. Whoever sits there sees that
+    /// somebody looks. Over MCP you get to see it.
+    SeeScreen "see_screen" (Looks, Needs::Level(Level::Write), of r#ref) -> ScreenShot {
+        /// The computer.
+        r#ref: Target,
+        /// Which screen, if there are several. Left out, 0, which is the first.
+        #[serde(default)]
+        screen: usize,
+    }
+
+    /// Uses the mouse and the keyboard of a computer, and takes a picture of what came
+    /// of it. Whoever sits there sees that somebody does, and can end it.
+    UseScreen "use_screen" (Changes, Needs::Level(Level::Write), of r#ref) -> ScreenShot {
+        /// The computer.
+        r#ref: Target,
+        /// Which screen, if there are several. Left out, 0, which is the first.
+        #[serde(default)]
+        screen: usize,
+        /// What to do, one after the other. Places are dots of the picture that
+        /// `see_screen` gives.
+        acts: Vec<ScreenAct>,
+    }
+
+    /// Copies files and folders, with everything in them: from a computer into the
+    /// tree, from the tree to a computer, or anywhere else you may write. It goes on by
+    /// itself, and `copies` says how far it is. A name that is taken gets a number.
+    Copy "copy" (Changes, Needs::SignIn) -> Copying {
+        /// What to copy. You need Read there, and Write for what is on a computer.
+        from: Vec<Target>,
+        /// The folder to copy it to. You need Write there.
+        to: Target,
+    }
+
+    /// What you are copying from this device, and what you copied in the last hour.
+    Copies "copies" (Looks, Needs::SignIn) -> Vec<Copying> {}
+
+    /// Stops copying. What was copied already stays.
+    StopCopy "stop_copy" (Changes, Needs::SignIn) -> Done {
+        /// Its ID.
         id: String,
     }
 

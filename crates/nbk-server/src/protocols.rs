@@ -48,19 +48,29 @@ pub(crate) async fn git(State(door): State<Arc<Door>>, request: Request) -> Resp
     let answer = async {
         let (caller, ask) = let_in(&door, request, GIT).await?;
         let (node, path) = repository(&ask.path)?;
-        let ask = Ask { path, ..ask };
-        match door.core.answer(&caller, &node, ask).await {
-            // One answer for what is closed, what is not there, and what is no
-            // repository, or somebody could find out which it is.
-            Err(
-                Error::NotFound { .. }
-                | Error::NoAccess { needs: Level::Read }
-                | Error::Unsupported { .. },
-            ) => Err(nothing().into()),
-            answer => Ok(answer?),
-        }
+        Ok(ask_git(&door, &caller, &node, Ask { path, ..ask }).await?)
     };
     send(answer.await)
+}
+
+/// Asks a repository, for Git over HTTP and over SSH.
+///
+/// One answer for what is closed, what is not there, and what is no repository, or
+/// somebody could find out which it is.
+pub(crate) async fn ask_git(
+    door: &Door,
+    caller: &Caller,
+    node: &Target,
+    ask: Ask,
+) -> Result<Answer, Error> {
+    match door.core.answer(caller, node, ask).await {
+        Err(
+            Error::NotFound { .. }
+            | Error::NoAccess { needs: Level::Read }
+            | Error::Unsupported { .. },
+        ) => Err(nothing()),
+        answer => answer,
+    }
 }
 
 /// `/dav/{…}`
@@ -123,7 +133,7 @@ fn is_ours(name: &HeaderName) -> bool {
     known.contains(name) || name.as_str().starts_with("nbk-")
 }
 
-fn nothing() -> Error {
+pub(crate) fn nothing() -> Error {
     Error::not_found("a repository that you can open")
 }
 
@@ -132,13 +142,26 @@ fn nothing() -> Error {
 ///
 /// The end decides, since a folder on the way can have any name. One `.git` is
 /// taken off, and it may be left out.
+///
+/// Below the address by ID, `/node:k29x.git/unfinished`, everybody finds their own
+/// unfinished work. Not below a path, because there it could be the name of a
+/// repository.
 fn repository(path: &str) -> Result<(Target, String), Error> {
     const WANTED: [&str; 3] = ["/info/refs", "/git-upload-pack", "/git-receive-pack"];
+    const UNFINISHED: &str = ".git/unfinished";
     let found = WANTED.iter().find_map(|end| {
         let node = path.strip_suffix(end)?;
         Some((node, &end[1..]))
     });
     let (node, wants) = found.ok_or_else(nothing)?;
+    if let Some(id) = node
+        .strip_prefix("/node:")
+        .and_then(|id| id.strip_suffix(UNFINISHED))
+        && !id.contains('/')
+    {
+        let node = format!("node:{id}").parse().map_err(|_| nothing())?;
+        return Ok((node, format!("unfinished/{wants}")));
+    }
     let node = node.strip_suffix(".git").unwrap_or(node);
     let names = node.split('/').skip(1).map(|name| {
         let name = percent_decode_str(name).decode_utf8().ok()?;
@@ -146,12 +169,18 @@ fn repository(path: &str) -> Result<(Target, String), Error> {
         (!name.contains(['/', '\0'])).then(|| name.into_owned())
     });
     let names: Option<Vec<String>> = names.collect();
-    let names = names.ok_or_else(nothing)?.join("/");
-    let node = match names.starts_with("node:") {
-        true => names,
-        false => format!("/{names}"),
+    let node = names.and_then(|names| node_at(&names.join("/")));
+    Ok((node.ok_or_else(nothing)?, wants.to_owned()))
+}
+
+/// Where a path without its first slash leads: `booking/boathouse`, or a permanent
+/// one such as `node:k29x`.
+pub(crate) fn node_at(path: &str) -> Option<Target> {
+    let node = match path.starts_with("node:") {
+        true => path.to_owned(),
+        false => format!("/{path}"),
     };
-    Ok((node.parse().map_err(|_| nothing())?, wants.to_owned()))
+    node.parse().ok()
 }
 
 /// What somebody sends, for a driver to read at its own pace.
@@ -305,6 +334,18 @@ mod tests {
         }
         let push = found("/a.git/git-receive-pack");
         assert_eq!(push, Some(("/a".into(), "git-receive-pack".into())));
+        // Their own unfinished work. By a path it is a repository with that name.
+        let own = |wants: &str| Some(("node:k29x".to_owned(), format!("unfinished/{wants}")));
+        for wants in ["info/refs", "git-receive-pack", "git-upload-pack"] {
+            let path = format!("/node:k29x.git/unfinished/{wants}");
+            assert_eq!(found(&path), own(wants));
+        }
+        for (path, node) in [
+            ("/a.git/unfinished/info/refs", "/a.git/unfinished"),
+            ("/a.git/unfinished.git/info/refs", "/a.git/unfinished"),
+        ] {
+            assert_eq!(found(path), refs(node), "{path}");
+        }
         for nothing in [
             "",
             "/",

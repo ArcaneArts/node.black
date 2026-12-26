@@ -4,7 +4,7 @@
 .ed-editor, .ed-said {
   --code-key: light-dark(#8b3bb8, #cf9bff);
   --code-text: light-dark(#2b7a3d, #93d3a2);
-  --code-value: light-dark(#b0590d, #f0ad72);
+  --code-value: light-dark(#a8540b, #f0ad72);
   --code-name: light-dark(#1f5fbf, #8bbcff);
   --code-type: light-dark(#0c7488, #7fd0e0);
   --code-odd: light-dark(#b3303c, #ff9a9a);

@@ -11,7 +11,7 @@ use crate::{Error, LARGEST, Pipe, Public, Result, Shaken};
 use bytes::Bytes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 use snow::StatelessTransportState;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -63,6 +63,7 @@ pub enum Side {
 
 /// Something that came over the line and is about no stream we know.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant, reason = "few wait at a time")]
 pub enum Heard {
     /// The other side opened a stream.
     Opened(Open, Stream),
@@ -206,6 +207,7 @@ impl Shared {
                 unread,
                 owed: 0,
                 over: None,
+                waits: None,
             },
         }
     }
@@ -259,6 +261,7 @@ pub fn start(shaken: Shaken, side: Side, they_may_open: usize) -> (Link, mpsc::R
             Side::Computer => 0,
         },
         they_may_open,
+        refused: 0,
         tell,
     };
     tokio::spawn(reading.run());
@@ -335,8 +338,14 @@ struct Reading {
     /// What is left of the numbers of their streams, divided by two.
     theirs: u32,
     they_may_open: usize,
+    /// How many streams they tried to open and may not have. Too many, and the line
+    /// ends, so refusals we owe them cannot pile up unbounded.
+    refused: usize,
     tell: mpsc::Sender<Heard>,
 }
+
+/// How many refused opens end the line. A right program never reaches this.
+const SPURNED: usize = 512;
 
 impl Reading {
     async fn run(mut self) {
@@ -394,9 +403,10 @@ impl Reading {
                 Ok(())
             }
             STOP => {
-                let why: String = read(&rest)?;
+                let why: Option<String> = read(&rest)?;
                 if let Some(entry) = hold(&self.shared.streams).remove(&id) {
-                    let _ = entry.to.send((0, Err(Error::Stopped(why))));
+                    let why = why.map_or(Error::Left, Error::Stopped);
+                    let _ = entry.to.send((0, Err(why)));
                     entry.room.close();
                 }
                 Ok(())
@@ -427,6 +437,13 @@ impl Reading {
         let open = read(rest)?;
         let theirs = |id: &&u32| **id % 2 == self.theirs;
         if hold(&self.shared.streams).keys().filter(theirs).count() >= self.they_may_open {
+            // Each refusal is one small frame we owe them. Whoever opens far more than
+            // they may and never reads the answers is piling those up in us, so after
+            // enough of them the whole connection is over.
+            self.refused += 1;
+            if self.refused > SPURNED {
+                return Err(Error::Nonsense("opened far more streams than allowed"));
+            }
             let why = write(&"too many things are open at once")?;
             let _ = self.shared.urgent.send(frame(STOP, id, &why));
             return Ok(());
@@ -525,9 +542,9 @@ impl Drop for Opened {
         let was_there = hold(&self.shared.streams).remove(&self.id).is_some();
         let ended = self.both_ended.load(Ordering::Acquire) >= 2;
         if was_there && !ended {
+            // Null if nobody said why.
             let why = hold(&self.why).take();
-            let why = why.unwrap_or_else(|| "nobody is there any more".into());
-            let why = write(&why).unwrap_or_else(|_| json!("it is over").to_string().into());
+            let why = write(&why).unwrap_or_else(|_| b"null".to_vec());
             let _ = self.shared.urgent.send(frame(STOP, self.id, &why));
         }
     }
@@ -557,6 +574,8 @@ pub struct In {
     unread: Arc<AtomicUsize>,
     owed: usize,
     over: Option<Result<Piece>>,
+    /// The next piece, if somebody looked at it before its time.
+    waits: Option<Result<Piece>>,
 }
 
 impl std::fmt::Debug for Out {
@@ -617,6 +636,13 @@ impl In {
         if let Some(over) = &self.over {
             return over.clone();
         }
+        match self.waits.take() {
+            Some(waits) => waits,
+            None => self.take().await,
+        }
+    }
+
+    async fn take(&mut self) -> Result<Piece> {
         let gone = || (0, Err(self.open.shared.why()));
         let (size, next) = self.from.recv().await.unwrap_or_else(gone);
         if !matches!(next, Ok(Piece::Bytes(_) | Piece::Note(_))) {
@@ -636,6 +662,43 @@ impl In {
             let _ = urgent.send(frame(MORE, self.open.id, &more));
         }
         next
+    }
+
+    /// Waits until the other side stops it or the line ends, and says why. What
+    /// comes before that stays where it is, for [`next`](In::next). Comes back
+    /// without an error if there is something to read.
+    pub async fn over_early(&mut self) -> Result<()> {
+        if self.over.is_none() && self.waits.is_none() {
+            self.waits = Some(self.take().await);
+        }
+        match (&self.over, &self.waits) {
+            (Some(Err(e)), _) | (None, Some(Err(e))) => Err(e.clone()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Waits until the other side stops it or the line ends, and says why. Also after
+    /// they said that nothing more comes from them, when [`next`](In::next) has
+    /// nothing more to tell. What still comes before that is thrown away.
+    pub async fn stopped(&mut self) -> Error {
+        if let Some(Err(e)) = &self.over {
+            return e.clone();
+        }
+        loop {
+            match self.next_from_line().await {
+                Some(Err(e)) => return e,
+                Some(Ok(_)) => {}
+                None => return self.open.shared.why(),
+            }
+        }
+    }
+
+    async fn next_from_line(&mut self) -> Option<Result<Piece>> {
+        match self.over {
+            // Nothing is left to be read, so nobody has to be told about room.
+            Some(_) => self.from.recv().await.map(|(_, piece)| piece),
+            None => Some(self.next().await),
+        }
     }
 
     /// Every byte until the end, but no more than `most`.

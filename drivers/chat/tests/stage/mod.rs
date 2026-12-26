@@ -135,6 +135,11 @@ impl Stage {
         Ok(found.await?["items"].as_array().unwrap().clone())
     }
 
+    /// Does what happens with nobody asking.
+    pub async fn tend(&self) {
+        self.tree.tend_once().await.unwrap();
+    }
+
     pub async fn unread(&self, who: &Caller, at: &str) -> u64 {
         let status = self.ok(who, "get_status", json!({ "ref": at })).await;
         status["stats"][0]["count"].as_u64().unwrap()

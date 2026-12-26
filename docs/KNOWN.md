@@ -21,6 +21,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
+- What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
+- Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.
+- While the server runs, `sqlite3` cannot open its databases. A backup can be restored to look into one.
+- When the disk of a server comes back, only `nbk serve` on macOS and Linux starts itself again in its place. `nbk demo` ends and says so. On Windows a lost disk was never tried.
+- A disk that breaks slowly, so that some of it can still be written, is not taken for one that is gone. Each error is told by itself then.
+- A program that has two organizations open, on two disks, can take a new disk for one that is gone and call what is on it locked or damaged, until it is started again. Nothing we have does that. Only our own tests did.
 
 ## Computers
 
@@ -28,8 +34,97 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A code is only in memory. If the server is started again, somebody makes a new one.
 - Who used a computer for what is in `programs.db`, which is not in the backups.
 - `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- A command without a container that leaves its process group on purpose, as a daemon does, goes on after its job.
+- Commands without a container that run at the same time on one computer run as the same user, so one can read the files and variables of another.
+- A job in a container can reach the network the computer is in, and what listens there.
+- A container can use any image that is on the computer already, and whatever its owner is signed in to with Docker.
+- In an image that does not run as root, `/work` belongs to root. Such a job cannot write there.
+- A secret with several lines needs a script, and does not work with a program and its arguments in a container.
+- The last sign of a secret in Base64 can stay in sight, because it also depends on what comes after it.
+- What jobs print, and their files on the server, count in nobody's storage.
+- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it. A second computer with a key of its own, joining in the place of the first, does wait the full time before anybody else gets its jobs.
+- The mark that `jobs` and `uses` give for the next page is a running number of all such rows on the whole server, so it can tell somebody that there are some between theirs that they cannot see. Never what they are, nor how many.
+- More than 200 jobs that fit no computer, waiting at once, keep newer ones that would fit from being given out until the old ones are stopped.
+- `end_use` ends a terminal or a command, and not a job in the list of what goes on. A job is stopped with `stop_job`.
+- An avatar whose handle is written exactly like another avatar's ID matches a line in `settings.toml` that holds that ID, if it asks before the real one does. Name computers by handle, or pin by the ID of an avatar whose handle is not itself an ID.
+- The end button of one terminal ends that terminal and what it started. Losing access, being cut off, and `end_use` end every terminal of that person on the computer, and what they left running in ones that are over.
+- Nobody gets a notice when a job fails. A driver that started it hears of it and can tell people.
+- Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
+- A driver gets what its job left as files in a folder, and not as blobs of its own.
+- On a Linux with neither Landlock nor user namespaces, commands without a container do not run, because the key of the computer cannot be hidden from them. `hide_key = false` allows it anyway.
+- A command without a container can leave something behind that starts later, outside of the job, and that can read the key of the computer. Only a worker that root started runs commands as somebody else.
+- On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
+- Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
+- A program that somebody starts in a terminal with `sudo` belongs to root, and can stay when they are cut off. So can one on a Mac that hides from whoever started it within a second.
+- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access, it goes on, like something they started with SSH.
+- In a terminal, an AI can run commands and read what they print. It cannot use a program that fills the screen.
+- A terminal does not read its text aloud to somebody who cannot see it.
+- Somebody who types in a terminal over a slow line sees each letter once it came back.
+- A picture that a program prints in a terminal is not shown.
+- A file on a computer that only the server can make readable, such as a Word file, a table or an archive, has to be copied into the tree first. Of a table the text is shown.
+- A text on a computer is read in the app and not changed there. `nbk put`, or a copy, does that.
+- A folder on a computer cannot be downloaded in one piece. `Copy to` brings it into the tree, and `nbk cp` as well.
+- Folders on a computer that somebody looks at are asked for again every ten seconds, because nobody says when something changed.
+- Names on a computer that the tree does not allow, such as one with an invisible sign, are left out when copying, and it says so.
+- What is being copied is only known until the server is started again. Then it stops, and what was copied stays.
+- Whoever has a terminal without being in `full` can read the files of jobs that run on that computer at the same time.
+- The screen of a Mac was never seen here, and neither its bar nor its mouse and keyboard were tried. The bar's script compiles, and that is all. The same goes for waking a display that sleeps.
+- The screen of a desktop with Wayland is not shown.
+- A film on a screen takes two to five times what a video would. Everything else takes about the same.
+- Sound does not come over with a screen.
+- Only text up to 8 KB goes from one clipboard to the other.
+- On a Mac and on Windows, the pointer is always an arrow in the app, whatever it is over there. If a Mac does not allow control, it is not shown at all.
+- Keys that the browser or the system keeps for itself, such as Command and Tab, do not get to the other computer. The menu of the page has three of them.
+- The bar on Linux writes what its small font does not have, such as Chinese, as boxes.
+- Whoever controls a screen can press `End it` in it as well, also in somebody else's bar.
+- Whoever controls a screen with a clipboard that is shared can paste there what was copied before they came, and see it.
+- A computer whose program somebody changed can put a text in the clipboard of whoever looks at its screen, if they share it.
+- Throwing something away on a computer needs its path, because the trash of a system takes nothing else. Somebody on that computer who swaps a folder for a link in exactly that moment decides what goes into the trash.
+- Copying a folder on a computer into a link that leads back into it puts copies in copies, until the path is too long or somebody stops it.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
-- Never run on Windows.
+- Never run on Windows, also not the screen. Commands without a container say there that the key cannot be hidden from them.
+
+## Workflows
+
+What GitHub does and we do not, or not the same:
+
+- Tried on a Mac with Docker, where every test of the steps passes, and on Linux only with the worker in a container that shares the network of Docker's own machine. Never on a Linux computer of its own, and never with Podman. Steps on Windows itself will hardly work.
+- A firewall on Linux that keeps containers from reaching their own computer also closes the door of a job in a container. Then checking out fails.
+- There is no Docker inside of a job in a container. `docker build`, `docker/build-push-action` and the like need `runs-on: self-hosted`. The page of the workflows says so for a job that names Docker.
+- No tokens for signing in at a cloud (`id-token`), so no publishing to PyPI or npm without a password, and no provenance.
+- Environments have no reviewers, no rules and no secrets of their own. A deployment that waits for a person at GitHub does not wait here. The page says so.
+- Nobody can write issues, pull requests, packages or checks with the key of a run. Its API only answers questions: about the repository, a commit, a branch, a pull request and the files that it changes. Everything else gets "501" and says why. GraphQL is missing.
+- Steps that ask GitHub about GitHub fail, because that API is not there: CodeQL, Scorecard, and everything that uploads results to the "Security" page.
+- The keys of a run open this repository. Checking out another one of the organization, or a private one at GitHub, needs a token of its own. A public one at GitHub needs `github-server-url: https://github.com` and a `ref` next to its name, because names are looked up here.
+- A step in a container is root, and at GitHub it is an account that may use `sudo`. So a test that wants to be refused something fails, as one of Gin does, and PostgreSQL does not start from a step. As a service it does. `container:` with `options: --user 1001` is another account, without `sudo`. Doing it as GitHub does means that a program in there may become root, which we forbid (`no-new-privileges`).
+- Problem matchers do nothing, so what a compiler prints becomes no mark on a line. `::error` with a file does.
+- `pre` of something ready-made runs right before it, and not before the first step.
+- `hashFiles` gives another hash than GitHub. It only matters to somebody who writes one down.
+- Pushing more than one commit at a time to a branch, or twice within a second, makes one run, for the newest.
+- A branch or a tag that is removed starts nothing. Neither do comments, reviews, issues, releases, deployments and the queue for merging.
+- `github.server_url` is the address at the door of the job, so a link that a step makes from it leads nowhere for people.
+- A secret for a workflow that another one uses can only be handed on as `${{ secrets.NAME }}`, and a job that is a workflow cannot run in several combinations.
+- A service that is reached at `localhost` has the same port on both sides. `8080:80` does not work there.
+- Variables of a container cannot have several lines, and neither can some variables for a step that is a container, such as `HTTP_PROXY`.
+- On a Mac itself, `actions/setup-python` needs the folder `/Users/runner/hostedtoolcache`, made by whoever owns the Mac and open to whoever runs the worker. It is the same with GitHub's own runner.
+- An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
+- An image that somebody has to sign in for needs `credentials` in the file.
+- A run that a push caused is lost if the server ends in the second between the two. The next push runs.
+- What `toJSON` gives, and a matrix that comes out of `fromJSON`, has its names in the order of the alphabet and not as they were written. So a job of such a matrix can be called `20, linux` where GitHub says `linux, 20`.
+- A job in a container takes a network of its own, and Docker has addresses for about thirty of them, also for other projects on that computer. Without a free one the job fails and says what Docker said. `docker network prune` makes room.
+- Two workflows that wait for each other look every ten seconds whether it is their turn.
+- Somebody whose name changes keeps their runs. What a job left in the caches of a branch that is gone stays until nobody used it for a week.
+- Caches and files on their way do not count in the storage of the repository. The files that a run leaves do.
+- The checks of a pull request are for its newest commit. Whether it still works after merging is only known then.
+- How long a step took is what the clock of the computer said.
+- A workflow is not run again by itself when its computer vanishes in the middle. The run says so, and one press runs what failed again.
+- What somebody types to start a workflow by hand is one word in a script. Several flags in one input need `env`. A script that is an input as a whole, `run: ${{ inputs.command }}`, needs `env: { RUN: ... }` and `bash -c "$RUN"`.
+- What a schedule runs can use other files of the repository, and everybody who can push to the main branch changes those. It still runs for whoever changed the file with the schedule last. Protect the main branch if that matters.
+- In the moment between a push and the first look at its workflows, a check that somebody reported by hand is the only one there. A merge in that moment counts it.
+- What the main branch keeps in a cache can be read by every branch, as at GitHub. A secret does not belong in there.
+- A script that hands a text of somebody else to one more program which runs it is recognized for the usual ones: shells, `eval`, `ssh`, `sed`, `awk`, Python, Node.js, Perl, Ruby, PHP. For others, such as `psql -c`, it is a variable in quotes and no more. Now and then the step stops where nothing would have happened.
+- A job can keep up to 10 GB of unfinished caches and files on the server for a day. With many connections at once it can be somewhat more.
+- The programs for `nbk worker github` were tried up to the point where GitHub lets one in. Nobody had a token.
 
 ## Chat
 
@@ -49,6 +144,22 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
+
+## Calls
+
+- They were tried in browsers. The main app and the Chat app may ask for the microphone and the camera, and nobody has made a call in one. An Android phone that is locked may end it, because that needs a service of its own.
+- What a real iPhone does with a call in the background was never tried.
+- People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in. It listens on IPv4 only.
+- Somebody who floods the relay with made-up addresses while there is a call can keep others from getting in through it. Whoever is in stays in, and the server is not hurt.
+- The relay does not limit how much somebody in a call sends through it.
+- A phone that is locked does not ring, and neither does an app that is closed. In a browser it makes a sound once somebody has pressed something on the page. Until then only the card and the title of the page say it.
+- Not every browser lets a page choose the speaker. Then the sound comes out where the device plays everything else.
+- A shared screen comes without its sound.
+- node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.
+- If the server is killed in the second after a call ends, the line about that call is missing.
+- After a restart of the server, the line only names people who came back.
+- In the two minutes after a restart, somebody with Read can open a call of the last 24 hours again if they know it. They are in it in their own name.
+- Right after a restart, somebody who lost access in that very moment can be heard for up to 10 more seconds by people who have not heard of it.
 
 ## Mail
 
@@ -105,6 +216,29 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
 - Whoever sees that it did something sees its name, also if they cannot open it.
 
+## Vaults
+
+- Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
+- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
+- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
+- What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
+- Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
+- Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
+- An AI or a script that may write on somebody's account can change their choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
+- A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
+- In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
+- A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
+- A key for encrypted vaults is made in the first browser that opens one. If two do at the same moment, one of them has to get it from the other.
+- An encrypted vault opens the names of all its entries at once. On the Mac this was built on, 1,000 took 0.3 seconds, 5,000 took 0.6 and 10,000 took 1.3, measured outside a browser. A phone was not measured.
+- The `nbk` command gets what the server has. For an encrypted vault that is encrypted. The file that opens one is in the format of [age](https://age-encryption.org), but nothing outside of our screens puts the two together yet.
+- A site's icon is not shown, because asking for it would tell the site.
+- Without HTTPS, and not on the same computer, there are no encrypted vaults, and no passkeys either.
+- In a browser on a phone, the picture for the list of open apps may be taken before the page has covered itself. The apps cover themselves.
+- On Android, the clipboard forgets a password after a minute only while the app is still running. That part and the covering were built for Android and never run there. On the iPhone both were tried in a simulator.
+- Nothing warns of a password that is weak, used twice or in a leak.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
@@ -115,15 +249,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
+- The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
+- Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
 - The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
+- In an app on a phone or a computer, if somebody was cut off while it was closed, it opens in their colors for the moment until the server has said so. In a browser the server says it together with the page.
+- An app on a phone starts with a plain picture, light or dark like the phone, and only then has the colors of the person. The system draws that picture before we run.
+- A Word file, a PDF and a page of a mail keep their own white paper in high contrast.
+- What an Admin moves in the settings shows to them at once, also over a color of their own. Once they let go it is their own again.
 
 ## Apps for one job
 
@@ -139,7 +278,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Components
 
 - Zooming a picture with a trackpad in Safari was written and never tried there.
-- Only tried in Chromium. Safari and Firefox have not been looked at.
+- Apart from the colors, only tried in Chromium. `BROWSER=webkit` before a check runs it in Safari's engine. Firefox has not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.
@@ -163,7 +302,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Desktop
 
-- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- Without a connection the desktop app shows what it had loaded and opens nothing else, because its page still asks the server and not the engine. The folders on the disk work.
+- Only folders stand on the disk. A single file that is always synced is on this computer and not in Finder.
+- At the first start, sizes are only known for folders somebody is Admin of.
+- "Remove from this Mac" on something that was only opened does nothing yet. The engine clears it when it needs the room.
+- No build has the signature of a known developer yet. So macOS asks for the password when a new version wants its key, and Windows warns about the installer.
 - On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
 - On Linux nobody has pressed a notice, and on Windows nobody has seen one. Links and starting with the computer were not tried on either.
@@ -172,6 +315,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## File formats
 
+- There is no standard for `.env` files. A value with quotes of both sorts, or with `$` and `'`, is written with backslashes inside double quotes. Shells, Python, Ruby, Go and Docker Compose read that. The `dotenv` package for JavaScript leaves some of those backslashes in.
+- A `.env` file is found by the search with its values in it, and stays on the devices that keep it, because it is an ordinary text file. What must not be found belongs in a vault.
+- A browser may refuse to empty the clipboard while nobody is in the page. Then it happens with the next press there, and not at all if the page was closed before. Something that was copied in another program since may be emptied with it.
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
 - What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
@@ -205,13 +351,22 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
 - A search in a log looks for words as they are written. There are no patterns.
 - Every hundred rows of a table take the whole file apart again.
+- Files with settings: the values do not show where others are in the file, and a comment on words of it is only marked in the code.
+- Files with settings: in a repository they open as code, because the Code app has pages of its own.
+- Files with settings: a day with a time is a line of text, and a color only counts as one if it is written like `#ff8800`.
+- Files with settings: in XML, a list is one only if it has at least two of the same element with nothing but text. `<a/>`, namespaces and anything with a `&name;` of its own are for the code.
+- Files with settings: every program reads `.ini` a little differently. What follows a ` ;` or ` #` counts as a comment, and a text that could be misread is refused.
+- Files with settings: a letter that an old encoding does not have turns the whole file into UTF-8 when somebody types it, in the values as in the code. The action `set_value` refuses it.
+- Files with settings: more than 100,000 values open as code. `set_value` works on files up to 8 MB.
+- Files with settings: not tried on a real phone or in the built desktop app. The page policy of the apps was tried in Chromium and WebKit.
 - The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
 - A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
-- An archive shows its first 50,000 files, and says that there are more.
+- An archive shows its first 150,000 files, and says that there are more.
 - What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 - A page with a hundred lists inside each other can read one bullet differently after it was cleaned twice. The test with damaged files finds it now and then (`NBK_SEED=1798230685567153623 NBK_READER=html`).
+- A picture of a few bytes can say that it is 100 million pixels large, and some kinds take over 1 GB to unpack that. On Linux and macOS its process is ended at 512 MB. On Windows nothing stops it.
 
 ## Calendar
 
@@ -246,7 +401,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
-- A folder on that map shows at most twelve folders in it, and three levels.
+- The map for closing folders to an AI shows at most twelve folders in one, and three levels. The list above it has no such end, but what it names after "except" comes from the map.
+- After a start without a connection, Recent is empty until there is one. What was opened without a connection is not in it.
+- Somewhere that was opened on another device is in Recent after the next change to anything, or within half a minute of coming back to the window.
+- Building the index of the search again forgets where people were. Until they have been somewhere again, Recent has what they read, from the log.
+- Search and the command bar call a conversation what its node is called, which is mostly the name of whoever reads it. Chat, Pinned and Recent have the names of the others.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
@@ -264,6 +423,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
 - What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A note that was written offline cannot be opened if the connection comes back for only a moment and goes again. It is on the server by then, and opens once there is a connection.
 - A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - Where a proxy lets no lasting connection through, a choice made on another device shows after the next change to anything, or when the page is opened again.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
@@ -286,6 +446,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Folders on another server
 
 - A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
+- A folder that somebody over there moves into another folder is a new one, and the old one is in the trash. If it only gets another name, it is recognized.
+- Somebody who can only open a folder inside a connected one does not hear at once that the server is gone. They see it when the page asks again.
 - Two files with the same size and version are not told apart, so if both are moved over there, both are new.
 - A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
 - A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
@@ -293,6 +455,16 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
 - Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
 - Nobody can stop something that is on its way over there, other than by taking it back.
+- The protocols were only tried against servers of our own, never against Amazon, Nextcloud, vsftpd or OpenSSH. Expect small surprises in the first hour with each.
+- S3 with temporary keys (a session token), and a WebDAV server that wants Digest or a bearer token, cannot sign in. Google Drive, Dropbox and OneDrive are other protocols.
+- A certificate that the computer does not trust is refused, as for mail. A box at home with one of its own needs its authority added to the computer.
+- The rights of a file over there are kept when it is written over with SFTP. A new file gets whatever the server gives.
+- A bucket with a file `a` and something in `a/` shows only the folder.
+- The first time, nobody checks the key of an SSH server, unless somebody typed the one they expect.
+- A password is kept to the server it was typed for, by name and not by port. Whoever is Admin of the folder and has a program on that same server could send it there.
+- Of a folder that disappears over there, the last 20,000 things are remembered. If more come back, the rest is new, and what was said about it is in the trash.
+- If a server says for good that it may not show something, that stays in the tree as it was last seen.
+- Whoever listens in between can cut off a list over FTP with TLS, because many servers end it without a word. Then what is missing goes to the trash until the next look.
 
 ## The tree
 
@@ -365,7 +537,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
-- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
@@ -380,20 +551,45 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
-- Unfinished work can be stored, listed and fetched, below the address of the repository. No device sends any yet.
+- A computer with a checkout sends unfinished work about once a minute. Nothing yet brings it into the checkout of another computer. `git fetch <address of the server>/git/node:<ID of the repository>.git/unfinished` does it by hand.
 - A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
-- Protecting a branch has a form in the menu and no page that lists what is protected. The command line, AIs and scripts can change it.
 - Files cannot be added to a repository in the browser yet, only changed, moved and removed.
 - What somebody typed in a file and did not save stays while the app is open. Loading the page again asks first, and then it is gone.
 - Searching in code goes through one branch at a time, and shows the first 50 lines.
-- Conflicts of a pull request are said and not solved on its page. Bring the other branch in on your computer, choose, and push.
+- Conflicts are solved by a merge into the branch of the pull request. Where a branch only takes commits that are put on top of it, a conflict has to be solved on a computer, and the page says so.
+- A file that is not text, that is larger than 2 MB or in an old encoding such as Latin-1 has no places to choose in a conflict. One of the two versions stays as a whole.
+- If one branch has a folder where the other one changed a file, a file that stays is called `name~` and the ID of a commit, as Git does it. Rename it afterwards.
+- What somebody chose in a conflict and did not save stays while the app is open. Loading the page again asks first, and then it is gone.
+- A release has no button that writes down what is new in it. `release_notes` does it from the command line.
 - Suggested changes in a review have no button yet. `apply_suggestions` does it from the command line.
 - A comment can be about a line of a pull request, and of a file only about all of it.
 - The changes of a pull request are shown in one column. Two beside each other are not offered yet.
 - With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
 - Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
 - Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
+
+## Bringing things in
+
+- No real export was ever tried. All samples are ours, after what the services say about theirs.
+- Taking an import back also takes along what others added to its folder since. All of it is in the trash.
+- Somebody who brings in the first files of a Takeout, and the rest on another day, gets the first ones twice.
+- A letter of Gmail counts as read if its word for "Unread" is in a language we do not know it in. We know it in English, German and French. The word stays as a label.
+- Filters and other settings of Gmail in a Takeout are left out, and it says so.
+- A mailbox that is not from a Takeout goes into an inbox only with the action `bring_in`, by API, `nbk` or MCP. No screen offers it.
+- On a Mac, every letter waits until the drive has emptied its cache, twice. 3,000 letters took 23 seconds, so 200,000 take about 25 minutes. It goes on at the server meanwhile.
+- Of a Takeout as `.tgz`, nothing is read. The steps say to choose `.zip`.
+- Google Chat writes its dates in English. A message with another kind of date gets that of the one before it, and they are counted.
+- Google Chat gives the addresses of whoever reacted, and no names. So a reaction only has a number.
+- Where a photo was taken is only known if the camera wrote it into the picture. A place that somebody added by hand is left out.
+- `-info.json` files that Drive can add stay files beside the documents.
+- An AI that brings in a board on somebody's account tells them about each comment it writes.
+- Two rows of a Notion database that are the same in every value get their pages in order, which can be the wrong way around.
+- Notion does not say what type a column has, so it is guessed. A column with dates of which only some have a time shows midnight for the others.
+- A Notion export without "Create folders for subpages" comes in as notes beside the tables, because nothing says which page belongs to which row.
+- A relation between two tables is changed in one of them and only shown in the other. In Notion, both sides can be changed.
+- Two columns of one Notion table that lead to rows of the same table, such as "Parent" and "Sub-item", are two relations. Changing one does not change the other.
+- Slack exports as text, for a single person, are not read. Neither is a whole Workspace of Trello in one zip.
 
 ## Server
 
@@ -411,6 +607,13 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
+- SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
+- Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
+- Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
+- `ssh git@host -p 4722` says whose account a key is on, so somebody can check that.
+- The library for SSH is `russh` 0.66.1, because 0.67.1 is younger than two weeks. From 5 January 2027 it can be updated. What 0.67.1 closes for servers is closed in `ssh.rs` as well, but for one thing: somebody who has signed in can make the server hold up to about half a gigabyte for one connection, by opening channels while both sides agree on new keys.
+- Whether a key is on some account here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
+- Something that is closed takes about 15 microseconds longer to say no than something that is not there, in every operation. That was measured on one computer, where it varies by 450.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
@@ -486,13 +689,20 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Only folders and files are in a real folder on your computer. Calendars, mail and tables are not there yet.
-- A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
+- Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
+- `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.
+- `nbk sync` leaves repositories out. The desktop app makes checkouts of them.
+- What browsers and editors write while they work never leaves the computer, and nobody says so: names that end in `.part`, `.partial`, `.download`, `.crdownload` or `.swp`, or begin with `~$`.
+- A link in a synced folder stays on its computer. An app for the Mac has some inside, and programs that may be started lose that on the way, so an `.app` does not start on another computer. A zip of it does.
+- A checkout asks the server about once a minute what is new, and at once when the repository is different. Submodules and what Git LFS holds are left to your own Git.
+- Two files in a repository that only differ in letter case are one on a Mac and on Windows. Git shows one of them as changed then.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
 - `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.
 - After `nbk sync` was cut off and let in again, or its folder was closed to it for a while, it no longer knows what was the same. A file that is different on both sides by then is there twice.
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
+- A repository that somebody has on their computer already is left alone in a synced folder, and does not become one on the server. If somebody runs `git init` in a folder that is synced already, only `.git` stays out, and the files go on as files.
+- If only the letter case in the name of a repository changes, the folder of its checkout keeps the old one.
 - A file that somebody moves on the disk from one synced folder to another is a new file there, without its history. The old one is in the trash.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.

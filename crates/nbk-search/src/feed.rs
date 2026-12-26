@@ -1067,6 +1067,20 @@ impl Index {
             part: at.part.clone(),
             at: when,
             times: 1,
+            been: false,
+        }]);
+    }
+
+    /// Somebody was at a node. `counts` is false if opening it is told by itself,
+    /// so that being there once does not count twice.
+    pub fn was_at(&self, user: &UserId, node: &NodeId, when: Time, counts: bool) {
+        self.used.was_opened([Opened {
+            user: user.clone(),
+            node: node.clone(),
+            part: None,
+            at: when,
+            times: counts.into(),
+            been: true,
         }]);
     }
 }

@@ -25,6 +25,7 @@ mod mirroring;
 mod pulls;
 mod releases;
 mod reviewing;
+mod runs;
 mod tips;
 mod unfinished;
 
@@ -132,10 +133,20 @@ impl Driver for Repositories {
     }
 
     async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
+        if runs::is_action(&call.action) {
+            return runs::act(cx, call).await;
+        }
         if look::is_look(&call.action) {
             return look::look(cx, call).await;
         }
-        actions::act(cx, call).await
+        let out = pulls::touched(cx, actions::act(cx, call).await?);
+        runs::after(cx, out).await
+    }
+
+    async fn follow(&self, cx: &Cx, edits: &[Edit]) -> Result<Outcome> {
+        runs::follow(edits)?;
+        tips::follow(edits)?;
+        runs::after(cx, pulls::by_device(cx, edits)).await
     }
 
     async fn undo(&self, cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
@@ -167,7 +178,8 @@ impl Driver for Repositories {
             Ok((repo, gone))
         })
         .await?;
-        tips::settle(cx, repo).await
+        let out = tips::settle(cx, repo).await?;
+        runs::after(cx, out).await
     }
 
     async fn list(
@@ -200,6 +212,10 @@ impl Driver for Repositories {
     }
 
     async fn answer(&self, cx: &Cx, ask: Ask) -> Result<Answer> {
+        if ask.path.starts_with(runs::github::PATH) {
+            let (method, path, query) = (ask.method, ask.path, ask.query);
+            return runs::github::answer(cx, &method, &path, &query).await;
+        }
         door::answer(cx, ask, &self.left).await
     }
 
@@ -207,6 +223,7 @@ impl Driver for Repositories {
         match runner {
             kind::TIDY => actions::tidy(cx, memo).await,
             kind::MIRROR => mirroring::run(cx).await,
+            runner if runs::is_runner(runner) => runs::run(cx, runner, memo).await,
             _ => Err(Error::unsupported(format!("runner {runner}"))),
         }
     }

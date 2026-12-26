@@ -137,6 +137,7 @@ impl Inner {
             text: None,
             blob: hash.clone(),
             rename: false,
+            dated: None,
         };
         let e = match self.request(wait, create.into()) {
             Ok(op::Answer::Create(made)) => {

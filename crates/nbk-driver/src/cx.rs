@@ -174,6 +174,26 @@ impl Arrival {
     }
 }
 
+/// How to sign in at a server over SSH, for [`Cx::connect_ssh`]. The texts are
+/// stand-ins from [`Cx::secret`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignIn {
+    /// The name.
+    pub user: String,
+    /// The password, if there is one. Also for a server that asks for it in words of
+    /// its own.
+    pub password: Option<String>,
+    /// A private key, in any of the usual ways to write one.
+    pub key: Option<String>,
+    /// The password that this key is locked with.
+    pub phrase: Option<String>,
+    /// The key that the server showed the first time, as `SHA256:…`. With another one,
+    /// it is not the same server, and nothing is sent. Without this, any will do.
+    pub known: Option<String>,
+    /// What to talk to there, such as `sftp`.
+    pub subsystem: String,
+}
+
 /// A connection to another server.
 ///
 /// A stand-in from [`Cx::secret`] that is written to it is replaced with the
@@ -236,8 +256,32 @@ pub trait Host: Send + Sync {
     async fn still(&self, node: &str, needs: Level) -> Result<()>;
     /// A stand-in for a secret.
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
+    /// Keeps what was typed in a field under another name.
+    async fn name_secret(&self, _node: &str, _field: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("naming a secret"))
+    }
+    /// Forgets a secret.
+    async fn forget_secret(&self, _node: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("forgetting a secret"))
+    }
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
+    /// Signs in at another server over SSH. Also gives the key that it showed.
+    async fn connect_ssh(
+        &self,
+        node: &str,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)>;
+    /// The HMAC with SHA-256 of a message, for a server that a secret belongs to.
+    async fn mac_for(
+        &self,
+        node: &str,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]>;
     /// Asks the name servers of the world about a name.
     async fn lookup(&self, node: &str, name: &str, kind: &str) -> Result<Vec<String>>;
     /// Records of a shape with a value in a field, in any node.
@@ -254,6 +298,14 @@ pub trait Host: Send + Sync {
     async fn leave(&self, node: &str, arrival: Arrival, bytes: Vec<u8>) -> Result<()>;
     /// What a runner of this node remembers.
     async fn memo(&self, node: &str, runner: &str) -> Result<Value>;
+    /// Seals bytes with the key of the server.
+    async fn seal(&self, _node: &str, _about: &str, _bytes: &[u8]) -> Result<String> {
+        Err(Error::unsupported("sealing"))
+    }
+    /// Opens what was sealed.
+    async fn unseal(&self, _node: &str, _about: &str, _sealed: &str) -> Result<Vec<u8>> {
+        Err(Error::unsupported("sealing"))
+    }
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
@@ -501,6 +553,18 @@ impl Cx {
     pub async fn secret(&self, name: &str) -> Result<Option<String>> {
         self.host.secret(&self.node.id, name).await
     }
+    /// Keeps what somebody just typed in a field under a name of its own, in place of
+    /// the ID of the field. For a node that has as many secrets as people want, such as
+    /// those for the workflows of a repository. From then on it is
+    /// [`secret`](Cx::secret) with that name. Only in the action it was typed in.
+    pub async fn name_secret(&self, field: &str, name: &str) -> Result<()> {
+        self.host.name_secret(&self.node.id, field, name).await
+    }
+    /// Forgets a secret, once this action has worked. Taking the action back does not
+    /// bring it back.
+    pub async fn forget_secret(&self, name: &str) -> Result<()> {
+        self.host.forget_secret(&self.node.id, name).await
+    }
     /// Opens a connection to another server that somebody with Admin on the node
     /// chose. The core does the TLS. One in a private network has to be allowed by
     /// an Admin of the organization, and an error says so. A secret goes to the
@@ -509,6 +573,35 @@ impl Cx {
     /// you read `(hidden)`. Never show a stand-in to anybody.
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
+    }
+    /// Signs in at a server over SSH, and talks to one of its subsystems, such as
+    /// `sftp`. The core does the encryption, makes sure that it is the same server as
+    /// the last time, and fills in the secrets, so the same rules hold for them and for
+    /// the server as in [`connect`](Cx::connect). The answer has the key that the
+    /// server showed, to keep it and give it as [`SignIn::known`] from then on. What
+    /// [`Server::tls`] says does not count.
+    pub async fn connect_ssh(
+        &self,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)> {
+        self.host.connect_ssh(&self.node.id, to, sign_in).await
+    }
+    /// The same as [`mac`](Cx::mac) for a secret that belongs to a server, such as the
+    /// password of a bucket: `secret` is its stand-in, and `host` the server that hears
+    /// of it, which has to be one that the secret is for. The key is `before` and then
+    /// the secret, just as somebody typed it. S3 wants `AWS4` before it and the day as
+    /// the message.
+    pub async fn mac_for(
+        &self,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]> {
+        self.host
+            .mac_for(&self.node.id, secret, host, before, message)
+            .await
     }
     /// What the name servers of the world say about a name: `MX` of `example.org`,
     /// each answer written the way a zone file has it, with names that end in a
@@ -583,6 +676,24 @@ impl Cx {
     /// a runner.
     pub async fn memo(&self, runner: &str) -> Result<Value> {
         self.host.memo(&self.node.id, runner).await
+    }
+
+    /// Encrypts bytes with the key of the server, for a field of a record. It is
+    /// the key that passwords for other services are kept with. So neither the
+    /// database nor a backup has them in the open, and they come back with one.
+    ///
+    /// For what a driver has to give back to people, such as a password in a
+    /// vault. What only goes to another server is a [`secret`](Cx::secret), which
+    /// no driver ever sees. `about` says what it is, such as `entry/e1`, and it
+    /// only opens with the same words in the same node. Every time gives another
+    /// text, so the same thing twice cannot be noticed.
+    pub async fn seal(&self, about: &str, bytes: &[u8]) -> Result<String> {
+        self.host.seal(&self.node.id, about, bytes).await
+    }
+    /// Opens what [`seal`](Cx::seal) made. [`Error::Broken`] if it was not made
+    /// here, for this, or if somebody changed it.
+    pub async fn unseal(&self, about: &str, sealed: &str) -> Result<Vec<u8>> {
+        self.host.unseal(&self.node.id, about, sealed).await
     }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the

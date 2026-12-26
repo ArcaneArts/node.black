@@ -277,6 +277,13 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     let past = ai.uses("node_do", undo).await.expect("the past");
     assert!(past.contains("Sam, through Claude"), "{past}");
 
+    // Not everything called a limit is how many lines to show. A job gets its hour.
+    let job = json!({"ref": "/booking", "run": "true", "image": "x", "tags": ["nowhere"]});
+    let start = json!({"operation": "start_job", "input": job});
+    ai.uses("node_do", start).await.expect("a job");
+    let jobs = server.sam("jobs", json!({}));
+    assert_eq!(jobs["items"][0]["limit"], 3600, "{jobs}");
+
     // Cut off, and nothing works any more.
     let off = json!({"id": made["connection"]["id"], "on": false});
     server.sam("set_connection", off);
@@ -397,5 +404,82 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
         let ask = json!({"ref": "/booking/out.applet", "action": "try"});
         let tried = ai.uses("node_call", ask).await.expect("words");
         assert!(tried.contains("no app can have"), "{op}: {tried}");
+    }
+}
+
+/// `nbk worker` with a screen that is made up, so that nobody's is seen.
+#[cfg(unix)]
+struct Computer(Child);
+
+#[cfg(unix)]
+impl Drop for Computer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ai_looks_at_a_screen_and_uses_it() {
+    let server = Server::start();
+    let new = json!({"in": "/", "name": "workshop", "kind": "computer"});
+    server.sam("create", new);
+    let code = server.sam("join_code", json!({"ref": "/workshop"}))["code"].clone();
+    let folder = tempfile::tempdir().expect("a folder");
+    let settings = "[desktop]\nto = [\"claude\"]\n";
+    std::fs::write(folder.path().join("settings.toml"), settings).expect("settings");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+    command.args(["worker", "--folder"]).arg(folder.path());
+    command.args(["join", &server.address, code.as_str().expect("a code")]);
+    command.env("NBK_SCREEN_STAND_IN", "1").stdin(Stdio::null());
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    let _computer = Computer(command.spawn().expect("nbk starts"));
+
+    for (name, level) in [("Claude", "write"), ("Lee", "read")] {
+        server.sam("add_user", json!({"name": name, "avatar": true}));
+        let user = name.to_lowercase();
+        let share = json!({"ref": "/workshop", "user": user, "level": level});
+        server.sam("share", share);
+    }
+    let key = |user: &str| {
+        let new = json!({"user": user, "name": "AI", "kind": "ai", "level": "write"});
+        let key = server.sam("connect", new)["key"].clone();
+        key.as_str().expect("a key").to_owned()
+    };
+    let ai = server.ai("/mcp/claude", &key("claude"), newest()).await;
+    let ai = ai.expect("let in");
+    let lee = server.ai("/mcp/lee", &key("lee"), newest()).await;
+    let lee = lee.expect("let in");
+
+    let see = json!({"operation": "see_screen", "input": {"ref": "/workshop"}});
+    // The computer needs a moment to be there.
+    let since = std::time::Instant::now();
+    while let Err(why) = ai.uses("node_do", see.clone()).await {
+        assert!(since.elapsed().as_secs() < 60, "{why}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let acts = json!([{"do": "click", "x": 40, "y": 50}, {"do": "type", "text": "high tide"}]);
+    let input = json!({"ref": "/workshop", "acts": acts});
+    let using = json!({"operation": "use_screen", "input": input});
+    let mut pictures = Vec::new();
+    for ask in [see.clone(), using.clone()] {
+        let ask = ask.as_object().expect("named values").clone();
+        let ask = CallToolRequestParams::new("node_do").with_arguments(ask);
+        let got = ai.0.call_tool(ask).await.expect("an answer");
+        // To look at, and not as letters that nobody can read.
+        let text = got.content.iter().filter_map(|one| one.as_text());
+        let text: String = text.map(|one| one.text.as_str()).collect();
+        assert!(text.contains("Large") && text.len() < 400, "{text}");
+        let mut all = got.content.iter().filter_map(|one| one.as_image());
+        let picture = all.next().expect("a picture");
+        assert_eq!(picture.mime_type, "image/png");
+        assert!(picture.data.starts_with("iVBORw0KGgo"));
+        pictures.push(picture.data.clone());
+    }
+    assert_ne!(pictures[0], pictures[1]);
+    for ask in [see, using] {
+        let no = lee.uses("node_do", ask).await.expect_err("only Read");
+        assert!(!no.contains("Large"), "{no}");
     }
 }

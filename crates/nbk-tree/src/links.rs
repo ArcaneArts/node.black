@@ -105,7 +105,7 @@ impl Inner {
         id: &str,
     ) -> Option<(String, String)> {
         let known = self.drivers.find(node_kind)?;
-        let def = known.kind.record(kind)?;
+        let def = known.kind.open_record(kind)?;
         let id = match def.personal {
             false => id,
             true => {
@@ -130,11 +130,14 @@ impl Inner {
             return Ok(None);
         }
         let mut bytes = Vec::new();
-        let from = self.storage.read_blob(&blob.id);
-        let read = from
-            .map_err(|e| self.wrong(e))?
-            .take(LONGEST)
-            .read_to_end(&mut bytes);
+        let from = match self.brought_lately(&blob.id, 0)? {
+            Some(from) => from,
+            None => {
+                let from = self.storage.read_blob(&blob.id);
+                from.map_err(|e| self.wrong(e))?
+            }
+        };
+        let read = from.take(LONGEST).read_to_end(&mut bytes);
         read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
         Ok(String::from_utf8(bytes).ok())
     }

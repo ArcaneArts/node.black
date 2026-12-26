@@ -8,12 +8,15 @@
 
 mod commands;
 mod desk;
+mod driven;
 #[cfg(target_os = "macos")]
 mod finder;
+pub(crate) mod git;
 mod notices;
 mod tray;
 
 use crate::{is_main, line, links};
+pub(crate) use nbk_desktop::computer;
 use nbk_desktop::{Opens, Show};
 use std::path::Path;
 use tauri::{App, AppHandle, Builder, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -25,17 +28,20 @@ const QUIET: &str = "--quiet";
 pub(crate) fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
     // Started with the computer, it leaves in front whatever is there.
     #[cfg(target_os = "macos")]
-    let builder = builder.activate_ignoring_other_apps(!is_quiet());
-    builder
-        // Has to be the first plugin. Opening the app twice shows the window that is there, and on
-        // Windows and Linux a link arrives as a second start.
-        .plugin(tauri_plugin_single_instance::init(
+    let builder = builder.activate_ignoring_other_apps(!is_quiet() && !driven::is());
+    // Has to be the first plugin. Opening the app twice shows the window that is there, and on
+    // Windows and Linux a link arrives as a second start. One that a script uses is not that app.
+    let builder = match driven::is() {
+        true => builder,
+        false => builder.plugin(tauri_plugin_single_instance::init(
             |app, args, _| match args.iter().skip(1).find(|arg| arg.contains(':')) {
                 Some(link) => open(app, link),
                 None if args.iter().any(|arg| arg == QUIET) => {}
                 None => show(app),
             },
-        ))
+        )),
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().arg(QUIET).build())
         .plugin(commands::plugin())
@@ -49,7 +55,7 @@ fn is_quiet() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub(crate) fn before(app: &mut App) {
     #[cfg(target_os = "macos")]
-    if is_quiet() {
+    if is_quiet() || driven::is() {
         app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
 }
@@ -66,6 +72,7 @@ pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
         finder::begin(&handle);
         watch();
     }
+    driven::begin(&handle);
     if is_quiet() {
         return Ok(());
     }
@@ -78,9 +85,15 @@ pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
 
 /// Brings the window back, or makes a new one.
 pub(crate) fn show(app: &AppHandle) {
+    let there = app.get_webview_window("main");
+    if driven::is() && there.is_some() {
+        return;
+    }
     #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-    if let Some(window) = app.get_webview_window("main") {
+    if !driven::is() {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    }
+    if let Some(window) = there {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -120,6 +133,20 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
     }
 }
 
+/// Somebody is signed in, and this is what their computer holds. The tray, the folders and the
+/// notices are about that from now on. The device has to be started. With nothing, nobody is, and
+/// an error says why there is no device although somebody is.
+pub(crate) fn follow(app: &AppHandle, device: Result<Option<nbk_sync::Device>, String>) {
+    let engine = |device| {
+        let engine = nbk_desktop::Real::new(device, crate::clock::moment);
+        std::sync::Arc::new(engine) as std::sync::Arc<dyn nbk_desktop::Engine>
+    };
+    // An app for one job has no tray, and no folders.
+    if let Some(desk) = app.try_state::<desk::Desk>() {
+        desk.follow(device.map(|device| device.map(engine)));
+    }
+}
+
 /// Shows an address in the window of the app.
 pub(crate) fn go(app: &AppHandle, to: &str) {
     #[cfg(debug_assertions)]
@@ -128,8 +155,12 @@ pub(crate) fn go(app: &AppHandle, to: &str) {
     show(app);
 }
 
-/// Syncs a folder somebody chose, and says what came of it.
-pub(crate) fn bring(app: &AppHandle, folder: &Path) -> Result<(), String> {
+/// Syncs a folder somebody chose, and says what came of it. Gives its name in the tree.
+pub(crate) fn bring(
+    app: &AppHandle,
+    folder: &Path,
+    into: Option<&nbk_core::NodeId>,
+) -> Result<String, String> {
     let name = folder
         .file_name()
         .unwrap_or(folder.as_os_str())
@@ -137,7 +168,7 @@ pub(crate) fn bring(app: &AppHandle, folder: &Path) -> Result<(), String> {
     let desk = app.state::<desk::Desk>();
     let done = desk.engine().and_then(|engine| {
         engine
-            .bring(folder, None)
+            .bring(folder, into)
             .map_err(|error| error.to_string())
     });
     desk.look();
@@ -146,7 +177,10 @@ pub(crate) fn bring(app: &AppHandle, folder: &Path) -> Result<(), String> {
             id: format!("brought {}", it.node),
             title: format!("{} is syncing", it.name),
             // Nobody has to guess who can see it now.
-            body: format!("It is in {}, and only you can open it.", it.place),
+            body: match it.mine {
+                true => format!("It is in {}, and only you can open it.", it.place),
+                false => format!("It is in {}, for everybody who can open that.", it.place),
+            },
             opens: Opens::Page(format!("/node/{}", it.node)),
             quiet: false,
         },
@@ -159,7 +193,7 @@ pub(crate) fn bring(app: &AppHandle, folder: &Path) -> Result<(), String> {
         },
     };
     notices::show(app, one);
-    done.map(|_| ())
+    done.map(|it| it.name)
 }
 
 /// What somebody has in front of them, if it is this app.
@@ -218,6 +252,10 @@ fn window(app: &AppHandle) -> tauri::Result<()> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
+    let window = match driven::is() {
+        true => driven::awake(window.focused(false).always_on_bottom(true)),
+        false => window,
+    };
     window.build()?;
     Ok(())
 }

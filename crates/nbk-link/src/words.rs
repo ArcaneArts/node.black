@@ -199,3 +199,164 @@ impl Hello {
         tags(all)
     }
 }
+
+/// What is said about [`JOBS`](what::JOBS).
+pub mod jobs {
+    use serde::{Deserialize, Serialize};
+    use std::collections::BTreeMap;
+
+    /// What a stream for a job is about.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "do", rename_all = "snake_case")]
+    pub enum Ask {
+        /// Do it. After the yes come its files, then [`Put::Go`].
+        Start {
+            /// The job.
+            job: String,
+            /// Which try of it.
+            turn: u32,
+            /// What to do.
+            spec: Box<Spec>,
+        },
+        /// Go on telling about one that this computer has, after so many bytes of
+        /// what it printed.
+        Attach {
+            /// The job.
+            job: String,
+            /// Which try of it.
+            turn: u32,
+            /// The bytes we have.
+            have: u64,
+        },
+        /// Wait for the job to want something of the server, and carry that. Several of
+        /// these wait at a time, because only the server can begin a stream. After the
+        /// yes, all that comes are the bytes of one connection, both ways.
+        Door {
+            /// The job.
+            job: String,
+            /// Which try of it.
+            turn: u32,
+        },
+        /// End it, if it is still there, and forget it.
+        Drop {
+            /// The job.
+            job: String,
+            /// Which try of it.
+            turn: u32,
+        },
+    }
+
+    impl Ask {
+        /// Which try of which job.
+        pub fn which(&self) -> (&str, u32) {
+            match self {
+                Self::Start { job, turn, .. }
+                | Self::Attach { job, turn, .. }
+                | Self::Door { job, turn }
+                | Self::Drop { job, turn } => (job, *turn),
+            }
+        }
+    }
+
+    /// What to do.
+    #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Spec {
+        /// The image of a container. Without one, it is a command on the computer
+        /// itself.
+        pub image: Option<String>,
+        /// A script for the shell. It stops at the first thing that fails.
+        pub run: Option<String>,
+        /// A program and what it gets, if there is no script.
+        pub args: Vec<String>,
+        /// What it finds in its environment.
+        pub env: BTreeMap<String, String>,
+        /// The same for what nobody may see. Taken out of what it prints.
+        pub secrets: BTreeMap<String, String>,
+        /// Whether it has steps. What it does is then in one of its files, the way
+        /// `nbk-workflow` writes it, and `image` only says in which container.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        pub steps: bool,
+        /// The key for its way back to the server, if it has one, see [`Ask::Door`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub door: Option<String>,
+        /// What to give back of the files it leaves.
+        pub keep: Vec<String>,
+        /// How many cores it may use.
+        pub cores: u32,
+        /// How much memory it may use, in bytes.
+        pub memory: Option<u64>,
+        /// How long it may take, in milliseconds.
+        pub limit: u64,
+    }
+
+    /// What the server says about a job, in notes.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(tag = "is", rename_all = "snake_case")]
+    pub enum Put {
+        /// A file for it. Its bytes come next.
+        File {
+            /// Where to put it, below the folder it works in.
+            path: String,
+            /// How large it is.
+            bytes: u64,
+        },
+        /// That was all of it.
+        Go,
+        /// Everything was kept, and the computer can forget it.
+        Kept,
+    }
+
+    /// What the computer says about a job, in notes. What it prints comes as bytes.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(tag = "is", rename_all = "snake_case")]
+    pub enum Said {
+        /// It takes the job.
+        Yes,
+        /// It is over. All it printed came before this.
+        Over(Ended),
+        /// A file it left. Its bytes come next.
+        File {
+            /// Where it was, below the folder it worked in.
+            path: String,
+            /// How large it is.
+            bytes: u64,
+        },
+        /// What a job with steps says about them. Its bytes come next, as JSON.
+        Report {
+            /// How large it is.
+            bytes: u64,
+        },
+        /// Something to know about it, such as a file that was not there.
+        Aside {
+            /// For people.
+            text: String,
+        },
+        /// That was all of it.
+        Done,
+    }
+
+    /// How a job ended.
+    #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Ended {
+        /// What the program gave back at its end. 0 means that it worked.
+        pub code: Option<i32>,
+        /// Why there is no such number, or what else to say.
+        pub why: Option<String>,
+        /// Whether it took too long.
+        pub too_long: bool,
+        /// Whether it never began, so that nothing of it has happened.
+        pub never_began: bool,
+    }
+
+    /// A path below a folder, in small steps: `dist/app.zip`. Nothing that leads
+    /// out of it, and nothing that means something else on another system.
+    pub fn is_below(path: &str) -> bool {
+        let fine = |step: &str| {
+            !step.is_empty() && step != "." && step != ".." && !step.ends_with([' ', '.'])
+        };
+        let odd = |c: char| c.is_control() || r#"\:*?"<>|"#.contains(c);
+        path.len() <= 1000 && !path.contains(odd) && path.split('/').all(fine)
+    }
+}

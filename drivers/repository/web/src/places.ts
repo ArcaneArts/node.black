@@ -7,15 +7,17 @@
 //   …/code?show=search&q=tide     what is in the files
 //   …/code?commit=9fceb02…        a commit
 //   …/code?on=pull/k3x&show=changes  a pull request, and what it changes
+//   …/code?show=runs&part=setup   what runs there, and how that is set up
+//   …/code?on=run/k3x&job=a1      a run of a workflow, and one of its jobs
 
 import { go, useAddress, useRoute } from '@node-black/app';
 import type { Entry } from '@node-black/client';
 import { useMemo } from 'react';
 import { type Place, pathOf } from './data.ts';
 
-export type Side = 'files' | 'history' | 'branches' | 'pulls' | 'search';
+export type Side = 'files' | 'history' | 'branches' | 'pulls' | 'runs' | 'search';
 /** The sides of one pull request. */
-export type PullSide = 'talk' | 'changes' | 'commits';
+export type PullSide = 'talk' | 'changes' | 'commits' | 'conflicts';
 type Spot = Pick<Place, 'name' | 'path'>;
 
 export interface Places {
@@ -34,6 +36,13 @@ export interface Places {
   to: (spot: Spot, side?: Side, line?: number) => string;
   toCommit: (id: string) => string;
   toPull: (id: string, side?: PullSide) => string;
+  /** The page of a run, and one of its jobs. */
+  toRun: (id: string, job?: string) => string;
+  /** The job that is open there. */
+  job: string | null;
+  /** How workflows are set up, in place of the runs. */
+  isSetup: boolean;
+  toSetup: string;
   /** The top of the main branch. */
   home: (side?: Side) => string;
   open: (spot: Spot, side?: Side) => void;
@@ -54,8 +63,8 @@ export function usePlaces(node: Entry): Places {
         : address(node, { query: [`at=${encodeURIComponent(name)}`, ...show].join('&') });
     };
     return {
-      side: show === 'history' || show === 'branches' || show === 'pulls' || show === 'search' ? show : 'files',
-      pullSide: show === 'changes' || show === 'commits' ? show : 'talk',
+      side: show === 'history' || show === 'branches' || show === 'pulls' || show === 'runs' || show === 'search' ? show : 'files',
+      pullSide: show === 'changes' || show === 'commits' || show === 'conflicts' ? show : 'talk',
       at: query.get('at'),
       commit: commit && /^[0-9a-f]{7,40}$/.test(commit) ? commit : null,
       line: query.get('line'),
@@ -64,6 +73,10 @@ export function usePlaces(node: Entry): Places {
       home: (side = 'files') => address(node, { query: side === 'files' ? '' : `show=${side}` }),
       toCommit: (id) => address(node, { query: `commit=${id}` }),
       toPull: (id, side = 'talk') => address(node, { at: { kind: 'record', type: 'pull', id }, query: side === 'talk' ? '' : `show=${side}` }),
+      toRun: (id, job) => address(node, { at: { kind: 'record', type: 'run', id }, query: job ? `job=${job}` : '' }),
+      job: query.get('job'),
+      isSetup: query.get('part') === 'setup',
+      toSetup: address(node, { query: 'show=runs&part=setup' }),
       // Typing can begin as soon as Search is pressed, before a crossfade starts.
       open: (spot, side) => go(to(spot, side), { still: side === 'search' }),
     };

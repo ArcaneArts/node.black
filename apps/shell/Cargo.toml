@@ -15,7 +15,10 @@ workspace = true
 
 [dependencies]
 futures-util.workspace = true
-nbk-core = { path = "../../crates/nbk-core" }
+nbk-checkout.workspace = true
+nbk-core.workspace = true
+nbk-remote.workspace = true
+nbk-sync.workspace = true
 # How a notice becomes words is the same on a phone.
 nbk-desktop.workspace = true
 jiff = "0.2"

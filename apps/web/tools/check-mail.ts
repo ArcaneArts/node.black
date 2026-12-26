@@ -268,6 +268,25 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: what was brought in says so, can be sorted, and nothing is sent from there', at: '/apps/mail/archive/old-mail/v1?old&open=node:old-mail', on: desktop,
+    async run(page) {
+      await title(page, 'The first boat');
+      await page.getByText('Brought in from Google by Sam.').first().waitFor();
+      const off = (button: ReturnType<Page['getByRole']>) => button.evaluate((el) => el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled);
+      must(await off(page.getByRole('button', { name: 'Reply', exact: true }).last()), 'an answer can be written');
+      must(await off(page.getByRole('button', { name: 'Write' }).first()), 'a new letter can be written');
+      await row(page, 'The first boat').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move to inbox' }).click();
+      await gone(page, 'The first boat');
+      await page.goto(page.url().replace(/\/apps.*/, '/apps/mail/settings?old&open=node:old-mail'));
+      await page.getByText('12,408 messages, by Sam').waitFor();
+      await page.getByText('keeps what was brought in').waitFor();
+      // With an inbox of their own beside it, a letter comes from there.
+      await page.goto(page.url().replace(/\/apps.*/, '/apps/mail?old&new'));
+      await paper(page).getByRole('button', { name: /^From/ }).getByText('sam@sams.example').waitFor();
+    },
+  },
+  {
     name: 'mail: a new inbox gets an address on a domain here, and asks for nothing else', at: '/apps/mail/settings', on: phone,
     async run(page) {
       const inboxes = async () => ((await run(page, 'find', { kind: 'inbox' })) as { items: { name: string; ref: string }[] }).items;
@@ -400,6 +419,17 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: a letter is shown to its last line', at: '/apps/mail/spam/support/t7', on: desktop,
+    async run(page) {
+      const frame = page.locator('iframe').first();
+      await frame.contentFrame().getByRole('link').waitFor();
+      await until(page, 'the frame is shorter than the letter', async () => frame.evaluate((el) => {
+        const inside = (el as HTMLIFrameElement).contentDocument?.querySelector('a')?.getBoundingClientRect();
+        return inside !== undefined && inside.height > 0 && inside.bottom <= el.clientHeight;
+      }));
+    },
+  },
+  {
     name: 'mail: a simple page looks like ours, with what it quotes folded away', at: '/apps/mail/inbox/support/t3', on: desktop,
     async run(page) {
       const frame = page.locator('iframe').last();
@@ -474,7 +504,9 @@ export const MAIL: Check[] = [
       await gone(page, 'Crane on Friday');
       await undo(page);
       await row(page, 'Crane on Friday').waitFor();
-      await row(page, FRIDAY).tap();
+      // At once. On a busy machine a tap in steps takes as long as holding it.
+      const other = await boxOf(page, `[role=row]:has(b:text-is("${FRIDAY}"))`);
+      await touch(page, other.x + other.width / 3, other.y + other.height / 2);
       await title(page, FRIDAY);
       same(await row(page, 'Crane on Friday').isVisible(), false, 'the list is still there');
       await page.goBack();

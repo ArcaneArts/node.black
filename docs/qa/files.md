@@ -59,9 +59,28 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| FILE-27 | Open `booking / opening hours.yaml`, `settings.toml`, `sample bookings.json` and `wind at the harbor.xml` | Code in color, with line numbers. Click in one and type: it is saved by itself |
+| FILE-27 | Open `booking / opening hours.yaml`, and press `</>` at the top | Code in color, with line numbers. Click in it and type: it is saved by itself |
 | FILE-28 | Open `workshop / from 6 to 7.diff` | A change with red and green lines |
 | FILE-29 | Open `launch / announcement.html`, then press `<>` | The page as its author made it, then how it is written |
+
+## Files with settings
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| FILE-51 | Open `booking / settings.toml`, `sample bookings.json` and `wind at the harbor.xml` | Names on the left and their values on the right: switches, numbers, texts. Sections fold |
+| FILE-52 | In `settings.toml` change a text and a number, press a switch, and press `</>` | The code says it, and every comment, empty line and quote is where it was |
+| FILE-53 | Press Command Z or Control Z there, go back to the values, and press the arrow to the right at the top | The same undo in both. The last change is taken back, and then it is there again |
+| FILE-54 | Open `booking / opening hours.yaml`. Give a text the value `no` | In the code it has quotes, so that nobody reads it as "no" |
+| FILE-55 | Write `x` in a number, and press Tab | "This has to be a number", and the file is as it was. Escape brings the number back |
+| FILE-56 | Turn a `.yaml` to the code, open another `.yml`, then a `.json`. Do the same on another device | YAML opens as code everywhere, and JSON as values |
+| FILE-57 | At the end of a list of texts or numbers write something in "Add" and press Enter. Press the cross beside another | It is there, and the other is gone. In a list of sections there is no "Add" |
+| FILE-58 | Upload `a: &x 1`, a new line, `b: *x`, a new line, `c: !secret d` as `x.yaml`, and press the value of `b` | It says why it cannot be changed here, and the press leads to its line in the code. The next YAML opens as values again |
+| FILE-59 | Upload a `.json` with a comma missing | The code, with "Line 3 cannot be read" and that line marked. Repair it, and a button leads to the values |
+| FILE-60 | Open the same `.yaml` in two windows, one with the values and one with the code. Type in a comment in one while you change values in the other | Nothing is lost on either side |
+| FILE-61 | Drag the line at the bottom to the left, and open the file as somebody with only Read | The same view with the values of then, and nothing to press |
+| FILE-62 | Write a word in "Find a setting" | Only what has it in its name or its value, with the sections around it |
+| FILE-63 | Open `pnpm-lock.yaml` of this repository on a phone, open everything, and scroll | It is quick, every value has the width of the screen, and a line at the top says where you are |
+| FILE-64 | `nbk do /booking/settings.toml`, and then `nbk do /booking/settings.toml set_value at=/nope value=1` | What `set_value` takes, and then the names that are there |
 
 ## Logs
 
@@ -89,6 +108,10 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-48 | Open a file in the archive and press the arrow down at the top | That file is downloaded, and not the archive |
 | FILE-49 | Pack a film of some hundred MB: `zip film.zip film.mp4`. Put it in a folder, open it, open the film and drag its bar to the end | It starts within a second or two, and goes on from where you let go |
 | FILE-50 | `zip -r all.zip` a folder that has a `.zip` or a `.log.gz` in it. Open them in there | An archive in an archive opens the same way, and a log is at its end |
+| FILE-51 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
+| FILE-52 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
+| FILE-53 | Change `HOST` to `two words`, then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
+| FILE-54 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
 | FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |

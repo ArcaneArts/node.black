@@ -6,14 +6,29 @@ use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 use std::time::Duration;
 
+/// Opens a file for this program and no other one, which is the rule for a store
+/// anyway.
+///
+/// SQLite then keeps the index of the log in ordinary memory. Otherwise that is a
+/// file that is mapped, and if the disk goes away, the system ends the whole
+/// program the next time anybody looks at it, without a word. This way it is an
+/// error like any other. <https://www.sqlite.org/vfs.html#standard_unix_vfses>
+fn open_alone(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection> {
+    match cfg!(unix) {
+        true => Connection::open_with_flags_and_vfs(path, flags, "unix-excl"),
+        false => Connection::open_with_flags(path, flags),
+    }
+}
+
 /// The only place that opens a SQLite file. Changes nothing in it yet, not
 /// even by closing it again.
 pub(super) fn open(path: &Path, missing: IfMissing) -> Result<Connection> {
+    super::ours::check(path)?;
     let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     if missing == IfMissing::Make {
         flags |= OpenFlags::SQLITE_OPEN_CREATE;
     }
-    let conn = Connection::open_with_flags(path, flags).map_err(|e| {
+    let conn = open_alone(path, flags).map_err(|e| {
         let cannot = e.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen);
         if cannot && !path.exists() {
             let file = path.display().to_string();

@@ -1,15 +1,18 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
-import { type AppProps, go, replace, Start } from '@node-black/app';
-import { openCommandBar, say } from '@node-black/ui';
+import { type AppProps, browserTab, go, replace, Start } from '@node-black/app';
+import { beDiscreet, openCommandBar, say, type Worn } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { StrictMode, useMemo, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DRIVERS } from '../../web/src/drivers.ts';
 import { closeOnBack, swipeBack } from './back.ts';
+import { First, isFirst } from './first.tsx';
+import { heldDevice } from './held.ts';
 import { type About, about, isPhone, onArrived, phone } from './phone.ts';
 import { afterSignIn, keepShared } from './shared.tsx';
-import { type Place, placeNow, shellAuth, Where } from './start.tsx';
+import { Address, type Found, type Place, placeNow, shellAuth } from './start.tsx';
 import { shellWire } from './wire.ts';
 
 const here = await about();
@@ -41,13 +44,22 @@ async function follow(link: string) {
 }
 
 const auth = shellAuth();
+/** Only the app with everything in it, on a computer, has the engine and folders on the disk. */
+const hasFolders = !isPhone(here) && !here.only;
+const device = hasFolders ? heldDevice({ disk: true }) : browserTab();
 
 void afterSignIn(wire);
+
+/** What the phone draws itself: its bars, and whatever is there before the page. */
+const onWear = (worn: Worn) => { if (isPhone(here)) void phone.look(worn).catch(() => {}); };
 
 /** What only a phone has: the other apps beside this one, its notices, and the
  * number on the icon. */
 function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' | 'onWaiting'> {
   if (!isPhone(here)) return {};
+  // Passwords are gone from the clipboard after a minute, and an open vault is in no
+  // picture of the screen.
+  beDiscreet({ copy: phone.copySecret, cover: (on) => void phone.cover(on).catch(() => {}) });
   return {
     tells: { may: phone.mayTell, ask: phone.askToTell },
     ...(here.only && {
@@ -61,16 +73,26 @@ function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' 
   };
 }
 
-function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
+/** Where somebody goes on, after an invitation or a link that signs them in. */
+const after = ({ invite, code }: Found) => (invite ? `/invite/${encodeURIComponent(invite)}` : code ? `/in/${encodeURIComponent(code)}` : '/');
+
+function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<typeof placeNow>>; asks: boolean }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
+  const [first, setFirst] = useState(asks);
+  useEffect(() => {
+    if (!hasFolders) return;
+    const stops = [listen('signed-in', () => void isFirst().then(setFirst)), listen('signed-out', () => setFirst(false))];
+    return () => { for (const stop of stops) void stop.then((it) => it()); };
+  }, []);
   const around = useMemo(() => (place ? onPhone(about, new URL(place.address).origin) : {}), [about, place]);
-  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : found.code ? `/in/${encodeURIComponent(found.code)}` : '/'); setPlace(found); }} />;
+  if (!place) return <Address app={about.name} device={device.name} last={last?.address} onFound={(found) => { replace(after(found)); setPlace(found); }} />;
+  if (first) return <First wire={wire} device={device.name} onDone={() => setFirst(false)} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
-  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} {...around} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+  return <Start key={place.address} wire={wire} auth={auth} device={device} origin={origin} share={share} onWear={onWear} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} {...around} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} /></StrictMode>);
+if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} asks={hasFolders && (await isFirst())} /></StrictMode>);

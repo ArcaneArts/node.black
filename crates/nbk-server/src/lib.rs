@@ -12,6 +12,7 @@
 //!   passwords.
 //! - `beside` lets a phone sign in the device next to it.
 //! - `protocols` lets in Git and calendar apps, with a key for each.
+//! - `ssh` passes on what nodes answer over SSH, such as Git.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
 //! - `programs` lets in the ones that dial in and stand for a node, such as a
@@ -21,6 +22,7 @@
 //! - `open` shows one thing to anybody who has the link, and `strangers` limits
 //!   how much they can send with one.
 //! - `guard` slows down guessing.
+//! - `relay` passes calls on between people in different networks.
 //! - `crowd` decides who leaves when too many are connected.
 //! - `left` takes the rest of a request that was answered early.
 
@@ -46,9 +48,11 @@ mod passkeys;
 mod picture;
 mod programs;
 mod protocols;
+mod relay;
 mod reply;
 mod serve;
 mod sign_in;
+mod ssh;
 mod strangers;
 mod texts;
 mod uploads;
@@ -60,7 +64,9 @@ pub use door::{Door, Settings};
 pub use input::{needs_some as needs_input, read_input};
 pub use picture::for_a_terminal as picture_for_a_terminal;
 pub use programs::{Opened, Programs};
+pub use relay::Relay;
 pub use serve::{serve, serve_and_tell};
+pub use ssh::{HostKey, ssh};
 pub use web::Web;
 
 /// Does something that waits for the disk or the processor, on a thread that

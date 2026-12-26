@@ -2,6 +2,7 @@
 
 use crate::settings::{EVERYBODY, Settings};
 use crate::{Home, Result};
+use nbk_link::words::jobs::Ask;
 use nbk_link::words::{Facts, Gives, Open, Who, what};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -28,6 +29,8 @@ pub struct Allowed {
     pub settings: Settings,
     /// Whether they may run commands without a container.
     pub commands: bool,
+    /// Whether nothing is hidden from them in a terminal.
+    pub full: bool,
 }
 
 /// How somebody is shown who asked.
@@ -74,9 +77,10 @@ impl Rules {
     /// Remembers who somebody is before they first ask, such as whoever let this
     /// computer in.
     pub fn knows(&self, who: &Who) -> Result<()> {
-        let mut now = self.now();
-        now.people.insert(who.handle.to_lowercase(), who.id.clone());
-        self.home.set_people(&now.people)
+        let handle = who.handle.to_lowercase();
+        let bound = self.home.remember(&handle, &who.id)?;
+        self.now().people.insert(handle, bound);
+        Ok(())
     }
 
     /// Whether somebody is on a list. A handle can be given to somebody else, and
@@ -92,19 +96,22 @@ impl Rules {
         if !list.iter().any(|one| one.to_lowercase() == handle) {
             return Ok(false);
         }
-        match now.people.get(&handle) {
-            Some(known) if *known == who.id => Ok(true),
-            Some(_) => Err(format!(
+        // The one we already know is ours needs no file. Otherwise the file decides,
+        // so that two parts of the program agree and a reused handle is refused.
+        if now.people.get(&handle) == Some(&who.id) {
+            return Ok(true);
+        }
+        let bound = home.remember(&handle, &who.id)?;
+        now.people.insert(handle, bound.clone());
+        if bound == who.id {
+            Ok(true)
+        } else {
+            Err(format!(
                 "{} was somebody else here before. If this is right, put {} in the settings of \
                  this computer",
                 called(who),
                 nbk_link::words::tidy(&who.id)
-            )),
-            None => {
-                now.people.insert(handle, who.id.clone());
-                home.set_people(&now.people)?;
-                Ok(true)
-            }
+            ))
         }
     }
 
@@ -112,6 +119,22 @@ impl Rules {
     /// them to read.
     pub fn may(&self, open: &Open) -> Result<Allowed> {
         let mut now = self.now();
+        // Ending a job this computer already has only stops work, never starts or
+        // shows any. The server sends it with no avatar, and it has to go through
+        // even while the settings have a mistake, or a job could run twice.
+        if open.what == what::JOBS
+            && matches!(
+                serde_json::from_value::<Ask>(open.ask.clone()),
+                Ok(Ask::Drop { .. })
+            )
+        {
+            let settings = now.settings.clone().unwrap_or_default();
+            return Ok(Allowed {
+                settings,
+                commands: false,
+                full: false,
+            });
+        }
         let settings = match &now.settings {
             Ok(settings) => settings.clone(),
             // What is wrong is for whoever sits here, and has paths in it.
@@ -134,7 +157,13 @@ impl Rules {
         }
         let commands = open.what == what::JOBS
             && Self::is_on(&mut now, &self.home, &settings.jobs.commands, &open.who)?;
-        Ok(Allowed { settings, commands })
+        let full = open.what == what::TERMINAL
+            && Self::is_on(&mut now, &self.home, &settings.terminal.full, &open.who)?;
+        Ok(Allowed {
+            settings,
+            commands,
+            full,
+        })
     }
 
     /// What is told to the server, for people to see.

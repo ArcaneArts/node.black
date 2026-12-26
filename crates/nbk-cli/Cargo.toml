@@ -17,6 +17,7 @@ base64 = "0.23.1"
 bytes = "1"
 clap = { version = "4.6.10", default-features = false, features = ["derive", "env", "error-context", "help", "std", "suggestions", "usage"] }
 clap_complete = "4.6.12"
+crossterm = { version = "0.29.0", default-features = false, features = ["windows"] }
 getrandom.workspace = true
 if-addrs = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
@@ -29,13 +30,17 @@ nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
+nbk-vault = { path = "../../drivers/vault" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
+nbk-hands.workspace = true
 nbk-import.workspace = true
+nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-mount = { path = "../../drivers/mount" }
 nbk-notes = { path = "../../drivers/notes" }
 nbk-reach.workspace = true
 nbk-remote.workspace = true
@@ -65,7 +70,9 @@ rustix = { workspace = true, features = ["system"] }
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
+nbk-checkout.workspace = true
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
+portable-pty = "0.9.0"
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true
 tokio-tungstenite = "0.29.0"

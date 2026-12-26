@@ -8,14 +8,15 @@
 
 use crate::hold;
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, ErrorCode, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -101,13 +102,15 @@ CREATE TABLE failed (
   PRIMARY KEY (num, part, owner)
 ) STRICT, WITHOUT ROWID;
 
--- What each user opened, and how much that counts. Read only for that user.
+-- What each user opened, how much that counts, and when they were last there
+-- themselves, or 0. Read only for that user.
 CREATE TABLE used (
   user  TEXT NOT NULL,
   num   INTEGER NOT NULL,
   part  TEXT NOT NULL,
   score REAL NOT NULL,
   last  INTEGER NOT NULL,
+  been  INTEGER NOT NULL,
   PRIMARY KEY (user, num, part)
 ) STRICT, WITHOUT ROWID;
 
@@ -182,6 +185,8 @@ impl From<Fault> for nbk_core::Error {
 /// The open file: one connection that writes and a few that read.
 pub(crate) struct Db {
     path: PathBuf,
+    /// The folder it is in, open from the start. Windows opens no folders.
+    folder: Option<File>,
     writer: Mutex<Connection>,
     idle: Mutex<Vec<Connection>>,
 }
@@ -221,8 +226,10 @@ impl Db {
         // index, because the pages it changes are all over the file. Done after
         // 64 MB and not after 4, each page is copied far less often.
         let _: i64 = conn.query_row("PRAGMA wal_autocheckpoint = 16000", (), |row| row.get(0))?;
+        let folder = path.parent().and_then(|folder| File::open(folder).ok());
         Ok(Self {
             path: path.to_owned(),
+            folder,
             writer: Mutex::new(conn),
             idle: Mutex::default(),
         })
@@ -256,6 +263,7 @@ impl Db {
 
     /// Looks at everything as it is at one moment.
     pub fn read<T>(&self, look: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        self.is_on_its_disk()?;
         let idle = hold(&self.idle).pop();
         let mut conn = match idle {
             Some(conn) => conn,
@@ -270,10 +278,32 @@ impl Db {
         }
         Ok(seen)
     }
+
+    /// If the disk was pulled out, nothing is read here any more, also once it is
+    /// back. SQLite would go on with what it remembers of the file, and another
+    /// computer may have changed that. See `ours.rs` in the store.
+    fn is_on_its_disk(&self) -> Result<()> {
+        match self.folder.as_ref().map(File::metadata) {
+            Some(Err(e)) => Err(Fault::Broken(format!(
+                "the search index is on a disk that is or was gone: {e}"
+            ))),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// For this program and no other one. The index of the log is then in ordinary
+/// memory and not in a mapped file, which would end the whole program if the disk
+/// went away.
+fn open_alone(path: &Path) -> rusqlite::Result<Connection> {
+    match cfg!(unix) {
+        true => Connection::open_with_flags_and_vfs(path, OpenFlags::default(), "unix-excl"),
+        false => Connection::open(path),
+    }
 }
 
 fn connect(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
+    let conn = open_alone(path)?;
     conn.busy_timeout(Duration::from_secs(10))?;
     let mode: String = conn.pragma_update_and_check(None, "journal_mode", "wal", |r| r.get(0))?;
     if mode != "wal" {

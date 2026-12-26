@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 nbk-driver.workspace = true
+nbk-workflow.workspace = true
 flate2 = "1.1.9"
 # Reading objects and refs without starting a program for each. The parts of
 # gitoxide that do this, and not `gix` itself, which brings a good deal more.
@@ -34,6 +35,7 @@ rustix = { workspace = true, features = ["event", "fs", "process"] }
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
 nbk-files = { path = "../files" }
+nbk-safe.workspace = true
 nbk-store.workspace = true
 nbk-tree.workspace = true
 nbk-tree-test.workspace = true

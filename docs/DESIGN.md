@@ -2,7 +2,7 @@
 
 Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [ELSEWHERE.md](ELSEWHERE.md) for folders on another server, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [VAULT.md](VAULT.md) for vaults and what is encrypted end to end, [ELSEWHERE.md](ELSEWHERE.md) for folders on another server, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -106,6 +106,12 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 **What somebody chose for themselves**, such as their colors or how they like to open a format, is a set of small values by name. It goes with the account, so every device has it, and nobody else sees it: it is in no history, no list of changes and no log. An AI or a script with everything the account has can read and change it, like the person. One that was given some folders cannot, because a choice can name things outside of them. Each name is a choice of its own. A device that had no connection says how long ago each was made, so for the same name the later one stays, whoever arrives first. `get_choices` and `set_choices` are the operations, and `useChoice` is the hook for a screen. Quiet hours, the time zone and the name are not among them: the server itself goes by those, or others see them.
 
+An Admin of everything can choose what holds for whoever chose nothing, with `set_defaults`. So far that is the hue of the accent and of the surfaces, and never light, dark or contrast. A person's own choice wins. Taking it back leaves the default, so later changes of that reach them again. The default is a setting of the top: it is in the history there, and undo takes it back.
+
+**What is pinned and where somebody was lately** goes with the account as well. A pin is a choice called `pins/` and the ID of the node, with a number for its place. So two devices without a connection can each pin something, and moving one changes only that one. The sidebar asks for the nodes themselves, as that person. So a new name is there at once, and what was closed to them is gone, with its name.
+
+`suggest` with nothing typed is where somebody was, the latest first. A screen says so with `visit`, once somebody has stayed for a moment. Reading alone does not say it: a chat reads the pictures in it, "Always synced" reads whole folders, and the calendar looks at every calendar there is. What was only read comes after all of the places. A visit is in no log, and nobody else can see it. What an AI opens on somebody's account does not count.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -199,13 +205,14 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `call_all`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, `call` uses an action, and `call_all` several in one step: all or none. |
 | `read_export`, `imports`, `run_import`, `stop_import` | Bring in what another service gave somebody. [IMPORT.md](IMPORT.md) says what comes over. |
-| `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
+| `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared`, `given` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told. `kinds` asks for the notices about some kinds of node, and marks only those as seen |
-| `get_choices`, `set_choices` | What somebody chose for themselves, on all of their devices |
+| `get_choices`, `set_choices`, `set_defaults` | What somebody chose for themselves, on all of their devices, and what holds for whoever chose nothing |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
+| `visit` | Remember where somebody was, for what is recent |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 
 - An operation is about a ref or a path. Both work everywhere.
@@ -378,7 +385,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do. Meanwhile you cannot connect anything to their account, and what you look at does not count as seen by them.
 - **Being Admin of a person's folder is not being that person.** Only they connect something to their account. An avatar's Admins do that for it, and what one of them connected stops when they are not its Admin any more.
 - **A connection never makes a larger one.** What has only some folders cannot connect anything, and what a key that ends makes ends with it. What has only Read changes nothing at all, also not what is its owner's own: it does not vote, draft, or mark anything as read.
-- **An AI with some folders** hears of what is in those: notices, the list of what you opened, and what you did elsewhere under the same request ID.
+- **An AI with some folders** hears of what is in those: notices, the list of what you opened, and what you did elsewhere under the same request ID. A notice from before something came to one of them stays out, because it says what that was called then.
 - **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
 - **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
@@ -482,6 +489,17 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 - **Whoever runs the server** can let anybody back in with `nbk serve --let-in dana`. They can read everything on it anyway. If nobody who is Admin of everything can sign in, `nbk serve` prints such a link by itself.
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
 - Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
+
+**An SSH key is a connection too.** You add the public half to your account with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
+
+- The public half is no secret. It never lets anybody in by itself, only the proof that somebody has the other half.
+- There is no shell, no files and no forwarding. A command is the name of a protocol and the path of a node: `git clone ssh://git@example.org:4722/team/code`.
+- Something you cannot open and something that is not there give the same answer.
+- The server makes its own key the first time. It shows the fingerprint at every start, and to everybody who is signed in, where they copy the address: `me` has it as well. So whoever connects for the first time can compare.
+- It is one more door to the same rooms. A push over SSH and one over HTTPS go through the same checks, and what somebody may do is asked again right before a branch moves. Whoever is cut off in the middle of a push changes nothing.
+- Such a key is never a way in for an AI. That is MCP.
+- **Strangers get little.** Somebody who has not signed in gets 30 seconds and may send 64 KB. They count in the same crowd as everybody on the web, with 10 from one network. SSH has two threads of its own, so whatever happens there does not slow down anything else. Whoever is signed in and runs nothing for ten minutes is let go.
+- Only current algorithms: ML-KEM or X25519 to agree on a key, Ed25519 for the server, AES or ChaCha20, and no SHA-1.
 
 **The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
@@ -634,6 +652,12 @@ Whoever wants to save joins a queue for that file. If nobody is saving, they tak
 
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
+**When the disk goes away.** A cable is pulled, or somebody ejects the wrong disk. The files that were open are then of no use any more, also once the disk is back. SQLite says that a database is damaged, or gives other errors that would send somebody looking in the wrong place. So after an error from the disk, the store really writes something to the one file it has open from start to end. If that fails, or that file is not at its place any more, the disk is gone. Everybody who asks hears "the disk of this server is not answering", which devices take as a reason to try again later and not to remove anything. The log says it once. Nothing that runs by itself tries anything until the disk is back. Then `nbk serve` starts itself again, because only that opens the files anew.
+
+SQLite usually keeps the index of its log in a file that is mapped into memory. Touching that after the disk is gone makes the system end the program, with no word to anybody. So the store, the search index and the log of who used which program are opened [for one program alone](https://www.sqlite.org/vfs.html#standard_unix_vfses), which keeps that index in ordinary memory. Only one program may have them open anyway. This also means that nobody can look into them with `sqlite3` while the server runs.
+
+SQLite knows a file by the number of its disk and its own number on it. Everything in one program that has the same numbers shares one index of the log. On macOS a disk that comes back can have the same number, and so can the next disk that is put in. So as long as anything from before is open, SQLite reads the file with an index that may be wrong by now, because another computer can have used the disk in the meantime. We tried it: the old server said that a page did not exist, and it did. That is why [a store that lost its disk](../crates/nbk-store/src/db/ours.rs) opens no database any more, and the search reads none. It asks the file with the lock, which has been open from the start and never answers again once its disk was gone. A server that starts after a power cut remembers nothing, so none of this concerns it.
+
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
 
 Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
@@ -674,6 +698,8 @@ What the central database alone had is lost with it: the tree as it was, access,
 
 **One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
 
+Still does not mean that nobody pushes, because Git does not wait for us. A push adds its commits first and moves the branch last. So whoever reads the branches first and the commits last finds every commit a branch leads to. The driver says [which names come last](../crates/nbk-driver/src/manifest.rs), and that counts in every folder below as well: everybody's unfinished work is a repository of its own inside the shared one.
+
 Databases are read page by page through SQLite and never as files. Some pages are only in the log, and [closing a file drops the locks](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_) this program has on it.
 
 **Only what is new.** Everything is cut into pieces: 16 KB of a database, a whole blob, or 1 MB of a longer one. A piece is named by what is in it, so it is there once however many states have it. Many pieces go into one file of about 8 MB. A state lists its pieces and is written last. If the program dies before that, there are pieces nobody needs, and the next backup uses them.
@@ -685,9 +711,12 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 | If this happens | Then |
 | --- | --- |
 | The program dies or the disk is pulled out while a backup is made | Every state from before is as good as it was |
+| The disk with the backup is away for a moment, and back before the backup ends | That backup fails and is made again five minutes later. What could not be written there is never taken for something that is gone here. |
+| The disk with the organization goes away while a backup is made | There is no new state. Otherwise it would say that everything is damaged. |
 | It dies while restoring | What is there cannot be opened, and has to be removed before the next try |
 | A part of the backup is damaged | What was in it is copied again with the next backup, as far as the organization still has it. `nbk backup check --all` reads every byte to find that. |
 | It is damaged, and the organization is gone | Everything else is restored. A damaged database comes from the nearest state that has it whole. It says what is lost, by name. |
+| Something was lost before the backup was made | The state remembers that, and both `nbk backup check` and `nbk restore` say it. After restoring, everything that the organization mentions is looked for once more, and what is not there is listed by name, whatever the reason. |
 | A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
 | The backup does not work for an hour | They get one notice, and no other until it has worked again |
 
@@ -719,6 +748,10 @@ Private means everything that is not certainly public: this computer, also under
 
 It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
 
+**Proof instead of a secret.** Some protocols never send the secret and want something signed with it. The core signs, with the same rule: only for a server that the secret belongs to, because whoever has the signature can use it there. The driver gets the signature and not the secret.
+
+**Over SSH.** The core signs in, with a password or a private key, and the driver gets one channel, such as the one for SFTP. The server shows its key first. It is kept from the first time on, and with another one nothing secret is sent. That first time, nobody checks it, as with every program that uses SSH, unless somebody typed the key they expect.
+
 **Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
 
 One kind of connection believes everybody: `Tls::Open`, for mail to the server of a stranger. Few of those can prove who they are, and it would go out in the open otherwise. No secret goes out on it, encrypted or not.
@@ -741,6 +774,7 @@ Killing a program does not imitate losing power, because the operating system st
 | The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
 | A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
 | What comes back from a backup is what was there | Proven by reading everything on both sides: every node, record, version, history, secret, notice and file, compared by hash. Also for a backup made while four writers were at work and nodes came and went, and with the real program killed in the middle of either. |
+| Every backup of a busy organization is whole | Proven with all of the demo while people write, upload, push, throw away, delete for good and take back. Each state is restored onto an empty place. Every database is checked, all contents are read, Git checks every repository, and everything that was confirmed before the backup is there. With real Git also while three people push to the shared repository and to their own unfinished work. |
 | A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
 | A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
@@ -748,6 +782,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
 | Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
+| A disk that is taken away confirms nothing, and nothing looks deleted | Proven on macOS with a small disk that is detached by force under an open store, and under a server. Every read gives what it gave before or an error about the disk. Once the disk is back and the store is opened again, all of it is there. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | A store that is being filled is refused or whole, wherever the program is killed | Proven, at every step of finishing it and at some before. That it is flushed before its mark goes is proven for the order of our own steps. |
@@ -775,7 +810,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted.*
+*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted, and [vaults](VAULT.md). What is in a vault is sealed on the disk, and can be encrypted end to end.*
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
@@ -934,8 +969,20 @@ Copying a `.git` folder between computers can corrupt it, and Git's own document
 - **"Always sync"** makes a normal checkout in an ordinary folder. Every Git tool and editor works.
 - **History** arrives by itself. New branches and commits are fetched in the background with Git's own transfer.
 - **Shared branches** change only when you push. Nothing half finished reaches other people.
-- **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there.
+- **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there. *The saving is there. The button is not.*
 - **Ignored files stay put.** Build output and files such as `.env` never leave the computer.
+
+**Where a checkout is.** In a folder that is kept in step, a repository is a checkout in its place and under its name. If either changes, on the server or by hand on the disk, the other side follows. The device decides that, and when there is something to do: when the repository is different, when the connection is back, and about once a minute. It never looks into a checkout and removes nothing in it. That is Git's part, in [`nbk-checkout`](../crates/nbk-checkout/src/lib.rs), which runs the Git that is on the computer.
+
+**What happens in one by itself:**
+
+| | When | And never |
+| --- | --- | --- |
+| The branch you are on moves to where the server has it | It is behind, has no commit of its own, no file is changed, and nothing is going on, such as a merge | When any of that is not so. Then you bring the two together, as always. |
+| What you did not push goes to the server, for you alone | There is a commit or a file that the server does not have | Your index, your branches and your files stay as they are. Of more than 200 MB, nothing is sent. |
+| Your own `git push` finds the key | You are in a checkout that this app made | The key is in no file. Git asks the app for it, and the app takes it from the keychain. |
+
+Deleting a checkout is only about this computer. The repository stays for everybody, and the checkout stays away until somebody wants it here again. When a checkout has to go, because its folder is put away, access is taken or the device is cut off, it only goes if the server has everything in it. One file that Git ignores, something that was put aside, or a commit that somebody threw away and may want back is enough to keep all of it.
 
 Unfinished work goes only between your own computers. That follows Git's rule that a working copy is not safe to share between people who do not fully trust each other.
 
@@ -1009,7 +1056,7 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 - A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
 - Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
 - Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
-- Conflicts can be solved in the browser, while merging or on the branch itself.
+- Conflicts are solved in the browser, on the branch of the pull request. `conflicts` cuts each text into what is settled and what is not, a page of files at a time, and names the two commits it looked at. An answer sends them back as `seen` and `seen_into`, and is refused if either branch has moved, because it may hold whole files. For each path it says what the file becomes, or `take` with `into`, `from` or `both`. `rest` is the same for every file it does not name, so thousands of conflicts are one short answer.
 
 **Releases** are a tag with a page and files to download. The tag of a release stays where it is. The text can start from the titles of what was merged since the last one.
 
@@ -1019,7 +1066,7 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
-Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
+Running CI needs somewhere to run code, and that is every [computer](COMPUTERS.md#workflows) that joined. A repository reads the workflows that were written for GitHub Actions. It can also mirror to GitHub and use the CI there.
 
 Anyone who can clone a repository has all of it. We cannot hide one folder inside it.
 
@@ -1209,6 +1256,7 @@ The right column is the first real target: one operator hosting for people they 
 nbk serve                                              only for this computer
 nbk serve --listen 0.0.0.0:4747                        for everybody on the network
 nbk serve --address https://files.example.org          behind a proxy that does the encryption
+nbk serve --listen-ssh 0.0.0.0:22                      SSH somewhere else than on port 4722, or --no-ssh
 nbk serve --dns 0.0.0.0:53                             also as the name server of the domains in it
 ```
 
@@ -1216,7 +1264,7 @@ nbk serve --dns 0.0.0.0:53                             also as the name server o
 - The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
 - Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
 - `--resolver` asks one name server in place of the one the computer uses, such as one at home.
-- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_LISTEN_SSH`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
@@ -1241,12 +1289,14 @@ crates/
   nbk-cli         The nbk program. `nbk serve` and `nbk sync` exist.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
+  nbk-settings    Changes one value in a file with settings, here and in the browser
 packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  settings        nbk-settings as WebAssembly
   speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite

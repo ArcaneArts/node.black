@@ -90,6 +90,8 @@ export interface Letter {
   invites: boolean;
   bulk: boolean;
   tooBig: boolean;
+  /** Taken from a file: which record says by whom, and from where. */
+  brought: string | undefined;
   /** Why it is among the spam, if our own server put it there. */
   doubt: string | undefined;
 }
@@ -115,6 +117,7 @@ export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
   invites: yes(record, 'invites'),
   bulk: yes(record, 'bulk'),
   tooBig: yes(record, 'too_big'),
+  brought: text(record, 'brought') || undefined,
   doubt: text(record, 'doubt') || undefined,
 });
 

@@ -2,6 +2,7 @@
 //! it prints.
 
 mod automations;
+mod backup;
 mod day;
 mod git;
 mod import;

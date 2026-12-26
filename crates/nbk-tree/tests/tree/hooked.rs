@@ -62,6 +62,9 @@ impl Storage for Hooked {
         self.hooks.after_save.now();
         saved
     }
+    fn disk(&self) -> DiskIs {
+        self.store.disk()
+    }
     fn edit(&self, edit: Edit) -> Result<Saved> {
         self.store.edit(edit)
     }
@@ -242,6 +245,12 @@ impl Storage for Hooked {
     }
     fn secrets(&self, node: &str) -> Result<Vec<String>> {
         self.store.secrets(node)
+    }
+    fn seal(&self, node: &str, about: &str, secret: &Secret) -> Result<Vec<u8>> {
+        self.store.seal(node, about, secret)
+    }
+    fn unseal(&self, node: &str, about: &str, sealed: &[u8]) -> Result<Secret> {
+        self.store.unseal(node, about, sealed)
     }
     fn folder(&self, node: &str) -> Result<PathBuf> {
         self.store.folder(node)

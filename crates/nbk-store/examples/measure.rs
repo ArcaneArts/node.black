@@ -107,6 +107,7 @@ fn create(id: String, parent: Option<String>, name: String, kind: Arc<Kind>) -> 
         also: vec![],
         said: vec![],
         tell: vec![],
+        dated: None,
     }
 }
 

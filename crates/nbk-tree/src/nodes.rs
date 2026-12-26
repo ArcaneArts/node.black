@@ -187,7 +187,7 @@ impl Inner {
     }
 
     /// Something a driver lists, as an entry.
-    fn thing(&self, me: &Me, at: &Found, thing: Thing) -> Entry {
+    pub fn thing(&self, me: &Me, at: &Found, thing: Thing) -> Entry {
         let name = thing.path.rsplit('/').next().unwrap_or_default().to_owned();
         let mut above = self.entry(me, &at.place, &at.entry).above;
         above.push(at.place.crumb());
@@ -519,6 +519,8 @@ impl Inner {
             also,
             said: vec![said("_made", "added it")],
             tell,
+            // Nothing can have been changed in a time to come.
+            dated: ask.dated.map(|at| at.clamp(0, by.at)),
         });
         let made = made.map_err(|e| self.wrong(e))?;
         if known.kind.elsewhere {
@@ -575,6 +577,7 @@ impl Inner {
             also: vec![],
             said: vec![said("_made", "added it")],
             tell: vec![],
+            dated: None,
         });
         let made = made.map_err(|e| self.wrong(e))?;
         drop(along);
@@ -626,6 +629,7 @@ impl Inner {
         kind: &str,
         also: Vec<To>,
         by: &By,
+        dated: Option<Time>,
     ) -> Result<NodeId> {
         check_name(name)?;
         let kind = match kind {
@@ -643,6 +647,7 @@ impl Inner {
             also,
             said: vec![said("_made", "added it")],
             tell: vec![],
+            dated: dated.map(|at| at.clamp(0, by.at)),
         });
         let made = made.map_err(|e| self.wrong(e))?;
         self.tell();
@@ -659,7 +664,7 @@ impl Inner {
         let name = ask.name.unwrap_or_else(|| to.entry.name.clone());
         let name = self.name_in(&folder.place.id, &name, ask.rename, None)?;
         let also = vec![To::Link(Some(to.at().to_string()))];
-        let id = self.make_plain(&folder.place.id, &name, LINK, also, by)?;
+        let id = self.make_plain(&folder.place.id, &name, LINK, also, by, ask.dated)?;
         drop(along);
         self.entry_now(me, &id)
     }

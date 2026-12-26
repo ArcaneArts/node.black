@@ -24,6 +24,10 @@ pub struct Inside {
     count: u64,
     /// It does not answer at all.
     pub down: bool,
+    /// Somebody changed the password.
+    pub locked: bool,
+    /// So long it takes until an answer arrives that was made at once.
+    pub slow: Duration,
     /// It takes the question and never answers.
     pub hangs: bool,
     /// It does what it is told, and the answer gets lost. So many times.
@@ -38,6 +42,17 @@ pub struct Inside {
     pub page: usize,
     pub reads: usize,
     pub lists: usize,
+    /// How often somebody asked about one thing.
+    pub looks: usize,
+    /// Other names that lead to the same thing, though no list has them: `work.` is
+    /// `work` for Windows.
+    pub also: BTreeMap<String, String>,
+    /// When some files were written, if that matters.
+    pub times: BTreeMap<String, i64>,
+    /// A folder whose list comes back empty although everything is there.
+    pub blank: Option<String>,
+    /// Sends one page after the other with nothing in it.
+    pub endless: bool,
     /// Every text that was ever in here.
     pub ever: BTreeSet<String>,
     /// Every text that node.black replaced or removed.
@@ -105,14 +120,29 @@ impl Inside {
         }
     }
 
+    /// The path that the server takes this one for.
+    fn real(&self, at: &str) -> String {
+        for (other, name) in &self.also {
+            match at.strip_prefix(other.as_str()) {
+                Some("") => return name.clone(),
+                Some(rest) if rest.starts_with('/') => return format!("{name}{rest}"),
+                _ => {}
+            }
+        }
+        at.to_owned()
+    }
+
     fn there(&self, path: &str) -> Option<There> {
         let name = path.rsplit('/').next().unwrap_or_default();
-        let it = self.things.get(path)?;
+        let it = self.things.get(&self.real(path))?;
         Some(There {
             name: name.into(),
             file: it.as_ref().map(|(bytes, version)| FileThere {
                 bytes: bytes.len() as u64,
-                changed: Some(1_700_000_000_000 + *version as i64 * 1000),
+                changed: Some(match self.times.get(path) {
+                    Some(at) => *at,
+                    None => 1_700_000_000_000 + *version as i64 * 1000,
+                }),
                 version: format!("v{version}"),
             }),
         })
@@ -167,6 +197,10 @@ async fn knock(shed: &Shed) -> Did<()> {
     let hangs = shed.now().hangs;
     if hangs {
         tokio::time::sleep(Duration::from_secs(3600)).await;
+    }
+    if shed.now().locked {
+        let why = "shed.secret.example.org does not know this password";
+        return Err(Error::bad_input("password", why));
     }
     match shed.now().down {
         true => Err(Error::unavailable("shed.secret.example.org")),
@@ -247,33 +281,55 @@ impl Elsewhere for Sheds {
     }
 
     async fn list(&self, cx: &Cx, at: &str, next: Option<&str>) -> Did<Listed> {
-        let shed = enter(cx).await?;
-        let mut shed = shed.now();
-        shed.lists += 1;
-        if !shed.has_folder(at) {
-            return Err(Error::not_found("the folder"));
-        }
-        let below = match at {
-            "" => String::new(),
-            at => format!("{at}/"),
+        let its = enter(cx).await?;
+        let (listed, slow) = {
+            let mut shed = its.now();
+            shed.lists += 1;
+            if shed.endless {
+                let next = Some(format!("{}", shed.lists));
+                return Ok(Listed {
+                    next,
+                    ..Listed::default()
+                });
+            }
+            if shed.blank.as_deref() == Some(at) {
+                return Ok(Listed::default());
+            }
+            let at = &*shed.real(at);
+            if !shed.has_folder(at) {
+                return Err(Error::not_found("the folder"));
+            }
+            let below = match at {
+                "" => String::new(),
+                at => format!("{at}/"),
+            };
+            let inside = |path: &&String| {
+                let rest = path.strip_prefix(&below);
+                rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+            };
+            let all = shed.things.keys().filter(inside);
+            let rest = all.filter(|path| next.is_none_or(|next| path.as_str() > next));
+            let page: Vec<_> = rest.take(shed.page).cloned().collect();
+            let listed = Listed {
+                next: page.last().filter(|_| page.len() == shed.page).cloned(),
+                things: page.iter().filter_map(|path| shed.there(path)).collect(),
+                unsure: vec![],
+            };
+            (listed, shed.slow)
         };
-        let inside = |path: &&String| {
-            let rest = path.strip_prefix(&below);
-            rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
-        };
-        let all = shed.things.keys().filter(inside);
-        let rest = all.filter(|path| next.is_none_or(|next| path.as_str() > next));
-        let page: Vec<_> = rest.take(shed.page).cloned().collect();
-        Ok(Listed {
-            next: page.last().filter(|_| page.len() == shed.page).cloned(),
-            things: page.iter().filter_map(|path| shed.there(path)).collect(),
-        })
+        tokio::time::sleep(slow).await;
+        Ok(listed)
     }
 
     async fn look(&self, cx: &Cx, at: &str) -> Did<Option<There>> {
-        let shed = enter(cx).await?;
-        let shed = shed.now();
-        Ok(shed.there(at))
+        let its = enter(cx).await?;
+        let (there, slow) = {
+            let mut shed = its.now();
+            shed.looks += 1;
+            (shed.there(at), shed.slow)
+        };
+        tokio::time::sleep(slow).await;
+        Ok(there)
     }
 
     async fn read(&self, cx: &Cx, at: &str, version: &str, from: u64) -> Did<Body> {
@@ -285,7 +341,7 @@ impl Elsewhere for Sheds {
             .keeps
             .as_ref()
             .and_then(|all| all.get(&(at.to_owned(), number)));
-        let bytes = match (kept, shed.things.get(at)) {
+        let bytes = match (kept, shed.things.get(&shed.real(at))) {
             (Some(bytes), _) => bytes.clone(),
             (None, Some(Some((bytes, now)))) if *now == number => bytes.clone(),
             (None, Some(Some(_))) => return Err(Error::conflict("the file")),
@@ -333,7 +389,7 @@ impl Elsewhere for Sheds {
         if !shed.has_folder(at.rsplit_once('/').map_or("", |(folder, _)| folder)) {
             return Err(Error::not_found("the folder"));
         }
-        match shed.things.get(at) {
+        match shed.things.get(&shed.real(at)) {
             Some(Some(_)) => return Err(Error::conflict("the folder")),
             Some(None) => {}
             None => shed.folder(at),

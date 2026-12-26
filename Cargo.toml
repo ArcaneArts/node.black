@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "drivers/*"]
+members = ["crates/*", "drivers/*", "packages/settings/wasm"]
 
 [workspace.package]
 version = "0.0.0"
@@ -11,13 +11,16 @@ repository = "https://github.com/ArcaneArts/node.black"
 publish = false
 
 [workspace.dependencies]
+nbk-checkout = { path = "crates/nbk-checkout" }
 nbk-core = { path = "crates/nbk-core" }
 nbk-demo = { path = "crates/nbk-demo" }
 nbk-dial = { path = "crates/nbk-dial" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
+nbk-hands = { path = "crates/nbk-hands" }
 nbk-import = { path = "crates/nbk-import" }
+nbk-jobs = { path = "crates/nbk-jobs" }
 nbk-link = { path = "crates/nbk-link" }
 nbk-live = { path = "crates/nbk-live" }
 nbk-reach = { path = "crates/nbk-reach" }
@@ -25,11 +28,13 @@ nbk-remote = { path = "crates/nbk-remote" }
 nbk-safe = { path = "crates/nbk-safe" }
 nbk-search = { path = "crates/nbk-search" }
 nbk-server = { path = "crates/nbk-server" }
+nbk-settings = { path = "crates/nbk-settings" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-sync = { path = "crates/nbk-sync" }
 nbk-tree = { path = "crates/nbk-tree" }
 nbk-tree-test = { path = "crates/nbk-tree-test" }
 nbk-worker = { path = "crates/nbk-worker" }
+nbk-workflow = { path = "crates/nbk-workflow" }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 getrandom = "0.4.4"
@@ -93,3 +98,12 @@ opt-level = 1
 [profile.dev.package.mail-parser]
 opt-level = 3
 debug-assertions = false
+
+# What browsers load. A page waits for it, so it is as small as it gets.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

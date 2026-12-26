@@ -32,7 +32,7 @@ export function useImport(file: string): Going {
     const look = async () => {
       try {
         if (!fresh.current) {
-          const known = (await wire.run('imports', {})).find((one) => one.file.ref === file && one.state !== 'failed');
+          const known = (await wire.run('imports', {})).find((one) => [one.file, ...one.with].some((each) => each.ref === file) && one.state !== 'failed' && one.state !== 'ready');
           if (known) return on && setIt(known);
         }
         const found = await wire.run('read_export', { ref: file });

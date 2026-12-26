@@ -3,27 +3,32 @@
 // What each is for is in docs/, one file per group.
 
 // Around the app
-export { Ui, type Theme } from './ui.tsx';
+export { tryColors, Ui } from './ui.tsx';
+export { type Colors, PLAIN, type Shade, shadeOf, type Worn } from './colors.ts';
+export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
 export { type OneApp } from './alone.tsx';
 export { travel } from './travel.ts';
+export { byFinger } from './finger.ts';
 export { useWidth, type Width } from './width.ts';
 
 // A screen
 export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs, WithFoot } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
-export { copyText } from './copy.ts';
+export { beDiscreet, copySecret, copyText, type Discreet } from './copy.ts';
 export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
 
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';
 export { Board, type Card, type Lane } from './board.tsx';
 export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
+export { Printed } from './printed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
 export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
+export { type Cover, Covered, useUnseen } from './covered.tsx';
 export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 
@@ -34,6 +39,7 @@ export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Threa
 export { Poll, type PollOption } from './poll.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
+export { CallBar, CallControls, type Caller, CallStage, Ringing } from './call.tsx';
 export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';
 
 // Do
@@ -44,10 +50,12 @@ export { Dialog, show } from './dialog.tsx';
 export { DropArea } from './drop.tsx';
 
 // Ask
+export { type Setting, Settings, type SettingsProps } from './settings.tsx';
 export { type Field, Form, type Holds, type Value, type Values } from './form.tsx';
 export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
 export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';
 export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type PlaceToPick } from './pick.tsx';
+export { PickColor } from './color.tsx';
 export { type Filter, type FilterOption, Find } from './find.tsx';
 export { Found, type FoundLine } from './found.tsx';
 export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx';

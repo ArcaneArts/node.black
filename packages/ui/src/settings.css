@@ -1,0 +1,91 @@
+/* Many named values under each other. Only what is in sight is drawn, so every
+ * line stands at its own place. */
+.nb-values { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; --step: 20px; }
+.nb-values-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 24px 8px; }
+.nb-values-bar > .nb-finds { flex: 1; padding: 0; }
+.nb-values-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; }
+.nb-values-in { position: relative; max-width: 860px; }
+
+/* Where somebody is, once the name of it has gone out of sight. */
+.nb-values-at { position: absolute; left: 0; right: 14px; z-index: 3; display: flex; align-items: center; height: 32px; padding: 0 24px; background: linear-gradient(var(--ground) 76%, transparent); color: var(--muted); font-size: 13px; }
+.nb-values-at > button { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; }
+.nb-values-at > button:last-of-type { flex-shrink: 0; max-width: 60%; color: var(--text); font-weight: 500; }
+.nb-values-at > i { flex: none; padding: 0 6px; font-style: normal; color: var(--faint); }
+@media (hover: hover) { .nb-values-at > button:hover { color: var(--text); } }
+
+.nb-value { position: absolute; inset: 0 0 auto; padding: 3px 0; --in: calc(var(--level) * var(--step)); }
+.nb-value-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 30px; align-items: start; gap: 0 14px; }
+.nb-value-name { display: flex; gap: 7px; min-width: 0; padding: 9px 0 9px var(--in); line-height: 20px; border-radius: 8px; -webkit-touch-callout: none; }
+.nb-value-name b { min-width: 0; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-value-name small, .nb-value-head small { flex: none; max-width: 50%; line-height: inherit; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-value-name[data-place] b { color: var(--muted); font-variant-numeric: tabular-nums; }
+.nb-value-end { display: flex; align-items: center; height: 38px; }
+.nb-value-end > .nb-act { width: 30px; height: 30px; }
+@media (hover: hover) { .nb-value-end > .nb-act:not([aria-expanded='true'], :focus-visible) { opacity: 0; } .nb-value:hover .nb-value-end > .nb-act { opacity: 1; } }
+
+.nb-value-head { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; height: 36px; padding: 0 8px 0 var(--in); border-radius: 9px; text-align: left; line-height: 20px; }
+.nb-value-head > svg { color: var(--muted); transition: rotate 220ms var(--ease); }
+.nb-value-head[aria-expanded='true'] > svg { rotate: 90deg; }
+.nb-value-head small { padding-left: 4px; }
+.nb-value-head b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .nb-value-head:hover { background: var(--fill-1); } }
+
+.nb-value-holds { min-width: 0; display: grid; gap: 4px; }
+.nb-value-holds > small { color: var(--muted); font-size: 13px; line-height: 18px; padding-bottom: 4px; }
+.nb-value-holds > small[role='alert'] { color: var(--trouble); }
+.nb-value-field { display: flex; align-items: center; min-width: 0; border-radius: 10px; background: var(--fill-1); }
+.nb-value-field:focus-within { box-shadow: 0 0 0 1.5px var(--text); }
+.nb-value-field[data-wrong]:not(:focus-within) { box-shadow: 0 0 0 1.5px var(--trouble); }
+.nb-value-field > input:not([type='color']) { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; outline: none; background: none; }
+.nb-value-field ::placeholder { color: var(--faint); opacity: 1; }
+.nb-value-field[data-number] { max-width: 220px; font-variant-numeric: tabular-nums; }
+.nb-value-field > input[type='color'] { appearance: none; flex: none; width: 24px; height: 24px; margin-left: 8px; padding: 0; border: 0; border-radius: 7px; background: none; box-shadow: 0 0 0 1px var(--fill-3); }
+.nb-value-field > input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.nb-value-field > input[type='color']::-webkit-color-swatch { border: 0; border-radius: 7px; }
+.nb-value-field > input[type='color']::-moz-color-swatch { border: 0; border-radius: 7px; }
+.nb-value-field > input[type='color'] + input { padding-left: 10px; }
+/* The place for one more is quiet, because there is one in every list. */
+.nb-value-field[data-add]:not(:focus-within, :has([data-typed])) { background: none; box-shadow: inset 0 0 0 1px var(--fill-1); }
+@media (hover: hover) { .nb-value-field[data-add]:not(:focus-within):hover { background: var(--fill-1); } }
+.nb-value-field > .nb-act { width: 30px; height: 30px; margin-right: 4px; }
+/* The box grows with its text. */
+.nb-value-long { display: grid; flex: 1; min-width: 0; max-height: 330px; overflow: auto; }
+.nb-value-long::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+.nb-value-long > textarea, .nb-value-long::after { grid-area: 1 / 1; min-width: 0; min-height: 38px; padding: 9px 12px; line-height: 20px; overflow-wrap: anywhere; }
+.nb-value-long > textarea { width: 100%; resize: none; border: 0; outline: none; background: none; overflow: hidden; }
+.nb-value-on { display: flex; align-items: center; gap: 10px; min-height: 38px; color: var(--muted); font-size: 13px; }
+.nb-value-code { display: flex; align-items: center; gap: 9px; min-width: 0; width: 100%; min-height: 38px; padding: 0 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--fill-2); text-align: left; color: var(--muted); }
+.nb-value-code > span { flex: 1; min-width: 0; font: 12.5px/18px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { button.nb-value-code:hover { background: var(--fill-1); color: var(--text); } }
+.nb-value-said { padding: 9px 0; line-height: 20px; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.nb-value-said[data-nothing] { color: var(--faint); }
+.nb-value-said > i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 5px; vertical-align: -2px; box-shadow: 0 0 0 1px var(--fill-3); }
+
+@media (max-width: 699px) {
+  .nb-values { --step: 14px; }
+  .nb-values-bar { padding: 0 16px 8px; }
+  .nb-values-scroll { padding: 0 16px 90px; }
+  .nb-values-at { padding: 0 16px; height: 36px; }
+  .nb-value { padding-block: 5px; --in: calc(min(var(--level), 5) * var(--step)); }
+  /* The name stands above, so that both have all of the width. A switch and the
+   * number of an item still fit beside it. */
+  .nb-value-line { grid-template-columns: minmax(0, 1fr); gap: 0 10px; padding-left: var(--in); }
+  .nb-value-name { padding: 3px 0; font-size: 15px; }
+  .nb-value-end { height: 46px; }
+  /* Holding the name opens the same menu. */
+  .nb-value-end:not(:has([data-takes])) { display: none; }
+  .nb-value-line[data-beside] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 44px; }
+  .nb-value-line[data-item] { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; }
+  .nb-value-line[data-item]:not(:has([data-takes])) > .nb-value-holds { grid-column: 2 / -1; }
+  .nb-value-line[data-item][data-beside] > .nb-value-holds { justify-self: end; }
+  .nb-value-end > .nb-act { width: 40px; height: 44px; margin-right: -8px; }
+  .nb-value-head { height: 44px; font-size: 16px; }
+  .nb-value-field > input:not([type='color']) { height: 46px; font-size: 16px; }
+  .nb-value-long > textarea, .nb-value-long::after { font-size: 16px; line-height: 23px; min-height: 46px; padding-block: 11px; }
+  .nb-value-field > input[type='color'] { width: 30px; height: 30px; }
+  .nb-value-field > .nb-act { width: 40px; height: 40px; }
+  .nb-value-field[data-number] { max-width: none; }
+  .nb-value-holds .nb-pick { height: 46px; font-size: 16px; }
+  .nb-value-said { padding: 2px 0 6px; font-size: 16px; line-height: 23px; }
+  .nb-value-code { min-height: 46px; }
+}

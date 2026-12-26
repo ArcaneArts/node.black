@@ -1,0 +1,22 @@
+[package]
+name = "nbk-workflow"
+description = "Reads workflows written for GitHub Actions: what they say, when they run, and what their expressions come to"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Both the server and the computers use it, and it does nothing outside. What it reads
+# was written by whoever can push.
+[dependencies]
+saphyr-parser = "0.4.1"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

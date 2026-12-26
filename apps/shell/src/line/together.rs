@@ -83,18 +83,19 @@ pub(crate) async fn next_door() -> Option<Offer> {
 #[tauri::command]
 pub(crate) async fn go_on(app: AppHandle, line: State<'_, Line>) -> Reply<Place> {
     let over = || Fail::Said(serde_json::json!({ "error": "signed_out" }));
-    let Together { place, key, .. } = found().ok_or_else(over)?;
+    let Together { mut place, key, .. } = found().ok_or_else(over)?;
     #[cfg(target_os = "ios")]
     super::may_go_near(&place.address).await?;
     let mut server = line.stranger(place.address.clone());
     server.key = Some(key.clone());
-    match server.run("me", &Map::<String, Value>::new()).await {
+    let me = match server.run("me", &Map::<String, Value>::new()).await {
         Err(e) if e.signed_out() => {
             self::over(&key);
             return Err(e);
         }
         done => done?,
     };
+    place.user = me["user"]["id"].as_str().map(str::to_owned);
     let kept = serde_json::to_vec(&place).map_err(Fail::here)?;
     fs::write(file(&app)?, kept).map_err(Fail::here)?;
     keys::keep(&app, Some(&key)).map_err(Fail::here)?;

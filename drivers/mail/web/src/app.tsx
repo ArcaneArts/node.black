@@ -1,11 +1,11 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useBeingAt, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, ActRow, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Globe, Mail, Pencil, Plus, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { talkActs } from './acts.ts';
+import { NO_ADDRESS, talkActs } from './acts.ts';
 import { answerHere } from './answer.ts';
 import { askFolder, askLabels, askPerson, askTurn, askWhen } from './ask.tsx';
 import { askAddress } from './connect.tsx';
@@ -66,6 +66,7 @@ export default function MailApp({ at, open }: AppScreen) {
 
   // The one that is open stays open after it was archived, until another is.
   const openIn = inboxes.find((one) => one.ref === place.ref);
+  useBeingAt(openIn?.ref ?? (scope.length === 1 ? (scope[0]?.ref ?? null) : null));
   const { records: chosenRecords } = useRecords(openIn && place.thread ? openIn.ref : null, { kind: 'message', only: [{ field: 'thread', is: 'equal', value: place.thread ?? '' }], limit: 1 });
   const inList = talks.find((one) => one.inbox.ref === place.ref && one.id === place.thread);
   const [last, setLast] = useState<Talk | undefined>();
@@ -93,7 +94,9 @@ export default function MailApp({ at, open }: AppScreen) {
   const given = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
   const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], given[i]?.data?.items[0])), [inboxes, identities, given]);
   const home = refOf(client.me);
-  const to = writesFrom(scope, home);
+  // One that only keeps what was brought in has no address.
+  const mute = useMemo(() => new Set(inboxes.filter((_, i) => identities[i]?.data?.items.length === 0).map((one) => one.ref)), [inboxes, identities]);
+  const to = writesFrom(scope.filter((one) => !mute.has(one.ref)), home);
   const write = () => { if (to) begin(emptyDraft(to, senders.find((one) => one.inbox.ref === to.ref)?.signature), 'corner'); };
   // `?new` is what a phone offers when somebody holds the icon of the app. It
   // waits for the signature, which cannot be added later.
@@ -128,7 +131,7 @@ export default function MailApp({ at, open }: AppScreen) {
   const { items: lists } = useList('find', { shape: 'tasks' });
   const { items: calendars } = useList('find', { shape: 'events' });
   const all = useMemo(() => talkActs({
-    client, links,
+    client, links, mute,
     answer: (talk) => {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 20 } }).then(({ items }) => {
         const letters = items.map((one) => letterOf(talk.inbox, one));
@@ -145,7 +148,7 @@ export default function MailApp({ at, open }: AppScreen) {
         client, talk, into, places: into === 'tasks' ? lists : calendars, start: hourOf(words, client.now(), 1, 9), letter: items[0] && `${talk.inbox.ref}#message/${items[0].id}`,
       }));
     },
-  }), [client, words, folders, users, lists, calendars, answer, view.id, only, phone]);
+  }), [client, words, folders, users, lists, calendars, answer, view.id, only, phone, mute]);
 
   // Your own inbox needs no name. A shared one among several does.
   const named = useMemo(() => new Set(scope.length < 2 ? [] : scope.filter((one, _, all) => !isOwn(one, home) || all.filter((other) => isOwn(other, home)).length > 1).map((one) => one.ref)), [scope, home]);
@@ -191,7 +194,7 @@ export default function MailApp({ at, open }: AppScreen) {
       strip={<>{offline}<Troubles inboxes={scope} onSettings={() => go(address('settings'))} /><FromAI inboxes={scope} /></>}
       acts={chosen ? all.one : []} {...(chosen && { on: chosen })}
       tools={chosen && <>{all.one.filter((one) => one !== '-' && ['mail.archive', 'mail.snooze', 'mail.trash'].includes(one.id)).map((one) => one !== '-' && <Act key={one.id} quiet do={one} on={chosen} />)}</>}
-      main={phone && chosen ? <Act main do={reply} on={chosen} /> : <Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : 'Needs Write'), does: write }} />}
+      main={phone && chosen ? <Act main do={reply} on={chosen} /> : <Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : scope.some((one) => mute.has(one.ref)) ? NO_ADDRESS : 'Needs Write'), does: write }} />}
     >
       <Split
         label="Conversations" pull={pull}
@@ -233,7 +236,7 @@ export default function MailApp({ at, open }: AppScreen) {
       >
         {chosen ? (
           <>
-            <Letters key={chosen.key} talk={chosen} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter, how)} onEdit={(out) => edit(chosen.inbox, out)} writing={under === true} />
+            <Letters key={chosen.key} talk={chosen} mute={mute.has(chosen.inbox.ref)} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter, how)} onEdit={(out) => edit(chosen.inbox, out)} writing={under === true} />
             {under ? paper : null}
           </>
         ) : null}

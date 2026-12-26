@@ -1,7 +1,7 @@
 // What the examples in docs/ may use without declaring it.
 
 export { useState } from 'react';
-export { Bold, CalendarDays, KeyRound, Laptop, MessageSquare, NotebookText, Pencil, Plus, Trash2 } from 'lucide-react';
+export { Bold, CalendarDays, KeyRound, Laptop, MessageSquare, Mic, NotebookText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Mail, NotebookText as Note, Trash2 as Trash, Waves } from 'lucide-react';
 import { type Acts, acts, type Host, type PathPart, type Place, type Thing } from '../src/index.ts';
 

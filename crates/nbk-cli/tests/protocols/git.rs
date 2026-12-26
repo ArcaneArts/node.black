@@ -132,6 +132,12 @@ fn a_repository_is_cloned_and_pushed_to() {
         "{one}"
     );
     assert_eq!(one, other.replace("nothing", "boathouse"));
+    // Nor what is below a repository, also not somebody who can open that.
+    let below = no(folder, &["ls-remote", &at(&git, "/booking/boathouse/main")]);
+    assert!(
+        below.contains("a repository that you can open was not found"),
+        "{below}"
+    );
 
     // With another name the old address leads nowhere. The one with the ID does
     // not mind.

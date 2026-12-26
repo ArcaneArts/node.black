@@ -28,8 +28,10 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
             Arc::new(nbk_form::Forms),
             Arc::new(nbk_domain::Domains::default()),
             Arc::new(nbk_applet::Applets::default()),
+            Arc::new(nbk_vault::Vaults),
             Arc::new(nbk_repository::Repositories::default()),
             Arc::new(nbk_mail::Mail::new(nbk_mail::Reader::Here)),
+            Arc::new(nbk_mount::Folders::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -330,7 +332,7 @@ async fn the_code_has_a_history_and_open_work(stage: &Stage) {
     let pulls = stage.ok(&sam, "query", pulls).await["items"].clone();
     let states = pulls.as_array().unwrap().iter();
     let states: Vec<_> = states.map(|p| p["fields"]["state"].clone()).collect();
-    assert_eq!(states, ["merged", "merged", "open", "open"]);
+    assert_eq!(states, ["merged", "merged", "open", "open", "open"]);
     // What was merged is there, and what is open is not.
     let read = async |path: &str| {
         let at = format!("/booking/boathouse/main/src/{path}");

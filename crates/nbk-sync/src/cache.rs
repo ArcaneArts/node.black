@@ -115,7 +115,7 @@ impl Cache {
         let put = (|| {
             let mut to = File::create_new(&file).map_err(|e| Error::io(&file, &e))?;
             let (hash, bytes) = copy(from, &mut to, &file)?;
-            flush(&to, &file)?;
+            write_out(&to, &file)?;
             drop(to);
             self.keep(&file, &hash)?;
             Ok((hash, bytes))
@@ -140,7 +140,7 @@ impl Cache {
             fs::copy(path, &file).map_err(about)?;
             let mut copy_of = File::open(&file).map_err(about)?;
             let (hash, bytes) = copy(&mut copy_of, &mut std::io::sink(), &file)?;
-            flush(&copy_of, &file)?;
+            write_out(&copy_of, &file)?;
             self.keep(&file, &hash)?;
             Ok((hash, bytes))
         })();
@@ -150,7 +150,34 @@ impl Cache {
         put
     }
 
-    /// Gives a finished file its name.
+    /// Stores a copy that somebody makes at the place it is given, if it can be made.
+    /// `None` if it cannot, and then nothing is left of it.
+    pub fn put_made(
+        &self,
+        make: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<Option<(String, u64)>> {
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let file = self.folder.join("new").join(number.to_string());
+        if make(&file).is_err() {
+            let _ = fs::remove_file(&file);
+            return Ok(None);
+        }
+        let put = (|| {
+            let mut copy_of = File::open(&file).map_err(|e| Error::io(&file, &e))?;
+            let (hash, bytes) = copy(&mut copy_of, &mut std::io::sink(), &file)?;
+            write_out(&copy_of, &file)?;
+            self.keep(&file, &hash)?;
+            Ok(Some((hash, bytes)))
+        })();
+        if put.is_err() {
+            let _ = fs::remove_file(&file);
+        }
+        put
+    }
+
+    /// Gives a finished file its name, after [`write_out`]. When this returns, both are
+    /// safe from losing power. A file that is found under its name after that, and not in
+    /// the database, was not finished, and goes when the device is opened.
     pub fn keep(&self, file: &Path, hash: &str) -> Result<()> {
         let place = self.place(hash);
         let within = place.parent().unwrap_or(&self.folder);
@@ -210,6 +237,17 @@ pub(crate) fn remove(file: &Path) -> Result<()> {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(Error::io(file, &e)),
         _ => Ok(()),
     }
+}
+
+/// Hands the contents of a file to the disk. They are safe once something is flushed
+/// after that, such as the name of this very file. On a Mac each flush takes some
+/// milliseconds, which counts with ten thousand small files.
+pub(crate) fn write_out(file: &File, path: &Path) -> Result<()> {
+    #[cfg(target_vendor = "apple")]
+    if !cfg!(test) {
+        return rustix::fs::fsync(file).map_err(|e| Error::io(path, &e.into()));
+    }
+    flush(file, path)
 }
 
 /// Makes sure what was written survives losing power.

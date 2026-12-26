@@ -9,7 +9,7 @@
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?only=chat is the app that is only that one, and ?app what every app for a
-// phone has. ?told brings a notice for each of several apps, and ?beside-us=chat+main
+// phone has. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
 // says which others are on the phone.
 // Never part of what a server sends.
 
@@ -25,17 +25,20 @@ import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
 import { withRepositories } from '@node-black/repository-web/stand-in';
 import { withTables } from '@node-black/table-web/stand-in';
+import { withVaults } from '@node-black/vault-web/stand-in';
 import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 
 const asked = new URLSearchParams(location.search);
+/** When somebody last showed who they are, for what asks again after a while. */
+let provenAt: number | undefined = asked.has('proven') ? Date.now() : undefined;
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(withForms(noted, { now: THEN }), { now: THEN, rows: Number(asked.get('rows') ?? 0) });
-  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own') }));
-  const all = withCalendars(withAutomations(withDomains(THEN)(others), { now: THEN }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own'), old: asked.has('old') }));
+  const all = withCalendars(withAutomations(withVaults(THEN, () => provenAt)(withDomains(THEN)(others)), { now: THEN }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   const told: World['notices'] = [
     { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },
     { to: 'sam', what: 'commented', on: 'launch', about: '#event/call', who: 'dana', at: THEN - 90_000, said: 'commented on Launch call' },
@@ -101,8 +104,8 @@ function auth(): Auth {
     newAuthenticator: async (code) => { if (!code) sure(); return { id: 'a1', secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', link: 'otpauth://totp/x', picture: PICTURE }; },
     addAuthenticator: async (_, digits, code) => { isApp(digits); if (code) return { ...(await enter('lee')), codes: CODES }; ways = { ...ways, authenticator: { made: THEN } }; return {}; },
     ways: async () => ways,
-    prove: async (proof) => { if ('digits' in proof) isApp(String(proof.digits)); proven = true; },
-    proveWithPasskey: async () => { proven = true; },
+    prove: async (proof) => { if ('digits' in proof) isApp(String(proof.digits)); proven = true; provenAt = Date.now(); },
+    proveWithPasskey: async () => { proven = true; provenAt = Date.now(); return undefined; },
     addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
     removeAuthenticator: async () => { sure(); ways = { ...ways, authenticator: null }; },

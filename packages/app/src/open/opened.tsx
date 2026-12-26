@@ -3,7 +3,7 @@
 
 import { Client, ClientProvider, type Entry, memoryKeep, Problem, Unreachable, useClient, useGoing, useInside, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { Act, type Acts, acts, Browse, type Column, type Host, Loading, Nothing, Offline, type PathPart, Screen, size, type Theme, type Thing, Ui, useWidth, useWords } from '@node-black/ui';
+import { Act, type Acts, acts, Browse, type Column, type Host, Loading, Nothing, Offline, type PathPart, PLAIN, Screen, size, type Thing, Ui, useWidth, useWords } from '@node-black/ui';
 import { Download, File, Folder } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useMemo } from 'react';
 import type { DriverWeb } from '../driver.ts';
@@ -19,13 +19,14 @@ const Text = lazy(() => import('./text.tsx'));
 /** A text on the page of a link. For the `opened` of a driver. */
 export const OpenedText = (props: { node: Entry; what: 'page' | 'rich' | 'code' | 'plain'; not: (why: string) => ReactNode }) => <Suspense fallback={<Loading as="page" />}><Text {...props} /></Suspense>;
 
-export function Opened({ open: { link, path }, wire, drivers, theme = 'system' }: { open: Open; wire: Wire; drivers: readonly DriverWeb[]; theme?: Theme }) {
+export function Opened({ open: { link, path }, wire, drivers }: { open: Open; wire: Wire; drivers: readonly DriverWeb[] }) {
   // Nothing stays on this device. The link may end, and it may not be theirs.
   const client = useMemo(() => new Client({ wire, me: '', keep: memoryKeep() }), [wire]);
   const opening = useMemo(() => ({ link, drivers }), [link, drivers]);
   return (
     <ClientProvider client={client}>
-      <OpenContext value={opening}><Ui host={STRANGER} theme={theme}><Page path={path} /></Ui></OpenContext>
+      {/* The plain colors, whoever uses this device otherwise. */}
+      <OpenContext value={opening}><Ui host={STRANGER} colors={PLAIN}><Page path={path} /></Ui></OpenContext>
     </ClientProvider>
   );
 }

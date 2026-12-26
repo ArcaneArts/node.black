@@ -4,7 +4,7 @@
 use nbk_core::{
     ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState, WayIn,
 };
-use nbk_driver::Value;
+use nbk_driver::{Fields, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +18,9 @@ pub(crate) struct Bag {
     /// Servers in private networks that drivers may connect to. Only at the top.
     #[serde(skip_serializing_if = "is_default")]
     pub servers: Vec<String>,
+    /// What people start with, until they choose for themselves. Only at the top.
+    #[serde(skip_serializing_if = "is_default")]
+    pub defaults: Fields,
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
@@ -72,7 +75,8 @@ pub(crate) struct Conn {
     pub name: String,
     pub kind: ConnectionKind,
     pub limits: Limits,
-    /// The hash of its key.
+    /// The hash of its key, or the fingerprint of an SSH key: `SHA256:…`. A hash
+    /// never looks like that, so a fingerprint does not work as a key.
     pub key: String,
     pub made_by: NodeId,
     pub made: Time,

@@ -23,6 +23,14 @@ const MOST: usize = 50;
 /// How often progress is written down. What is lost in between is done again.
 const OFTEN: Duration = Duration::from_secs(2);
 
+/// Another file that belongs to an import, as it was when somebody looked into it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct With {
+    pub file: Crumb,
+    pub rev: Rev,
+    pub bytes: u64,
+}
+
 /// An import, with what nobody else has to know.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Job {
@@ -33,6 +41,12 @@ pub(crate) struct Job {
     /// The revision of the file. It is read again at this one, whatever happens
     /// to the file meanwhile.
     pub rev: Rev,
+    /// How large it is.
+    #[serde(default)]
+    pub bytes: u64,
+    /// The other files that belong to it.
+    #[serde(default)]
+    pub with: Vec<With>,
     /// What was chosen.
     pub without: Vec<String>,
     pub closed: bool,
@@ -65,6 +79,7 @@ impl Job {
                     r#ref: file.r#ref.clone(),
                     name: file.name.clone(),
                 },
+                with: vec![],
                 service: String::new(),
                 state: ImportState::Reading,
                 why: None,
@@ -82,6 +97,8 @@ impl Job {
             user: caller.user.to_string(),
             scope,
             rev,
+            bytes: file.bytes.unwrap_or(0),
+            with: vec![],
             without: vec![],
             closed: false,
             at: BTreeMap::new(),
@@ -133,8 +150,9 @@ impl Job {
 }
 
 /// What to call one of them. Everything is counted under its plural.
-const ONE: [(&str, &str); 19] = [
+const ONE: [(&str, &str); 40] = [
     ("accounts", "account"),
+    ("albums", "album"),
     ("answers without their thread", "answer without its thread"),
     ("cards", "card"),
     ("cards that are in no list", "card that is in no list"),
@@ -145,9 +163,20 @@ const ONE: [(&str, &str); 19] = [
     ("empty messages", "empty message"),
     ("files", "file"),
     ("lines such as “Kim joined”", "line such as “Kim joined”"),
+    (
+        "links in tables to things that are not in the file",
+        "link in a table to something that is not in the file",
+    ),
+    ("letters that cannot be read", "letter that cannot be read"),
     ("lists", "list"),
+    ("megabytes of mail", "megabyte of mail"),
+    ("megabytes, only for you", "megabyte, only for you"),
     ("messages", "message"),
     ("messages from the future", "message from the future"),
+    (
+        "messages with a date that nobody can read",
+        "message with a date that nobody can read",
+    ),
     (
         "messages that were there twice",
         "message that was there twice",
@@ -156,9 +185,27 @@ const ONE: [(&str, &str); 19] = [
         "notes about changes and deletions",
         "note about a change or deletion",
     ),
+    ("calendars", "calendar"),
+    ("events that make no sense", "event that makes no sense"),
+    ("files that cannot be read", "file that cannot be read"),
+    ("notes", "note"),
+    ("notes in the trash", "note in the trash"),
+    ("pages", "page"),
+    ("rows with a page", "row with a page"),
     ("people", "person"),
+    ("photos", "photo"),
+    ("photos in the trash", "photo in the trash"),
+    ("tables", "table"),
+    ("tasks", "task"),
+    ("things at the top", "thing at the top"),
+    ("services", "service"),
+    ("tables that stay a CSV file", "table that stays a CSV file"),
     ("things that cannot be read", "thing that cannot be read"),
     ("labels and people beyond 500", "label or person beyond 500"),
+    (
+        "values that do not fit their column",
+        "value that does not fit its column",
+    ),
 ];
 
 /// An import the way people read it.
@@ -303,7 +350,9 @@ impl Jobs {
         let all = self.hold();
         let over = |job: &Job| matches!(job.import.state, ImportState::Done | ImportState::Failed);
         let mut same = all.values().map(|kept| &kept.job).filter(|job| {
-            job.seen_by(caller, scope) && job.import.file.r#ref == *file && job.rev == rev
+            let main = || job.import.file.r#ref == *file && job.rev == rev;
+            let other = |with: &With| with.file.r#ref == *file && with.rev == rev;
+            job.seen_by(caller, scope) && (main() || job.with.iter().any(other))
         });
         same.find(|job| !over(job)).cloned()
     }

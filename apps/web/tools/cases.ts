@@ -39,9 +39,31 @@ const typeIn = (column: number, what: string): Case['then'] => async (page, phon
   if (what === 'Enter') { if (!phone) await page.keyboard.press('Enter'); } else await page.keyboard.type(what);
 };
 
+const TEAM = '/at/projects/Team';
+/** Opens a vault the way somebody does who has to show who they are. */
+const unlock: Case['then'] & {} = async (page) => {
+  await page.getByRole('button', { name: 'Open it' }).click();
+  await page.getByRole('button', { name: 'Use a passkey' }).click();
+  await page.getByRole('searchbox', { name: 'Find an entry' }).waitFor();
+};
+const inVault = (name: string, then?: Case['then']): Case['then'] => async (page, phone) => {
+  await unlock(page, phone);
+  await page.locator('[role=row]', { hasText: name }).first().click();
+  await page.getByRole('list').first().waitFor();
+  await then?.(page, phone);
+};
+
 const CREW = '/at/projects/crew';
 const HERO = '/at/projects/api/harbor%20at%20dusk.png';
 const BRIEF = '/at/projects/api/launch%20brief.md';
+
+/** Somebody chose colors, or an Admin did for everybody. */
+function choosing(values: Record<string, unknown>, op = 'set_choices'): Case['then'] & {} {
+  return async (page) => {
+    await page.evaluate(([what, sent]) => (window as unknown as { wire: { run: (op: unknown, input: unknown) => Promise<unknown> } }).wire.run(what, { values: sent }), [op, values] as const);
+    await page.waitForTimeout(250);
+  };
+}
 
 /** The same cases, with the same names, as the drafts had, so each picture can
  * be put beside the one it came from. */
@@ -66,6 +88,24 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'file-env', to: '/at/projects/api', then: async (page, phone) => {
+    const text = '# Where the boats are\nexport HOST="harbor.example.org" # north\nPORT=4747\nDATABASE_URL=postgres://harbor:tide@db.example.org/boats\nPORT=5000\nEMPTY=\nA_VERY_LONG_NAME_THAT_SOMEBODY_GAVE_TO_A_VARIABLE_FOR_NO_GOOD_REASON=1\n';
+    await page.evaluate((said) => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('create', { in: 'node:api', name: '.env', text: said }), text);
+    if (phone) await page.locator(row('.env')).tap(); else await page.locator(row('.env')).dblclick();
+    await page.getByRole('button', { name: 'Show HOST' }).click();
+  } },
+  { id: 'vault-locked', to: TEAM },
+  { id: 'vault-asks', to: TEAM, then: async (page) => { await page.getByRole('button', { name: 'Open it' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Use a passkey' }).waitFor(); } },
+  { id: 'vault-list', to: TEAM, then: unlock },
+  { id: 'vault-entry', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: 'Show Code' }).click(); await page.getByRole('timer').waitFor(); await page.getByRole('button', { name: 'Show Password' }).click(); await page.getByText('correct-horse').waitFor(); }) },
+  { id: 'vault-long', to: TEAM, then: inVault('A site with a name') },
+  { id: 'vault-passkey', to: TEAM, then: inVault('Boat register') },
+  { id: 'vault-section', to: TEAM, then: inVault('Booking service') },
+  { id: 'vault-change', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: 'Change', exact: true }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Title' }).waitFor(); }) },
+  { id: 'vault-earlier', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: '1 earlier version' }).click(); await page.getByRole('button', { name: 'Bring back' }).waitFor(); }) },
+  { id: 'vault-variables', to: '/at/projects/Booking%20server', then: async (page) => { await page.getByRole('checkbox', { name: 'Pick PORT' }).check(); } },
+  { id: 'vault-empty', to: '/at/projects/New%20vault', then: async (page) => { await page.getByRole('button', { name: 'Open it' }).click(); await page.getByRole('button', { name: 'Use a passkey' }).click(); await page.getByText('Nothing in it yet').waitFor(); } },
+  { id: 'vault-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Vault', exact: true }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).waitFor(); } },
   { id: 'code-files', to: '/at/projects/api/code' },
   { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
   { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
@@ -79,10 +119,14 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'code-app', to: '/apps/code' },
   { id: 'code-pulls', to: '/at/projects/api/code?show=pulls' },
+  { id: 'code-runs', to: '/at/projects/api/code?show=runs' },
+  { id: 'code-runs-set-up', to: '/at/projects/api/code?show=runs&part=setup' },
   { id: 'code-pull', to: '/at/projects/api/code?on=pull/water' },
   { id: 'code-pull-changes', to: '/at/projects/api/code?on=pull/water&show=changes', then: async (page) => { await page.locator('.ed-compare .ed-face').first().waitFor(); } },
   { id: 'code-pull-draft', to: '/at/projects/api/code?on=pull/paper' },
   { id: 'code-pull-over', to: '/at/projects/api/code?on=pull/port' },
+  { id: 'code-releases', to: '/at/projects/api/code?show=branches', then: async (page) => { await page.getByRole('list', { name: 'Releases' }).getByRole('button', { name: /^Boats, tides/ }).click(); } },
+  { id: 'code-pull-conflicts', to: '/at/projects/api/code?on=pull/signs&show=conflicts', then: async (page) => { await page.locator('.rp-sides').first().waitFor(); } },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },
@@ -167,7 +211,7 @@ export const CASES: readonly Case[] = [
   { id: 'user-menu', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'More for Claude on my laptop' }).first().click(); } },
   { id: 'user-opened', to: '/at/users/sam?through=laptop&opened' },
   { id: 'user-offline', to: '/at/users/sam', then: async (page) => {
-    await page.getByRole('tree').waitFor();
+    await page.getByRole('list', { name: 'What you can open' }).waitFor();
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').waitFor();
   } },
@@ -368,7 +412,7 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'mail', to: '/apps/mail' },
   { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
-  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').click(); await page.getByText('booking 1.pdf').waitFor(); } },
+  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').last().click(); await page.getByText('booking 1.pdf').waitFor(); } },
   { id: 'mail-invite', to: '/apps/mail/inbox/support/t6' },
   { id: 'mail-html', to: '/apps/mail/inbox/support/t5' },
   { id: 'mail-warning', to: '/apps/mail/spam/support/t7' },
@@ -379,6 +423,8 @@ export const CASES: readonly Case[] = [
   { id: 'mail-empty', to: '/apps/mail/trash' },
   { id: 'mail-loading', to: '/apps/mail?slow' },
   { id: 'mail-settings', to: '/apps/mail/settings?open=node:support' },
+  { id: 'mail-brought', to: '/apps/mail/archive/old-mail/v1?old&open=node:old-mail' },
+  { id: 'mail-brought-settings', to: '/apps/mail/settings?old&open=node:old-mail' },
   { id: 'mail-new-inbox', to: '/apps/mail/settings', then: async (page) => { await page.getByRole('button', { name: 'Make another inbox' }).click(); await page.getByRole('dialog').getByText('@tidewater.example').first().waitFor(); } },
   { id: 'mail-own', to: '/apps/mail/inbox/own-mail/v1?own' },
   { id: 'mail-own-spam', to: '/apps/mail/spam/own-mail/v2?own' },
@@ -405,4 +451,38 @@ export const CASES: readonly Case[] = [
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').first().waitFor();
   } },
+  // Colors that somebody chose, and where they choose them.
+  { id: 'colors-own', to: '/at/users/dana?me=dana', then: async (page, phone) => {
+    if (phone) await page.getByRole('button', { name: 'Account' }).tap();
+    await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'colors-default', to: '/settings?me=dana', then: async (page) => {
+    await choosing({ 'colors/accent': { hue: 262, saturation: 70 } }, 'set_defaults')(page, false);
+    await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'colors-blue', to: '/at/projects/api', then: choosing({ 'colors/accent': { hue: 262, saturation: 80 }, 'colors/surface': { hue: 250, saturation: 70 } }) },
+  { id: 'colors-warm', to: '/apps/calendar', then: choosing({ 'colors/accent': { hue: 45, saturation: 80 }, 'colors/surface': { hue: 60, saturation: 100 } }) },
+  { id: 'colors-contrast', to: '/at/projects/api', then: async (page, phone) => {
+    await choosing({ 'colors/contrast': true, 'colors/accent': { hue: 145, saturation: 80 } })(page, phone);
+    if (phone) await page.locator(row('contracts')).getByRole('button', { name: 'More' }).tap();
+    else await page.locator(row('contracts')).click({ button: 'right', position: { x: 90, y: 20 } });
+    await page.locator('[role=menu]').waitFor();
+  } },
+  { id: 'colors-contrast-page', to: '/at/projects/api/launch%20brief.md', then: choosing({ 'colors/contrast': true }) },
+  // What somebody pinned and where they were, and what an account can open.
+  { id: 'side', to: '/at/projects/api', then: async (page, phone) => {
+    await choosing({ 'pins/launch': 1, 'pins/budget': 2, 'pins/scans': 3 })(page, phone);
+    if (!phone) await page.locator('.nb-side').getByRole('link', { name: 'budget.md' }).hover();
+  } },
+  { id: 'side-more', to: '/at/projects/api', then: async (page, phone) => {
+    if (phone) return;
+    await page.locator('.nb-side').getByRole('button', { name: 'Show more' }).click();
+  } },
+  { id: 'access-own', to: '/at/users/dana?me=dana' },
+  { id: 'access-unfolded', to: '/at/users/claude?me=dana', then: async (page) => {
+    await page.getByRole('list', { name: 'What Claude can open' }).getByRole('button', { name: /^api/ }).click();
+    await page.waitForTimeout(400);
+  } },
+  { id: 'access-person', to: '/at/users/lee?me=dana' },
+  { id: 'access-ai', to: '/at/users/sam?through=editor' },
 ];

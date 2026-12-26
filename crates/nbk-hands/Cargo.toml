@@ -1,0 +1,33 @@
+[package]
+name = "nbk-hands"
+description = "Using a computer of the organization: its terminal, its files and its screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+bytes = "1"
+getrandom.workspace = true
+nbk-core.workspace = true
+nbk-dial.workspace = true
+nbk-driver.workspace = true
+nbk-link.workspace = true
+nbk-tree.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+nbk-computer = { path = "../../drivers/computer" }
+nbk-files = { path = "../../drivers/files" }
+nbk-store.workspace = true
+nbk-users = { path = "../../drivers/users" }
+nbk-worker.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

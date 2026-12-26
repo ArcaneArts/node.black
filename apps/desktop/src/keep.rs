@@ -16,6 +16,8 @@ pub struct Kept {
     pub resumes: Option<Time>,
     /// What a notice was shown for already.
     pub told: Vec<String>,
+    /// Who was asked what should always be on this computer. Nobody is asked twice.
+    pub asked: Vec<String>,
 }
 
 /// How long to pause.

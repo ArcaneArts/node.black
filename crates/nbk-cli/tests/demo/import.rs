@@ -73,6 +73,26 @@ fn a_file_becomes_a_folder_from_the_terminal() {
     let sent = mine.iter().filter(|name| name.ends_with(".zip"));
     assert_eq!(sent.count(), 1, "{mine:?}");
 
+    // A Takeout in two files, in whatever order. One of them is there from a try
+    // that was cut off.
+    let parts = exports::GOOGLE.iter().zip(exports::google());
+    let parts: Vec<_> = parts
+        .map(|(name, bytes)| write(above.path(), name, &bytes))
+        .collect();
+    let (good, said) = import(&demo, &key, &[&parts[0], "/launch", "--look"]);
+    assert!(good && said.contains("6 files"), "{said}");
+    let (good, said) = import(&demo, &key, &[&parts[1], &parts[0], "/launch"]);
+    assert!(good, "{said}");
+    let of = |what: &str| said.lines().filter(|line| line.starts_with(what)).count();
+    assert_eq!(of("Sending"), 1, "{said}");
+    assert!(
+        said.contains("001.zip is in your own folder already"),
+        "{said}"
+    );
+    let photos = "/launch/Google Takeout/Google Photos/Photos from 2024";
+    let photos = names(&demo, &mika, photos);
+    assert_eq!(photos.len(), 3, "{photos:?}");
+
     // A board, and what goes wrong.
     let trello = write(above.path(), "board.json", &exports::trello());
     let (good, said) = import(&demo, &key, &[&trello, "/launch", "--name", "Show"]);

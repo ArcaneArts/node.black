@@ -16,6 +16,8 @@ export default driver({
       },
       cover: smallOf,
       unsaid: isOurs,
+      // The page of a file with settings does this by itself.
+      menu: [],
       look: () => import('./src/look.tsx'),
       embed: () => import('./src/embed.tsx'),
       screen: () => import('./src/file.tsx'),

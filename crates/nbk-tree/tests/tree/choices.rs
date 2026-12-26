@@ -190,3 +190,105 @@ async fn a_choice_is_small_and_has_a_plain_name() {
     // All or none.
     assert_eq!(has(&stage, &sam).await, json!({}));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admin_chooses_the_colors_that_everybody_starts_with() {
+    let stage = Stage::new().await;
+    let (sam, noor) = (stage.person("Sam").await, stage.person("Noor").await);
+    // Noor cannot open the top, and starts with the same colors.
+    assert_eq!(stage.level(&noor, "/").await, None);
+    let dana = &stage.dana;
+    let blue = json!({ "hue": 250, "saturation": 60 });
+    let red = json!({ "hue": 25.5, "saturation": 80 });
+    let all = async |who: &Caller| stage.ok(who, "get_choices", json!({})).await;
+    let default = async |values: Value| {
+        let set = json!({ "values": values });
+        stage.ok(dana, "set_defaults", set).await
+    };
+    let watch = op::Watch {
+        on: vec![],
+        after: None,
+    };
+    let mut watching = stage.tree.watch(&noor, watch).await.unwrap();
+    default(json!({ "colors/accent": blue })).await;
+    let heard = async { while watching.next().await != Some(Event::Choices) {} };
+    let heard = tokio::time::timeout(Duration::from_secs(20), heard).await;
+    assert!(heard.is_ok(), "Noor was not told");
+    drop(watching);
+    for who in [&sam, &noor, dana] {
+        let now = all(who).await;
+        assert_eq!(now["defaults"], json!({ "colors/accent": blue }));
+        assert_eq!(now["values"], json!({}));
+    }
+    // What Sam chose stays Sam's, whatever the default does.
+    choose(&stage, &sam, json!({ "colors/accent": red })).await;
+    default(json!({ "colors/surface": blue })).await;
+    let now = all(&sam).await;
+    assert_eq!(now["values"], json!({ "colors/accent": red }));
+    let both = json!({ "colors/accent": blue, "colors/surface": blue });
+    assert_eq!(now["defaults"], both);
+    // Taking it back leaves the default, and a later one reaches Sam again.
+    choose(&stage, &sam, json!({ "colors/accent": null })).await;
+    default(json!({ "colors/accent": red, "colors/surface": null })).await;
+    let now = all(&sam).await;
+    assert_eq!(
+        (&now["values"], &now["defaults"]),
+        (&json!({}), &json!({ "colors/accent": red }))
+    );
+    // It can be undone, like everything.
+    let last = stage.ok(dana, "history", json!({ "ref": "/" })).await;
+    let undo = json!({ "changes": [last["items"][0]["change"]] });
+    stage.ok(dana, "undo", undo).await;
+    assert_eq!(all(&noor).await["defaults"], both);
+    let stage = stage.again();
+    let now = stage.ok(&noor, "get_choices", json!({})).await;
+    assert_eq!(now["defaults"], both);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_decides_for_others_how_bright_it_is() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    for one in [
+        json!({ "colors/contrast": true }),
+        json!({ "colors/brightness": "dark" }),
+        json!({ "pin/a": 1 }),
+    ] {
+        let set = json!({ "values": one });
+        let no = stage.run(&stage.dana, "set_defaults", set).await;
+        assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+    }
+    let blue = json!({ "values": { "colors/accent": { "hue": 1, "saturation": 1 } } });
+    stage.share("/", "sam", "write").await;
+    let no = stage.run(&sam, "set_defaults", blue).await;
+    assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
+    let now = stage.ok(&sam, "get_choices", json!({})).await;
+    assert_eq!(now["defaults"], json!({}));
+}
+
+/// An AI that writes nonsense hears so, and does not wonder why nothing happens.
+#[tokio::test(flavor = "multi_thread")]
+async fn colors_have_to_be_colors() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    for wrong in [
+        json!({ "colors/accent": "blue" }),
+        json!({ "colors/accent": { "hue": 400, "saturation": 10 } }),
+        json!({ "colors/surface": { "hue": 40, "saturation": -1 } }),
+        json!({ "colors/surface": { "hue": 40 } }),
+        json!({ "colors/surface": { "hue": 40, "saturation": 5, "light": 3 } }),
+        json!({ "colors/contrast": "yes" }),
+        json!({ "colors/brightness": "system" }),
+        json!({ "pins/k29x": "first" }),
+    ] {
+        let set = json!({ "values": wrong });
+        let no = stage.run(&sam, "set_choices", set).await;
+        assert!(matches!(no, Err(Error::BadInput { .. })), "{wrong}: {no:?}");
+    }
+    let fine = json!({
+        "colors/accent": { "hue": 0, "saturation": 100 },
+        "colors/contrast": false,
+        "colors/brightness": "dark",
+    });
+    assert_eq!(choose(&stage, &sam, fine.clone()).await, fine);
+}

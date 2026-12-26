@@ -1,13 +1,18 @@
 //! What the desktop needs from the sync engine, and nothing more of it.
+//!
+//! What is about folders and notes comes from the engine as it is. So a reason that is new there
+//! has no words here, and this does not compile until it has some.
 
 use crate::places::Chosen;
 use nbk_core::{Error, NodeId, Time};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 
+pub use nbk_sync::{Away, Folder, FolderState, NoPlace, Note, Problem, Why};
+
 /// The engine that keeps this computer in step. Everything here answers from this computer, with or
-/// without a connection.
+/// without a connection, unless it says otherwise.
 pub trait Engine: Send + Sync {
     /// How it is doing.
     fn status(&self) -> Result<Status, Error>;
@@ -17,29 +22,32 @@ pub trait Engine: Send + Sync {
     fn again(&self) -> Result<(), Error>;
     /// The folders of the tree that somebody chose to always sync.
     fn chosen(&self) -> Result<Vec<Chosen>, Error>;
+    /// Chooses whether to always sync a node.
+    fn always(&self, node: &NodeId, on: bool) -> Result<(), Error>;
     /// Makes a node from a folder somebody has, and keeps both in step. The folder stays where it
-    /// is. Without `into` it goes in the person's own folder. Answers with the new node.
+    /// is. Without `into` the node goes in their own folder in the tree, where only they can open
+    /// it.
     fn bring(&self, folder: &Path, into: Option<&NodeId>) -> Result<Brought, Error>;
     /// Puts what is in a node in a folder that this app makes, and keeps both in step.
     fn put(&self, node: &NodeId, folder: &Path) -> Result<(), Error>;
-    /// Takes a folder this app made off the disk. Only files whose exact contents the server has
-    /// confirmed go, and the engine looks at each once more before that. Everything else stays, and
-    /// the folder is [`PutAway`](FolderState::PutAway) with it.
+    /// Takes a folder this app made off the disk, and does not always sync its node any more. What
+    /// was changed in it goes out first. Then only files whose exact contents the server has
+    /// confirmed go, and the engine looks at each once more before that. Everything else stays.
     ///
     /// Nobody but the engine may move or delete what is in a folder. It alone knows what the server
     /// has.
-    fn put_away(&self, folder: &str) -> Result<(), Error>;
+    fn put_away(&self, folder: i64) -> Result<(), Error>;
     /// Stops keeping a folder in step. The files on the disk stay as they are.
-    fn let_go(&self, folder: &str) -> Result<(), Error>;
+    fn let_go(&self, folder: i64) -> Result<(), Error>;
     /// Somebody said where a folder is now.
-    fn moved(&self, folder: &str, to: &Path) -> Result<(), Error>;
+    fn moved(&self, folder: i64, to: &Path) -> Result<(), Error>;
     /// Somebody said what it means that much of a folder is gone.
-    fn decide(&self, folder: &str, what: Decide) -> Result<(), Error>;
-    /// Writes the work that a [`Note::Kept`] is about to a file. Never over one that is there.
+    fn decide(&self, folder: i64, what: Decide) -> Result<(), Error>;
+    /// Writes the work that a [`Note::Kept`] is about to a file, whole or not at all.
     fn save(&self, note: i64, to: &Path) -> Result<(), Error>;
     /// Forgets a note, once somebody has read it. The work it kept goes with it.
     fn dismiss(&self, note: i64) -> Result<(), Error>;
-    /// When this person wants to be left alone.
+    /// When this person wants to be left alone, as far as this computer knows.
     fn quiet(&self) -> nbk_core::NoticeSettings;
     /// Rings whenever something is different, so that whoever shows it asks again.
     fn hear(&self) -> Receiver<Heard>;
@@ -59,8 +67,10 @@ pub enum Heard {
 pub struct Status {
     /// Whether the server answered the last time.
     pub online: bool,
-    /// Whether the key to the server still works.
+    /// Whether nobody is signed in here any more.
     pub signed_out: bool,
+    /// Whether somebody cut this computer off, or turned the account off.
+    pub cut_off: bool,
     /// Whether somebody paused it.
     pub paused: bool,
     /// How many changes wait to go out.
@@ -111,81 +121,6 @@ pub struct Stuck {
     pub why: Error,
 }
 
-/// A folder on this disk that is kept in step with a node.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Folder {
-    /// Which one, for as long as it is connected.
-    pub id: String,
-    /// Where it is, or was.
-    pub path: PathBuf,
-    /// What it is in step with.
-    pub node: NodeId,
-    /// What that is called.
-    pub name: String,
-    /// Whether this app made the folder. Otherwise somebody had it before.
-    pub made: bool,
-    /// How it is doing.
-    pub state: FolderState,
-    /// How many files are left to do.
-    pub left: usize,
-    /// What is wrong with single files.
-    pub problems: Vec<Problem>,
-}
-
-/// How a folder is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderState {
-    /// Both sides are the same.
-    InStep,
-    /// Something is still to do.
-    Working,
-    /// It is not where it was: its disk is unplugged, or somebody moved it. Nothing is removed on
-    /// the server because of that.
-    Away,
-    /// Much of it is gone at once. Nothing happens until somebody says what that means.
-    Asks {
-        /// How many files are gone.
-        gone: usize,
-        /// How many there were.
-        of: usize,
-    },
-    /// This person cannot open the node any more. The files stay on this disk.
-    Lost,
-    /// Nobody keeps it any more, and some files stayed, because the server does not have them.
-    PutAway {
-        /// How many.
-        kept: usize,
-    },
-}
-
-/// Something about one file that keeps it from being in step.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Problem {
-    /// Which file, from the folder on.
-    pub file: String,
-    /// What is wrong.
-    pub why: Why,
-}
-
-/// Why one file is not in step.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Why {
-    /// This disk cannot have a file of that name.
-    Name,
-    /// The name, or the way to it, is too long for this disk.
-    TooLong,
-    /// For this disk it is the same name as another one here.
-    SameName(String),
-    /// It only leads to another file.
-    Leads,
-    /// It is a repository, and Git takes care of those.
-    Repository,
-    /// The system does not let us read or write it.
-    NotAllowed,
-    /// It is in another cloud, and not on this disk.
-    Elsewhere,
-}
-
 /// What it means that much of a folder is gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -205,41 +140,6 @@ pub enum Trouble {
     Broken(String),
 }
 
-/// Something people should know. It stays until somebody has read it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Note {
-    /// A file was changed here and elsewhere. Both are there, side by side.
-    BothKept {
-        /// The node that has what came from elsewhere.
-        node: NodeId,
-        /// What it is called.
-        name: String,
-        /// What the version from this computer is called now.
-        fresh: String,
-    },
-    /// Something was thrown away here and changed elsewhere, so it is still there.
-    Spared {
-        /// What.
-        node: NodeId,
-        /// What it is called.
-        name: String,
-    },
-    /// Work of this person has no place on the server any more. It stays on this computer.
-    Kept {
-        /// What it was called.
-        name: String,
-    },
-    /// The server said no to a change, and it was taken back.
-    Refused {
-        /// What it was about.
-        node: Option<NodeId>,
-        /// What that is called.
-        name: String,
-        /// Why.
-        why: Error,
-    },
-}
-
 /// Something that changed, on either side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
@@ -249,7 +149,7 @@ pub struct Change {
     pub name: String,
     /// Who did it. Nobody when it was this person.
     pub who: Option<String>,
-    /// What they did, as it goes before `by Dana`: `changed` or `added`.
+    /// What they did, as it goes after a name: `added it`, `moved Launch to Friday`.
     pub did: String,
     /// When.
     pub at: Time,
@@ -264,4 +164,6 @@ pub struct Brought {
     pub name: String,
     /// The path to it in the tree.
     pub place: String,
+    /// Whether it is in their own folder.
+    pub mine: bool,
 }

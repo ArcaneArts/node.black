@@ -5,7 +5,7 @@ use nbk_driver::Result;
 use nbk_formats::component::Components;
 use nbk_formats::html::Clean;
 use nbk_formats::mail::{self, Mail};
-use nbk_formats::{Apart, ics};
+use nbk_formats::{Apart, ics, mbox};
 
 /// Who reads the files.
 #[derive(Debug, Clone)]
@@ -64,6 +64,41 @@ impl Reader {
             Self::Here => mail::read(bytes),
             Self::Apart(apart) => apart.mail(bytes).await,
         })
+    }
+
+    async fn letters(&self, piece: &[u8], read: bool) -> Result<Option<mbox::Letters>> {
+        const MOST: usize = 64 << 20;
+        unless_broken(match self {
+            Self::Here => mbox::letters(piece, read, MOST),
+            Self::Apart(apart) => apart.mbox_letters(piece, read).await,
+        })
+    }
+
+    /// The messages of a mailbox, or of a piece of one, each with its bytes.
+    /// Those without a mail cannot be read. `None` if it is no mailbox.
+    pub(crate) async fn mailbox(
+        &self,
+        piece: &[u8],
+    ) -> Result<Option<Vec<(Option<Mail>, Vec<u8>)>>> {
+        if let Some(all) = self.letters(piece, true).await? {
+            return Ok(Some(all.each().map(|(l, bytes)| (l.mail, bytes)).collect()));
+        }
+        // One of them keeps the reader busy. The others should not suffer.
+        let Some(all) = self.letters(piece, false).await? else {
+            return Ok(None);
+        };
+        let mut out = Vec::with_capacity(all.list.len());
+        for (_, bytes) in all.each() {
+            let mail = match bytes.is_empty() {
+                true => None,
+                false => match self.mail(&bytes).await? {
+                    Some(mail) => Some(mail),
+                    None => self.heads(vec![bytes.clone()]).await?.pop().flatten(),
+                },
+            };
+            out.push((mail, bytes));
+        }
+        Ok(Some(out))
     }
 
     /// One part of a message, as a file.

@@ -5,7 +5,7 @@ use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
     Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
-    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
+    notebook, office, packed, pdf, photo, rtf, script, settings, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,58 @@ questions! {
     }
     /// See [`export::service`].
     export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
+    /// See [`export::files`].
+    export_files() -> archive::Listing { |file, _limits| export::files(file.parts()) }
+    /// See [`export::part`].
+    export_part(entry: usize, from: u64, most: u64) -> Bytes {
+        |file, limits| export::part(file.parts(), entry, from, most.min(limits.output)).map(Bytes)
+    }
+    /// See [`export::notion::pages`].
+    notion_pages(wanted: Vec<export::notion::Wanted>, mark: String)
+        -> Vec<std::result::Result<export::notion::Page, crate::Error>>
+    {
+        |file, _limits| export::notion::pages(file.parts(), &wanted, &mark)
+    }
+    /// See [`export::notion::table`].
+    notion_table(entry: usize, path: String) -> export::notion::Table {
+        |file, _limits| export::notion::table(file.parts(), entry, &path)
+    }
+    /// See [`export::bits::list`].
+    export_list(end: archive::End) -> archive::Listing {
+        |file, limits| export::bits::list(&file.bytes(limits.input)?, &end)
+    }
+    /// See [`export::bits::several`].
+    export_several(bits: Vec<export::bits::Bit>) -> export::bits::Several {
+        |file, limits| Ok(export::bits::several(&file.bytes(limits.input)?, &bits, limits.output / 2))
+    }
+    /// See [`export::google::notes`].
+    keep_notes(bits: Vec<export::bits::Bit>)
+        -> Vec<std::result::Result<export::google::Note, crate::Error>>
+    {
+        |file, limits| Ok(export::google::notes(&file.bytes(limits.input)?, &bits))
+    }
+    /// See [`export::google::photos::beside`].
+    photo_facts(bits: Vec<export::bits::Bit>)
+        -> Vec<std::result::Result<export::google::photos::Beside, crate::Error>>
+    {
+        |file, limits| Ok(export::google::photos::beside(&file.bytes(limits.input)?, &bits))
+    }
+    /// See [`export::google::chat::group`].
+    chat_group(bit: export::bits::Bit) -> export::google::chat::Group {
+        |file, limits| export::google::chat::group(&file.bytes(limits.input)?, &bit)
+    }
+    /// See [`export::google::chat::owner`].
+    chat_owner(bit: export::bits::Bit) -> String {
+        |file, limits| export::google::chat::owner(&file.bytes(limits.input)?, &bit)
+    }
+    /// See [`export::google::chat::messages`].
+    chat_messages(bit: export::bits::Bit, from: usize, most: usize) -> export::google::chat::Said {
+        |file, limits| export::google::chat::messages(&file.bytes(limits.input)?, &bit, from, most)
+    }
+    /// See [`export::google::tasks::lists`].
+    task_lists(bit: export::bits::Bit) -> Vec<export::google::tasks::List> {
+        |file, limits| export::google::tasks::lists(&file.bytes(limits.input)?, &bit)
+    }
     /// See [`export::slack::read`].
     slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
     /// See [`export::slack::count`].
@@ -159,6 +211,13 @@ questions! {
     }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
+    /// See [`settings::change`]. The file is UTF-8.
+    settings(wish: settings::Wish) -> settings::Done {
+        |file, limits| {
+            let file = file.bytes(limits.input)?;
+            Ok(settings::change(&String::from_utf8_lossy(&file), &wish))
+        }
+    }
     /// See [`office::read`].
     office() -> doc::Document { |file, _limits| office::read(file.parts()) }
 
@@ -169,6 +228,18 @@ questions! {
         |file, limits| {
             let most = usize::try_from(limits.output).unwrap_or(usize::MAX);
             mbox::one(file.parts(), at, most).map(Bytes)
+        }
+    }
+
+    /// See [`mbox::cut`].
+    mbox_cut(from: u64, most: usize, bytes: u64) -> mbox::Cut {
+        |file, _limits| mbox::cut(file.parts(), from, most, bytes)
+    }
+    /// See [`mbox::letters`].
+    mbox_letters(read: bool) -> mbox::Letters {
+        |file, limits| {
+            let most = usize::try_from(limits.output).unwrap_or(usize::MAX);
+            mbox::letters(&file.bytes(limits.input)?, read, most)
         }
     }
 

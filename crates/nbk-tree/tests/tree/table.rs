@@ -137,6 +137,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "ref": list, "user": "lee" }),
         ),
         ("shared", Anybody, json!({})),
+        ("given", Anybody, json!({})),
         ("me", Anybody, json!({})),
         ("users", Anybody, json!({})),
         (
@@ -163,6 +164,14 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             "connect",
             Top,
             json!({ "user": "helper", "name": "x", "kind": "ai", "level": "read" }),
+        ),
+        (
+            "add_ssh_key",
+            Top,
+            json!({
+                "user": "helper", "level": "read",
+                "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ",
+            }),
         ),
         (
             "set_connection",
@@ -203,9 +212,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("silence", Read, json!({ "ref": list, "tell": "nothing" })),
         ("get_choices", Anybody, json!({})),
         ("set_choices", Anybody, json!({ "values": {} })),
+        ("set_defaults", Top, json!({ "values": {} })),
         ("here", Read, at.clone()),
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),
+        ("visit", Read, at.clone()),
         ("signal", Write, json!({ "ref": list, "message": "typing" })),
         ("calls", Anybody, json!({})),
         // Starting one needs more. That has a test of its own.
@@ -225,6 +236,19 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("cut_off", Write, at.clone()),
         ("uses", Write, at.clone()),
         ("end_use", Write, json!({ "ref": list, "id": "1" })),
+        ("start_job", Write, json!({ "ref": list, "image": "x" })),
+        ("jobs", Anybody, json!({})),
+        ("get_job", Anybody, json!({ "id": "1" })),
+        ("job_output", Anybody, json!({ "id": "1" })),
+        ("stop_job", Anybody, json!({ "id": "1" })),
+        ("run_job_again", Anybody, json!({ "id": "1" })),
+        ("run_command", Write, json!({ "ref": list, "run": "true" })),
+        ("terminals", Write, at.clone()),
+        ("see_screen", Write, at.clone()),
+        ("use_screen", Write, json!({ "ref": list, "acts": [] })),
+        ("copy", Anybody, json!({ "from": [list], "to": list })),
+        ("copies", Anybody, json!({})),
+        ("stop_copy", Anybody, json!({ "id": "1" })),
         ("watch", Anybody, json!({})),
     ]
 }

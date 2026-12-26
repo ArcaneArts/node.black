@@ -44,6 +44,17 @@ impl Listing {
         }
     }
 
+    /// Whether two files use the same bytes of the archive. No program that packs
+    /// does that. 10 MB can hold 280 TB this way.
+    pub fn overlaps(&self) -> bool {
+        // A file has a head of at least 30 bytes, and its name again.
+        let kept = self.entries.iter().filter_map(|entry| entry.kept.as_ref());
+        let mut all: Vec<_> = kept.map(|kept| (kept.at, kept.long)).collect();
+        all.sort_unstable();
+        all.windows(2)
+            .any(|two| two[0].0.saturating_add(30).saturating_add(two[0].1) > two[1].0)
+    }
+
     /// Adds one, unless its path is made to hurt whoever goes down it.
     fn add(&mut self, entry: Entry) {
         let deep = entry.path.bytes().filter(|b| *b == b'/').count();
@@ -104,8 +115,23 @@ pub struct Entry {
     pub kept: Option<Kept>,
 }
 
+impl Entry {
+    /// When it was changed, in milliseconds since 1970. Often it only says so on the
+    /// clock of whoever packed it, which nobody knows. Then this can be off by some
+    /// hours.
+    pub fn changed(&self) -> Option<i64> {
+        let text = self.modified.as_deref()?;
+        let civil = || {
+            let at: jiff::civil::DateTime = text.parse().ok()?;
+            jiff::tz::TimeZone::UTC.to_timestamp(at).ok()
+        };
+        let at: Option<jiff::Timestamp> = text.parse().ok().or_else(civil);
+        at.map(jiff::Timestamp::as_millisecond)
+    }
+}
+
 /// A list longer than this is cut.
-const ENTRIES: usize = 50_000;
+const ENTRIES: usize = 150_000;
 /// So deep and so long are paths at most. No system can unpack longer ones.
 const LEVELS: usize = 200;
 const LONGEST: usize = 4096;
@@ -165,7 +191,7 @@ fn kind(file: &mut impl ReadSeek) -> Result<Kind> {
 }
 
 /// Reads to the end, or gives up.
-fn limited(from: impl Read, most: u64) -> Result<Vec<u8>> {
+pub(crate) fn limited(from: impl Read, most: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     from.take(most.saturating_add(1)).read_to_end(&mut out)?;
     match out.len() as u64 > most {
@@ -175,7 +201,7 @@ fn limited(from: impl Read, most: u64) -> Result<Vec<u8>> {
 }
 
 /// `../../etc/passwd` becomes `etc/passwd`.
-fn safe_path(raw: &str) -> String {
+pub(crate) fn safe_path(raw: &str) -> String {
     let parts = raw
         .split(['/', '\\'])
         .filter(|p| !matches!(*p, "" | "." | ".."));

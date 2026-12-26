@@ -3,6 +3,7 @@
 
 import { driver, type KindWeb } from '@node-black/app';
 import { Hash, MessageCircle, MessagesSquare } from 'lucide-react';
+import { useNames } from './src/called.ts';
 import { give } from './src/given.ts';
 import { isNew, newIn } from './src/list.ts';
 
@@ -17,7 +18,7 @@ export default driver({
   id: 'chat',
   kinds: {
     channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' }, menu: ['topic', 'bring_in'] },
-    direct: { icon: MessageCircle, screen, now, menu: ['topic'] },
+    direct: { icon: MessageCircle, screen, now, useNames, menu: ['topic'] },
   },
   apps: [{
     id: 'chat',

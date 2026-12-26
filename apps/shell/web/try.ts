@@ -45,14 +45,32 @@ function edges() {
 act('Edges', async () => say(edges()), 'itself');
 act('Background', async () => say(`worked in the background ${JSON.stringify((await about()).looked.slice(-4).map((one) => ({ ...one, at: new Date(one.at).toTimeString().slice(0, 8) })))}`), 'itself');
 act('Secret', async () => check('a secret comes back, and goes', await invoke<boolean>('try_secret')), 'itself');
+act('Calls', async () => {
+  // Without opening a microphone. Whether people hear each other takes two people.
+  const has = { secure: isSecureContext, devices: typeof navigator.mediaDevices?.getUserMedia === 'function', connections: typeof RTCPeerConnection === 'function' };
+  check('a page can ask for a microphone', has.secure && has.devices, has);
+  if (!has.connections) return check('two connections find each other', false, has);
+  const [one, two] = [new RTCPeerConnection(), new RTCPeerConnection()];
+  one.onicecandidate = ({ candidate }) => { if (candidate) void two.addIceCandidate(candidate); };
+  two.onicecandidate = ({ candidate }) => { if (candidate) void one.addIceCandidate(candidate); };
+  for (const kind of ['audio', 'video'] as const) one.addTransceiver(kind);
+  await one.setLocalDescription(await one.createOffer());
+  await two.setRemoteDescription(one.localDescription!);
+  await two.setLocalDescription(await two.createAnswer());
+  await one.setRemoteDescription(two.localDescription!);
+  for (let i = 0; i < 100 && one.connectionState !== 'connected'; i++) await wait(100);
+  check('two connections find each other', one.connectionState === 'connected', one.connectionState);
+  one.close();
+  two.close();
+}, 'itself');
 act('Nobody there', async () => {
-  const said = await invoke('find_server', { text: 'http://127.0.0.1:9' }).then(() => 'found one', (e: { unreachable?: string }) => e.unreachable);
-  check('a server that is not there', typeof said === 'string' && said !== 'found one', said);
+  const { is } = await invoke<{ is: string }>('find_server', { text: 'http://127.0.0.1:9' });
+  check('a server that is not there', is === 'nobody', is);
 }, 'itself');
 act('Somebody there', async () => {
   // `check-android.sh` answers there. From an emulator that address is the computer it runs on.
-  const found = await invoke<{ name: string | null }>('find_server', { text: new URLSearchParams(location.search).get('server') ?? 'localhost:4790' });
-  check('a server that is there', true, found);
+  const found = await invoke<{ is: string }>('find_server', { text: new URLSearchParams(location.search).get('server') ?? 'localhost:4790' });
+  check('a server that is there', found.is === 'found', found);
 }, new URLSearchParams(location.search).has('server') ? 'itself' : undefined);
 document.getElementById('field')!.addEventListener('focus', () => void (async () => {
   const seen = () => visualViewport?.height ?? innerHeight;
@@ -96,8 +114,22 @@ act('Share a file', async () => {
   say(`shared: ${await phone.share({ files: [{ handed, name: 'From the app.md' }] })}`);
 });
 act('Share', async () => say(`shared: ${await phone.share({ text: 'A note', url: 'https://example.org/node/k29x' })}`));
-act('Look dark', () => phone.look(true));
-act('Look like the system', () => phone.look());
+act('Something hidden', async () => {
+  await phone.cover(true);
+  await phone.cover(false);
+  await phone.copySecret('gone in a second', 1);
+  check('the phone can cover the app, and copies what it forgets', true);
+}, 'itself');
+// Then look at the list of open apps, and paste somewhere else before and after.
+act('Cover', () => phone.cover(true));
+act('Uncover', () => phone.cover(false));
+act('Copy for 20 seconds', async () => {
+  await phone.copySecret('plover-egg-basket', 20);
+  say(`copied at ${new Date().toTimeString().slice(0, 8)}`);
+});
+const LOOK = { edge: { light: '#eaf4ff', dark: '#03172c' }, sheet: { light: '#f8fcff', dark: '#0f2438' } };
+act('Look dark', () => phone.look({ brightness: 'dark', ...LOOK }));
+act('Look like the system', () => phone.look({ brightness: null, edge: { light: '#fbfbfa', dark: '#0e0e0f' }, sheet: { light: '#ffffff', dark: '#1a1a1c' } }));
 act('Remind', async () => {
   const at = Date.now() + 20_000;
   await phone.remind([{ id: 'soon', at, title: 'Lunch with Dana', body: 'Harbor cafe', link: '/try.html?from=reminder' }, { id: 'later', at: at + 3_600_000, title: 'Later' }]);

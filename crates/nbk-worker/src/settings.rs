@@ -43,6 +43,11 @@ pub struct Jobs {
     pub containers: bool,
     /// Who may also run plain commands, which can do whatever this program can.
     pub commands: Vec<String>,
+    /// Who commands run as, if this program is root. Left out, nobody.
+    pub user: Option<String>,
+    /// Whether the folder with the key of this computer is hidden from commands.
+    /// Without that, whoever runs one can become this computer.
+    pub hide_key: bool,
 }
 
 /// A shell.
@@ -53,8 +58,13 @@ pub struct Terminal {
     pub on: bool,
     /// For whom.
     pub to: Vec<String>,
+    /// Who gets all that whoever runs this program can do. For everybody else the
+    /// folder with the key of this computer is hidden, and `sudo` does not work.
+    pub full: Vec<String>,
     /// Which shell. Left out, the usual one of whoever runs this program.
     pub shell: Option<PathBuf>,
+    /// Where the SSH server of this computer listens, for `nbk shell --ssh`.
+    pub ssh: u16,
 }
 
 /// Looking through files.
@@ -104,6 +114,9 @@ pub struct Desktop {
     pub to: Vec<String>,
     /// Whether they can also use the mouse and the keyboard.
     pub control: bool,
+    /// Whether a text that is copied on one side can be pasted on the other. Only for
+    /// those who control it.
+    pub clipboard: bool,
 }
 
 /// An amount of memory, written as `8 GB` or as a number of bytes.
@@ -169,6 +182,8 @@ impl Default for Jobs {
             to: vec![],
             containers: true,
             commands: vec![],
+            user: None,
+            hide_key: true,
         }
     }
 }
@@ -178,7 +193,9 @@ impl Default for Terminal {
         Self {
             on: true,
             to: vec![],
+            full: vec![],
             shell: None,
+            ssh: 22,
         }
     }
 }
@@ -199,6 +216,7 @@ impl Default for Desktop {
             on: true,
             to: vec![],
             control: true,
+            clipboard: true,
         }
     }
 }
@@ -255,6 +273,10 @@ commands = [{owner}]
 [terminal]
 on = true
 to = [{owner}]
+# Who of them gets everything that you can do yourself, such as sudo. From the
+# others this folder is hidden, because whoever reads the key in it can pretend to
+# be this computer.
+full = [{owner}]
 
 [files]
 on = true
@@ -268,6 +290,8 @@ on = true
 to = [{owner}]
 # false is only looking.
 control = true
+# Whether a text that is copied on one side can be pasted on the other.
+clipboard = true
 "#
         )
     }

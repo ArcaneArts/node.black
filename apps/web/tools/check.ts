@@ -6,24 +6,30 @@ import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollF
 import type { Page } from 'playwright';
 import { ALONE } from './check-alone.ts';
 import { CALENDAR } from './check-calendar.ts';
+import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
+import { COLORS } from './check-colors.ts';
 import { DOMAIN } from './check-domain.ts';
 import { EMBED } from './check-embed.ts';
+import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
+import { SETTINGS } from './check-settings.ts';
+import { SIDE } from './check-side.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
+import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Search inside', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
+const FOLDER = ['Open', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -41,7 +47,7 @@ const CHECKS: Check[] = [
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
       await page.waitForURL(/\/at\/projects$/);
-      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'team' });
+      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
       same(new URL(page.url()).pathname, '/at/projects', 'the address');
@@ -64,7 +70,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const box = await boxOf(page, row('contracts'));
       await touch(page, box.x + 120, box.y + 20, { hold: 700 });
-      same(await menu(page), FOLDER.filter((one) => one !== 'Sync a folder here').map((one) => one.replace('Mac', 'phone')), 'hold');
+      same(await menu(page), FOLDER.filter((one) => !['Sync a folder here', 'Pin to sidebar'].includes(one)).map((one) => one.replace('Mac', 'phone')), 'hold');
       must(page.url().endsWith('/projects/api'), 'holding opened the folder');
       // In one step: on a busy machine a slow tap would count as a hold.
       await page.touchscreen.tap(box.x + 120, box.y + 20);
@@ -620,17 +626,23 @@ const ALL = [
   SEARCH,
   CALENDAR,
   FILE,
+  ENV,
   LOG,
+  SETTINGS,
   EMBED,
   MAIL,
   NOTES,
   CHAT,
+  CALLS,
   CODE_CHECKS,
   TABLE,
   FORM,
   DOMAIN,
   AUTOMATION,
+  VAULT,
   USER,
   SIGN_IN,
+  COLORS,
+  SIDE,
 ];
 await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

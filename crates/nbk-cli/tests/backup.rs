@@ -330,3 +330,40 @@ fn what_is_wrong_is_said_in_words() {
     let said = done(nbk().args(["backup", "list", "--folder"]).arg(&folder));
     assert!(said.contains("does not work since"), "{said}");
 }
+
+/// Something is lost before anybody makes a backup. Whoever restores it hears that
+/// first, and which file it is by its name.
+#[test]
+fn a_restored_organization_names_what_it_lacks() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("first");
+    let server = Server::start(&folder);
+    let invite = server.invite.as_deref().expect("a link");
+    let came = common::let_in(&server.address, invite);
+    let key = came["key"].as_str().unwrap();
+    server.write(key, "kept.md", "This stays.\n");
+    server.write(key, "gone.md", "Nobody will read this again.\n");
+    let gone = server.ok("/v1/get", key, &json!({"ref": "/gone.md"}));
+    let hash = gone["hash"].as_str().unwrap().to_owned();
+    drop(server);
+    let file = folder.join("blobs").join(&hash[..2]).join(&hash[2..]);
+    std::fs::remove_file(&file).unwrap();
+
+    let (place, again) = (home.path().join("disk"), home.path().join("again"));
+    let here = |command: &mut Command| done(command.arg("--folder").arg(&folder));
+    let said = here(nbk().args(["backup", "add"]).arg(&place));
+    assert!(said.contains("no backup has it"), "{said}");
+    // The backup itself is good, and still says so.
+    let said = here(nbk().args(["backup", "check", "--all"]));
+    assert!(
+        said.contains("1 of 1 states are whole") && said.contains("no backup has it"),
+        "{said}"
+    );
+    let mut restore = nbk();
+    restore.arg("restore").arg(&place).arg("--key-file");
+    let said = done(restore.arg(folder.join("key")).arg("--folder").arg(&again));
+    assert!(said.contains("Not everything is as it was"), "{said}");
+    assert!(said.contains("no backup has it"), "{said}");
+    assert!(said.contains("Lost: Tidewater/gone.md"), "{said}");
+    assert!(!said.contains("kept.md"), "{said}");
+}

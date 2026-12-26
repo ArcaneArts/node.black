@@ -41,6 +41,6 @@ addEventListener('keydown', (event) => {
 const [first, start] = await Promise.all([wire.tray(), wire.settings()]);
 createRoot(root).render(
   <StrictMode>
-    <Ui host={host}><TrayWindow wire={wire} first={first} start={start} /></Ui>
+    <Ui host={host} colors={null}><TrayWindow wire={wire} first={first} start={start} /></Ui>
   </StrictMode>,
 );

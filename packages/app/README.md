@@ -38,6 +38,16 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 **A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
 
+## Being somewhere
+
+`NodeScreen` says by itself that somebody is at a node, for Recent and for what is suggested before anything is typed. An app that shows a node in another way says so with `useBeingAt(ref)`, as [Mail](../../drivers/mail/web/src/app.tsx) does for the inbox of the message that is open. Give it the node, or nothing while several are in sight.
+
+If a node of yours is called something else for each who looks, `useNames` in the kind says what. A conversation in [Chat](../../drivers/chat/web/src/called.ts) has the names of the others in it.
+
+## Colors of a driver's own
+
+A style sheet uses the variables of [`base.css`](../ui/src/base.css), so it follows what somebody chose. A gray that is written out does not: mix it from `--ground` and `--text`. Look at your screens once with a color and once in high contrast (`pnpm --dir apps/web pictures colors` shows how a case asks for that).
+
 ## A node in the middle of a text
 
 `![Tasks](node:k29x)` in a note shows the node itself, alive. A driver says how with `embed`, a component that gets `node`, `path` and `part`. Without it there is a card with its name.
@@ -129,6 +139,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
+| `CallButton`, `CallStrip`, `useCalls()` | For a page whose kind has `calls`: starting and joining one, who is in it, and all that go on. The bar that stays and the page of a call are in the app already. |
 | `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 

@@ -4,6 +4,8 @@
 mod clock;
 #[cfg(desktop)]
 mod desktop;
+#[cfg_attr(mobile, allow(dead_code))]
+mod engine;
 mod handed;
 mod line;
 mod links;
@@ -32,6 +34,10 @@ struct App {
     /// Reminders to the minute. Android's store allows this for calendars. Read while building.
     #[allow(dead_code)]
     exact: bool,
+    /// People can call each other in it, so it may ask for the microphone and the camera. Read while
+    /// building.
+    #[allow(dead_code)]
+    calls: bool,
 }
 
 impl App {
@@ -97,6 +103,10 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
 ///
 /// If the app cannot start at all, for example because the system has no web view.
 pub fn run(context: tauri::Context) {
+    #[cfg(desktop)]
+    if desktop::git::asked(&context.config().identifier) {
+        return;
+    }
     // An iPhone may start us only to work. Then there is never a window, and Tauri never begins.
     #[cfg(target_os = "ios")]
     {
@@ -120,6 +130,9 @@ pub fn run(context: tauri::Context) {
         })
         .invoke_handler(tauri::generate_handler![
             about,
+            engine::keeps,
+            engine::chosen,
+            engine::always,
             handed::hand,
             #[cfg(debug_assertions)]
             handed::handed_is,
@@ -149,7 +162,11 @@ pub fn run(context: tauri::Context) {
     let builder = desktop::plugins(builder).setup(|app| {
         handed::tidy(&handed::folder(app.handle())?);
         line::begin(app.handle());
-        desktop::start(app).map_err(Into::into)
+        desktop::start(app)?;
+        // Not before the tray is there, which shows what the engine does.
+        let app = app.handle().clone();
+        tauri::async_runtime::spawn(async move { line::open_engine(&app).await });
+        Ok(())
     });
 
     #[cfg(mobile)]

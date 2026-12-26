@@ -10,6 +10,7 @@ mod compose;
 mod connect;
 pub mod door;
 mod find;
+mod gmail;
 mod invite;
 mod junk;
 mod manifest;
@@ -347,9 +348,14 @@ impl Driver for Mail {
     async fn health(&self, cx: &Cx) -> Result<Health> {
         let fix = Some("connect".to_owned());
         let Some(account) = cx.find(sync::ACCOUNT, sync::ACCOUNT).await? else {
-            // Those that a domain of ours gives it need no account.
+            // Those that a domain of ours gives it need no account, and one that only
+            // keeps what was brought in needs no address either.
             let own = Query::of("identity", 1).only(own::OWN, Is::Equal, true);
-            if !cx.records(&own).await?.is_empty() || !own::addresses(cx).await?.is_empty() {
+            let brought = Query::of("brought", 1);
+            if !cx.records(&own).await?.is_empty()
+                || !own::addresses(cx).await?.is_empty()
+                || !cx.records(&brought).await?.is_empty()
+            {
                 return Ok(Health::Fine);
             }
             let why = "No address is connected yet.".into();

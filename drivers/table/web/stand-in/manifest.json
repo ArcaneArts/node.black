@@ -3512,6 +3512,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "with_ids",
+              "name": "Answer with the ID of each new row, in order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "undo": "automatic",

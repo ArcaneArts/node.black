@@ -163,7 +163,7 @@ impl AsyncRead for Settling {
 
 impl Inner {
     /// Checks a request before the driver gets it.
-    fn may_ask(&self, tree: Tree, caller: Caller, node: &Target, ask: Ask) -> Result<Asked> {
+    fn may_ask(&self, tree: Tree, caller: Caller, node: &Target, mut ask: Ask) -> Result<Asked> {
         let me = self.me(&caller)?;
         let no = |needs| Error::NoAccess { needs };
         let at = match self.find(&me, node, true) {
@@ -175,7 +175,13 @@ impl Inner {
             found => found?,
         };
         let level = at.level.ok_or(no(Level::Read))?;
-        at.whole()?;
+        // Whoever asks does not know where the path of the node ends.
+        let below = at.path()?;
+        ask.path = match (below, &*ask.path) {
+            ("", _) => ask.path,
+            (below, "") => below.to_owned(),
+            (below, path) => format!("{below}/{path}"),
+        };
         let known = self.drivers.get(&at.entry.kind)?;
         let needs = catch_unwind(AssertUnwindSafe(|| known.driver.answers(&ask)));
         let panicked = |_| Error::broken(format!("{} panicked", known.kind.name));
@@ -409,6 +415,16 @@ impl Inner {
             self.set_secret(&by, node, &typed.name, &new)?;
         }
         Ok(())
+    }
+
+    /// Removes secrets that a driver has no use for any more.
+    pub fn forget_secrets(&self, by: &By, node: &NodeId, names: &[String]) -> Result<()> {
+        let by = By {
+            request: None,
+            ..by.clone()
+        };
+        let mut names = names.iter();
+        names.try_for_each(|name| self.set_secret(&by, node, name, &New::Forget))
     }
 
     pub fn set_secret(&self, by: &By, node: &NodeId, name: &str, new: &New) -> Result<()> {

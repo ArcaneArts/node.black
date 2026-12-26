@@ -14,6 +14,7 @@ use nbk_tree::{Tree, Whose};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Everything that will happen.
 pub struct Script {
@@ -604,7 +605,11 @@ impl Stage {
             until: None,
         };
         let (_, key) = self.tree.admit(&user.id, browser).await?;
-        let caller = self.tree.enter(&key, None).await?;
+        // They all sit in front of what they do, so nobody asks a vault in vain.
+        let caller = Caller {
+            proved: Some(Duration::ZERO),
+            ..self.tree.enter(&key, None).await?
+        };
         self.callers.insert(who.into(), caller);
         self.refs.insert(
             format!("/users/{}", user.handle),

@@ -41,7 +41,7 @@ On the demo, as Sam unless a step says who. The repository is `/booking/boathous
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| CODE-12 | Press Pull requests | Two are open: one from Claude, and a draft from Sam. |
+| CODE-12 | Press Pull requests | Three are open: one from Claude, one from Lee, and a draft from Sam. |
 | CODE-13 | Open "Say in the evening letter when the tide is low" | Who wants what, why, and what stands in the way: it has no approval, and the tests failed. |
 | CODE-14 | Press Changes. Point at a line, press the plus beside it and write something | Your face stands beside that line, and the comment is on the right. |
 | CODE-15 | Press "Mark as seen" | The file folds away, and the line at the top counts it. |
@@ -51,18 +51,51 @@ On the demo, as Sam unless a step says who. The repository is `/booking/boathous
 | CODE-19 | Sign in as Mika and open "Show both boats side by side" | It is not finished, and what Mika wrote about narrow phones is in the list of reviews. |
 | CODE-20 | As Sam, press "New pull request" and choose `mine` | It says that there is nothing in it that the other branch does not have. |
 
+## Conflicts
+
+Both `main` and the branch of Lee changed the same places. Steps 31 to 38 belong together. Do them once on a computer and once on a phone or in a narrow window. `nbk demo --reset` brings the conflict back.
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| CODE-31 | As Sam, press Pull requests and open "Say it the way Jo says it" | "3 files conflict with main." stands at the top, with "Choose what stays". |
+| CODE-32 | Press "Choose what stays" | `README.md` and `src/letters.rs` show the place in both branches, beside each other, and below each other where it is narrow. `docs/door.md` says that `main` removed it. "Save on word-of-jo" is gray, and says how many files are left. |
+| CODE-33 | At `README.md`, press Both, then "See the whole file" | The whole file as it will be, with both sentences at its end. Nobody can type in it. "Back to choosing" leads back. |
+| CODE-34 | At `src/letters.rs`, press "My own" and write another sentence. Press Changes, and then Conflicts | Your words are still there. "2 of 3 files done." |
+| CODE-35 | In another browser as Lee, open `README.md` on `word-of-jo`, press the pencil, change the sentence about Jo and save it there | Sam sees the new sentence without loading the page, and has to choose at `README.md` again. What Sam wrote in `src/letters.rs` is still there. |
+| CODE-36 | As Sam, press `word-of-jo` at `README.md` and "Keep the file" at `docs/door.md`. Press "Save on word-of-jo" | The changes of the pull request, with what you chose in them. Nothing says that it conflicts. |
+| CODE-37 | Press Undo | The three conflicts are back. |
+| CODE-38 | Press "Choose what stays". Under "Wherever you chose nothing", press `main`, and save | It is saved at once. `docs/door.md` is gone on `word-of-jo`. |
+| CODE-39 | Give somebody Read on the repository, and open a conflict as them | They see both versions and can choose nothing. |
+
+`pnpm --dir apps/web check:code` does these steps and the next ones. After that it pushes conflicts that the demo does not have: two pictures, a file that both renamed, a link, a folder where the other branch has a file, a last line without an end, a very long name of a branch, and 1,200 files at once.
+
+## Releases, and what is protected
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| CODE-40 | Press Branches, then "New release". Write `v1` as the tag, a title and a text | It is in the list of releases, and pressing it shows the text. The tag `v1` is there too. |
+| CODE-41 | Open the three dots of the release, choose "Add a file" and pick one. Then press the file | It is downloaded. |
+| CODE-42 | Look at Protected | `main`, with everything that has to be true before it changes. Its three dots change or end that. |
+| CODE-43 | Clone the repository, and commit something. Choose "Copy link" in its three dots: the link has the ID behind `/node/`. Then `git push http://localhost:4748/git/node:<that ID>.git/unfinished HEAD:refs/heads/laptop/main` | The files of the repository have below them "Not finished, on your computers", with the files. Nobody else sees it, also not somebody with Admin. |
+
 ## With git
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| CODE-21 | Open the three dots of the repository and choose Clone | A command to copy, with an address that ends in `.git`. |
+| CODE-21 | Open the three dots of the repository and choose Clone | Two commands to copy: one with an SSH key, one with a name and a password. Both addresses end in `.git`. |
+| CODE-22 | Press "Add an SSH key" there, and paste what the command in the dialog prints | It says that your key can fetch and push now. On your own page it is among what is connected. |
+| CODE-23 | Copy the command under "With an SSH key" into a terminal | It asks whether you know the server and shows a fingerprint. It is the one in the dialog, and the one that `nbk demo` printed. Say yes, and the files arrive. |
+| CODE-24 | Change something, commit, and `git push` | The commit is in the app at once. History says "through" and the name of the key. |
+| CODE-25 | Type `ssh -p 4722 git@localhost` | It says that the key works and for whom, and that there is no shell. |
+| CODE-26 | On your own page, cut the key off, and `git fetch` | "Permission denied (publickey)". |
+| CODE-27 | Clone something that is not there, and a repository you cannot open | The same words for both. |
 
 ## What does not work yet
 
-- Solving conflicts, adding a file and a list of what is protected have no page. See [KNOWN.md](../KNOWN.md#repositories).
+- Adding a file has no page. See [KNOWN.md](../KNOWN.md#repositories).
 - The faces in a commit are empty rings, because Git only knows a name.
 
 ## Never tested
 
-- Phones other than a narrow window in Chromium.
+- Phones other than a narrow window in Chromium and in WebKit.
 - Pushing and cloning from a computer that is not this one. The tests of the program do it with the real `git` on one computer.

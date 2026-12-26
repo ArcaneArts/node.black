@@ -290,6 +290,7 @@ impl Actor {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         let bytes = Box::new(std::io::Cursor::new(bytes.to_vec()));
         let request = Request::from(Op::from(create));
@@ -545,6 +546,7 @@ fn contents_come_whole_or_from_the_middle() {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     };
     // Larger than one part, straight through and without a device.
     let request = Request {

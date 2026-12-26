@@ -10,7 +10,7 @@ use base64::Engine;
 use nbk_core::op::{Describe, Get, Kinds, Read, Shared, Write};
 use nbk_core::{
     Answer, Body, Caller, Contents, Does, Error, Me, NodeId, OPERATIONS, Op, Operation, Page,
-    Request, Result, Target,
+    Request, Result, ScreenShot, Target,
 };
 use nbk_driver::{FieldDef, Holds, Kind};
 use serde_json::{Map, Value, json};
@@ -336,7 +336,8 @@ async fn run(
         if let (true, Some(value)) = (is_moment(field), input.get_mut(name)) {
             words::read_moment(name, value)?;
         }
-        if name == "limit" {
+        // For a list it is how many. For a job it is how many seconds it may take.
+        if name == "limit" && op.does == Does::Looks {
             let limit = input.entry("limit").or_insert(Value::Null);
             if limit.is_null() {
                 *limit = FEW.into();
@@ -357,6 +358,9 @@ async fn run(
         return read_for(door, caller, read).await;
     }
     let answer = door.run(caller, Request::from(op)).await?;
+    if let Answer::SeeScreen(shot) | Answer::UseScreen(shot) = answer {
+        return Ok(screen(shot));
+    }
     Ok(vec![say(words::answer(&answer, &times, &top))])
 }
 
@@ -551,6 +555,30 @@ async fn read_for(door: &Door, caller: &Caller, read: Read) -> Result<Vec<Value>
         _ => head.push_str(". All of it."),
     }
     Ok(vec![say(head), say(text)])
+}
+
+/// A picture of a screen, to look at and not to read.
+fn screen(shot: ScreenShot) -> Vec<Value> {
+    let ScreenShot {
+        screens,
+        screen,
+        width,
+        height,
+        picture,
+        lacks,
+    } = shot;
+    let name = screens.get(screen).cloned().unwrap_or_default();
+    let mut head = format!("{name}, {width} by {height} dots.");
+    if screens.len() > 1 {
+        let all = screens.iter().enumerate();
+        let all: Vec<_> = all.map(|(i, name)| format!("{i} is {name}")).collect();
+        head.push_str(&format!(" The screens: {}.", all.join(", ")));
+    }
+    if let Some(lacks) = lacks {
+        head.push_str(&format!(" {lacks}."));
+    }
+    let picture = json!({ "type": "image", "data": picture, "mimeType": "image/png" });
+    vec![say(head), picture]
 }
 
 /// Reads contents into memory, up to a size.

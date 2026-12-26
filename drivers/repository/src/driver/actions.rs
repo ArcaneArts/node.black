@@ -292,11 +292,11 @@ pub async fn edits(cx: &Cx, field: &str, files: &Value) -> Result<Vec<git::Edit>
         } else if let Some(blob) = text(file, "file") {
             Content::Bytes(cx.blob(blob).await?)
         } else if let Some(id) = commit_id(file, "contents")? {
-            let program = file.get("kind").and_then(Value::as_str) == Some("program");
-            let kind = if program {
-                EntryKind::Program
-            } else {
-                EntryKind::File
+            let kind = match file.get("kind").and_then(Value::as_str) {
+                Some("program") => EntryKind::Program,
+                Some("link") => EntryKind::Link,
+                Some("submodule") => EntryKind::Submodule,
+                _ => EntryKind::File,
             };
             Content::Known(kind, id)
         } else {
@@ -374,8 +374,9 @@ pub async fn tidy(cx: &Cx, memo: Value) -> Result<Outcome> {
         }
     })
     .await?;
-    Ok(Outcome {
+    let out = Outcome {
         memo: if full { cx.now } else { last }.into(),
         ..Outcome::default()
-    })
+    };
+    super::runs::tidy(cx, out).await
 }

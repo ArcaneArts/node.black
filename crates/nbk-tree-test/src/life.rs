@@ -33,6 +33,9 @@ struct Life {
     kind: Kind,
     /// The node, by its ref.
     at: String,
+    /// The ID that the last action answered with. For records that only the driver
+    /// reads there is no other way to know one.
+    last: Value,
     wrong: Vec<String>,
 }
 
@@ -61,6 +64,7 @@ pub async fn live(driver: Arc<dyn Driver>, sample: Sample, by: By) -> Vec<String
         stuck: false,
         kind,
         at,
+        last: Value::Null,
         wrong: Vec::new(),
     };
     life.stuck = !life.health().await["stuck"].is_null();
@@ -97,6 +101,9 @@ impl Life {
         let described = self.ask(who, "describe", json!({})).await?;
         let kind = &described["kind"];
         for def in kind["records"].as_array().into_iter().flatten() {
+            if def["closed"] == json!(true) {
+                continue;
+            }
             let kind = def["id"].as_str().unwrap_or_default();
             // Undo leaves what only keeps count as it is.
             let fields = def["fields"].as_array().into_iter().flatten();
@@ -179,6 +186,13 @@ impl Life {
     async fn look(&mut self) {
         let (lee, nora) = (self.stage.lee.clone(), self.stage.nora.clone());
         let before = self.seen(&lee).await;
+        for def in self.kind.records.clone().iter().filter(|def| def.closed) {
+            let dana = self.stage.dana.clone();
+            let ask = json!({ "query": { "kind": def.id, "limit": 1 } });
+            if let Ok(page) = self.ask(&dana, "query", ask).await {
+                self.wrong(format!("{} is closed, and a query gives {page}", def.id));
+            }
+        }
         for op in ["get", "describe", "get_status", "history", "backlinks"] {
             if let Err(e) = self.ask(&lee, op, json!({})).await {
                 self.wrong(format!("{op} fails for somebody with Read: {e}"));
@@ -260,7 +274,15 @@ impl Life {
         let (before, others_before) = (self.seen(&who).await, self.seen(&other).await);
 
         let mut call = json!({ "action": action });
-        if let Some(on) = def["on"].as_str() {
+        let is_closed = |on: &str| self.kind.record(on).is_some_and(|def| def.closed);
+        if let Some(on) = def["on"].as_str().filter(|on| is_closed(on)) {
+            if self.last.is_null() {
+                return self.wrong(format!(
+                    "no action has said the ID of a {on} yet, to try action {action} on"
+                ));
+            }
+            call["on"] = self.last.clone();
+        } else if let Some(on) = def["on"].as_str() {
             // The newest one, as in the other half of the test.
             let all = before
                 .get(&format!("records of {on}"))
@@ -307,6 +329,11 @@ impl Life {
             Ok(done) => done,
             Err(e) => return self.wrong(format!("action {action} failed on its sample: {e}")),
         };
+        for said in [&done["reply"]["id"], &done["reply"]["ids"][0]] {
+            if said.is_string() {
+                self.last = said.clone();
+            }
+        }
         let after = self.seen(&who).await;
         let change = done["change"].clone();
         if change.is_null() {

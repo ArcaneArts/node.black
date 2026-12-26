@@ -3,15 +3,18 @@
 
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
+import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useClosed } from './closed.ts';
+import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
+import { isNotThere, useClosed } from './closed.ts';
+import { useOwnColors } from './colors.tsx';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import { type Leads, readOther } from './elsewhere.ts';
 import { FindBar } from './find/bar.tsx';
 import { TALK } from './find/lines.ts';
+import { usePlacesBeside } from './places-side.tsx';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
 import { Notices, showQuiet } from './notices.tsx';
@@ -38,7 +41,9 @@ export interface AppProps {
   only?: string;
   keep?: Keep;
   device?: Device;
-  theme?: Theme;
+  /** Hears the colors of the page whenever they change, for whoever draws around
+   * it, such as the bars of a phone. */
+  onWear?: (worn: Worn) => void;
   titlebar?: 'browser' | 'mac';
   /** The address of the server, for links that somebody copies or sends. Left
    * out, that of this page. An app has to say it. */
@@ -60,7 +65,7 @@ export interface AppProps {
   hour12?: boolean;
 }
 
-export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, leads, tells, onWaiting, now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, onWear, titlebar = 'browser', origin = location.origin, share, leads, tells, onWaiting, now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
   const [sheet] = useState(browserSheet);
   // The looks are small and wanted at the first press, so they come early.
@@ -84,7 +89,7 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
   return (
     <ClientProvider client={client}>
       <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} leads={leads} tells={tells} signedOut={(why) => onSignedOut?.(why)}>
-        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} onWaiting={onWaiting} />
+        <Hosted onWear={onWear} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} onWaiting={onWaiting} />
       </SetupProvider>
     </ClientProvider>
   );
@@ -92,7 +97,7 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
 
 interface Around { titlebar: 'browser' | 'mac'; onWaiting: ((count: number) => void) | undefined }
 
-function Hosted({ theme, now, timeZone, hour12, ...around }: Around & { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined }) {
+function Hosted({ onWear, now, timeZone, hour12, ...around }: Around & { onWear: AppProps['onWear']; now: () => number; timeZone: string | undefined; hour12: boolean | undefined }) {
   const client = useClient();
   const device = useDevice();
   // Also those who were removed, because history still speaks of them.
@@ -106,7 +111,8 @@ function Hosted({ theme, now, timeZone, hour12, ...around }: Around & { theme: T
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
     return { go: goTo, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words, goTo, only, home]);
-  return <Ui host={host} theme={theme}><Whole {...around} /></Ui>;
+  const { ready, ...colors } = useOwnColors(onWear);
+  return <Ui host={host} {...colors}>{ready ? <Whole {...around} /> : <Loading />}</Ui>;
 }
 
 /** A page of a driver with nothing around it, or else the window with all places. */
@@ -147,13 +153,16 @@ function Window({ titlebar, onWaiting }: Around) {
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
   const kept = useKept();
+  // An app for one job is about that, and a phone has no sidebar.
+  const beside = usePlacesBeside(useWidth() !== 'phone' && only === undefined);
   const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
     { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
     { name: 'Apps', places: appPlaces },
+    ...beside.groups,
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
+  const at = beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
 
   const home = useHome();
   const its = apps.find((one) => one.id === only);
@@ -170,9 +179,10 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar}>
+    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
       <FindBar />
+      <RingingCalls />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
     </Shell>
   );
@@ -240,6 +250,7 @@ function Page() {
   if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
+  if (route.page === 'call') return <CallPage />;
   if (route.page === 'trash') return <Trash />;
   if (route.page === 'apps') return <Apps />;
   if (route.page === 'settings') return <Settings />;
@@ -331,6 +342,8 @@ function At({ target, on }: { target: string; on: Part }) {
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
+  // It would look as if somebody had removed it.
+  if (error && !isNotThere(error)) return <Frame title={nameOf(target)}><Nothing title={`${nameOf(target)} cannot be shown right now`}>{error.message}</Nothing></Frame>;
   if (error) return <Lost what={target} />;
   return <Frame title={nameOf(target)}><Loading /></Frame>;
 }

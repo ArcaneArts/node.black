@@ -14,16 +14,22 @@
 .nb-row-words b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-row-words i { flex: none; font-style: normal; color: var(--muted); }
 .nb-row-words small { min-width: 0; line-height: 17px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What leads nowhere says all of it here, because no other place does. */
+.nb-row:not([data-presses]) > .nb-row-line > .nb-row-main small { white-space: normal; }
 .nb-row-end { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 45%; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-right: 4px; }
 /* What stands at the end of a row that opens is what pressing it changes. */
 .nb-row-main[aria-expanded] ~ .nb-row-end { color: var(--text); font-size: 14px; }
+/* One without anything in it, among others that unfold, lines up with them. */
+.nb-row[data-leaf] .nb-row-end { color: var(--text); font-size: 14px; padding-right: 33px; }
 .nb-row-turn { color: var(--muted); margin-right: 4px; transition: rotate 260ms var(--ease); }
-.nb-row[data-open] .nb-row-turn { rotate: 180deg; }
+/* Not of the rows in what it unfolds, which turn by themselves. */
+.nb-row[data-open] > .nb-row-line > .nb-row-turn { rotate: 180deg; }
 .nb-row-grip { flex: none; color: var(--faint); cursor: grab; touch-action: none; }
 .nb-row-grip:active { cursor: grabbing; }
 @media (hover: hover) { .nb-row:hover .nb-row-grip { color: var(--muted); } }
 .nb-row[data-held] { background: var(--panel); box-shadow: 0 6px 24px var(--shade); }
 .nb-row-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 4px 10px 14px; animation: nb-fade-up 300ms var(--ease); }
+.nb-row-more > .nb-list { margin: 0 -10px 0 6px; }
 .nb-row[data-dim] :is(.nb-face, .nb-lead, b) { opacity: 0.5; }
 .nb-row[data-gone] b { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .nb-list-all { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); }
@@ -57,6 +63,8 @@
   .nb-row-main { min-height: 56px; }
   .nb-row-words b { font-size: 16px; line-height: 21px; }
   .nb-row-words small { font-size: 13px; line-height: 18px; }
+  /* In a list that unfolds, the end of that line is often what matters: until when. */
+  :is(.nb-row-main[aria-expanded], .nb-row[data-leaf] > .nb-row-line > .nb-row-main) small { white-space: normal; }
   .nb-list-all { height: 46px; }
   .nb-feed > :is(p, a), .nb-feed > button:not(.nb-feed-all) { padding-block: 6px; }
   .nb-checks label { padding-block: 10px; font-size: 16px; }

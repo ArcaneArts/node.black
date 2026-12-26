@@ -195,11 +195,16 @@ mod tests {
             "merge.changes",
             "query.query",
             "set_choices.values",
+            "set_defaults.values",
             "set_quiet.hours",
             "set_settings.own",
             "signal.values",
             "signal_call.values",
+            "start_job.env",
+            "start_job.files",
+            "start_job.secrets",
             "tally.query",
+            "use_screen.acts",
         ];
         assert_eq!(json, want);
     }

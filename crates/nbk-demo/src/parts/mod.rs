@@ -14,6 +14,7 @@ mod files;
 mod formats;
 mod forms;
 pub mod mail;
+pub mod nas;
 mod notices;
 pub mod people;
 mod places;
@@ -21,6 +22,7 @@ mod repository;
 mod tables;
 mod texts;
 mod traces;
+pub mod vault;
 
 use crate::script::Script;
 
@@ -51,6 +53,7 @@ pub fn write(script: &mut Script) {
         ("domain", domain::write),
         ("applet", applets::write),
         ("automation", automation::write),
+        ("vault", vault::write),
         ("file", comments::write),
         // Last, because it is about what the others made.
         ("file", traces::write),

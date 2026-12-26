@@ -4,7 +4,7 @@
 
 use crate::Hash;
 use crate::types::{By, Line, Rev, Tell, Usage};
-use nbk_driver::{Activity, Fields, Kind, Level, Undo, Value, Wake};
+use nbk_driver::{Activity, Fields, JobAsk, Kind, Level, Undo, Value, Wake};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -44,6 +44,9 @@ pub(crate) struct Note {
     pub tell: Vec<Tell>,
     #[serde(default, skip_serializing_if = "Wakes::is_empty")]
     pub wakes: Wakes,
+    /// What to run on a computer because of this.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<JobAsk>,
     /// Records that point somewhere else now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<Points>,

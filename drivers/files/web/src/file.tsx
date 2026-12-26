@@ -4,7 +4,7 @@
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, ScrollText, Table } from 'lucide-react';
+import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, KeyRound, MessageSquare, ScrollText, Table } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
@@ -16,14 +16,15 @@ import { isLog } from './log/said.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
-import { VIEWERS } from './viewers.tsx';
-import { cannotDraw, draws, isText, isWord, type What, whatIs, writtenAs } from './what.ts';
+import { TEXTS, VIEWERS } from './viewers.tsx';
+import { cannotDraw, type Drawn, drawnAs, draws, isText, isWord, type What, whatIs, writtenAs } from './what.ts';
 import type { Around } from './word-page.tsx';
 
 /** Large, and only for Word files. */
 const WordPage = lazy(() => import('./word-page.tsx'));
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', log: 'Log', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', log: 'Log', env: 'Variables', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
+const ALSO: Readonly<Record<Drawn, string>> = { settings: 'Settings' };
 /** The server takes these apart below the file, and nobody waits for all of it as
  * text first. A letter with a film in it is far too long for that. */
 const APART = /\.eml$/i;
@@ -79,7 +80,7 @@ function File({ node, where }: { node: Entry; where?: Where }) {
   // text.
   const text = writtenAs(node.name) ?? (drawn || log ? 'plain' : undefined);
   const what = text && written ? text : log ? 'log' : named === 'other' && short && typeof says === 'string' ? 'plain' : named;
-  const back = named === 'log' || log ? { label: 'Show the log', icon: ScrollText } : named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
+  const back = named === 'log' || log ? { label: 'Show the log', icon: ScrollText } : named === 'grid' ? { label: 'Show the table', icon: Table } : named === 'env' ? { label: 'Show the variables', icon: KeyRound } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
   // The menu of the page is about the archive, and this file is not in it.
   const save = where && <Act quiet do={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref }, { download: true }), node.name) }} />;
   const turn = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
@@ -87,11 +88,15 @@ function File({ node, where }: { node: Entry; where?: Where }) {
   if (isText(what) && unsure && log === null && probe.loading) return <NodeScreen node={where?.holder ?? node} {...(where && { at: where.at })} panel={null}><Loading as="page" /></NodeScreen>;
   if (isText(what)) {
     const up = where?.at.path.split('/').slice(0, -1);
+    const as = what === 'code' ? drawnAs(node.name) : undefined;
+    const Page = as ? TEXTS[as] : TextPage;
     return (
-      <TextPage
-        key={node.ref} node={node} what={what} called={WHAT[named] ?? nameOf(node)} {...(tools && { tools })}
-        {...(where && up && { title: node.name, back: { to: address(where.holder, { at: { kind: 'path', path: up.join('/') } }), name: up.at(-1) ?? '' } })}
-      />
+      <Suspense fallback={<Loading as="page" />}>
+        <Page
+          key={node.ref} node={node} what={what} called={(as && ALSO[as]) ?? WHAT[named] ?? nameOf(node)} {...(tools && { tools })}
+          {...(where && up && { title: node.name, back: { to: address(where.holder, { at: { kind: 'path', path: up.join('/') } }), name: up.at(-1) ?? '' } })}
+        />
+      </Suspense>
     );
   }
   return <Media node={node} where={where} what={what} probing={named === 'other' && probe.loading} tools={tools} {...(text && { onWritten: () => setWritten(true) })} />;
@@ -239,7 +244,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
         </>
       )}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
-      panel={{
+      panel={node.facts.no_comments === true ? null : {
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
           <>

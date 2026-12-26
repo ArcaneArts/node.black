@@ -4,10 +4,14 @@ Once per app. Screens never touch these.
 
 ## Ui
 
-Goes around everything. It brings the theme and the places where menus, dialogs and notices appear. `host` connects the components to the app: its router, its people and its clock.
+Goes around everything. It brings the colors and the places where menus, dialogs and notices appear. `host` connects the components to the app: its router, its people and its clock.
+
+`colors` is what somebody chose: light or dark, high contrast, and a hue and a saturation for the accent and the surfaces. Every other color follows from those in [`colors.ts`](../src/colors.ts), and stays readable at every hue. Null leaves the page as it is, while that is not known yet. `tryColors` shows some for as long as somebody drags them.
+
+A page that is opened puts them on before it draws: add `early()` from `@node-black/ui/vite` to its Vite settings, and `keepColors` for the next start.
 
 ```tsx
-<Ui host={host} theme="system">
+<Ui host={host} colors={{ brightness: 'dark', contrast: true, accent: { hue: 250, saturation: 60 }, surface: null }}>
   <Text>The app</Text>
 </Ui>
 ```
@@ -18,9 +22,11 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.
+- A group can have `acts` for each of its places. With `onMove` people put them in order themselves, by dragging one or with Alt and an arrow. Put "Move up" and "Move down" in `acts` too, for a finger. `more` ends the group with "Show more".
 - `titlebar="mac"` leaves room for the three buttons of a Mac window.
 - `one` is for an app about one thing. On a phone it then has no tabs. The first page, which is any `Screen` or `Split` without a way back, has the `places` and the `person` at the top right, and its `main` floats at the bottom. A page that is not its `own`, such as the trash, gets an arrow.
 - `onFind` puts "Search" with its key above the places. For a phone, put a place for it in `tabs`.
+- `during` is for something that goes on while somebody looks around, such as a `CallBar`. It stands under the places, or above the tabs, and stays the same one on every page.
 
 ```tsx
 <Shell

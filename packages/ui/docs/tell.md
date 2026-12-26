@@ -27,7 +27,7 @@ Says how old the page is while there is no connection, and what happens to chang
 
 ## Nothing
 
-Takes the place of the contents when there are none. A short sentence and the one thing to do about it. No pictures, no jokes.
+Takes the place of the contents when there are none. A short sentence and the one thing to do about it. No pictures, no jokes. `others` is for whoever cannot do that one thing, such as opening something in another way.
 
 ```tsx
 <Nothing title="No messages yet" act={{ label: 'Write', icon: Pencil, does: () => {} }}>Whoever has access to this channel is in it.</Nothing>

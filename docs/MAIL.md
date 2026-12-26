@@ -111,6 +111,20 @@ flowchart LR
 
 A rule that forwards mail uses the same way out. It does not pass on what another rule sent, so two of them cannot send mail in circles.
 
+## Bringing mail in
+
+An inbox does not need an account. `bring_in` takes a message or a whole mailbox (`.mbox`) from a file, and then the inbox keeps what was in it, can be sorted and searched, and cannot send. If an account is connected later, nothing of it goes to that server. A letter that is there as well is recognized and stays one letter.
+
+The mail of a Takeout gets there [by itself](IMPORT.md#google). For any other mailbox, use the action.
+
+A large mailbox comes in pieces, each with whole messages in it. The same piece again changes nothing, so an import that was cut off can send its last piece once more. The answer says how many messages were `added`, `known` already, and `left_out` because nobody can read them.
+
+**From Google** (Takeout) the labels come along, and the conversations are the ones Gmail made. Google writes its own labels, such as Inbox, in the language of the account. We know those in 73 languages. "Unread" has only been seen in English, German and French, and "Opened" and "Archived" in those we found somebody writing about. A word we do not know stays as a label, so nothing is lost, but such a letter counts as read.
+
+Labels only count if every letter in the file has them. Otherwise a stranger could write into a letter where it should go.
+
+**It says that it was brought in**, by whom and from where, above every letter and in the settings of the inbox. A file can say anything, so that is all we know. Nobody is told about these letters, no rule applies to them, and nothing in them does anything by itself.
+
 ## What strangers write
 
 Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-file-from-somebody-else). What a server says has limits on size, depth and time. A message made to trick somebody gets a warning when:

@@ -5,7 +5,7 @@
 
 use nbk_core::{Error, NodeId, Result, Time};
 use nbk_tree::Asker;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -43,7 +43,14 @@ fn wrong(e: impl std::fmt::Display) -> Error {
 
 impl Log {
     pub fn open(file: &Path, now: Time) -> Result<Self> {
-        let conn = Connection::open(file).map_err(wrong)?;
+        // For this program alone. The index of the log is then in ordinary memory and
+        // not in a mapped file, which would end the whole server if the disk went
+        // away.
+        let conn = match cfg!(unix) {
+            true => Connection::open_with_flags_and_vfs(file, OpenFlags::default(), "unix-excl"),
+            false => Connection::open(file),
+        };
+        let conn = conn.map_err(wrong)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
@@ -71,12 +78,12 @@ impl Log {
         Ok(Self(Mutex::new(conn)))
     }
 
-    /// Writes down that something begins. Again with the same ID, nothing happens.
+    /// Writes down that something begins. Again with the same ID, it goes on.
     pub fn begin(&self, it: &Use) -> Result<()> {
         let who = serde_json::to_string(&it.who).map_err(wrong)?;
         let sql =
             "INSERT INTO uses (id, node, what, who, at, about) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                   ON CONFLICT DO NOTHING";
+                   ON CONFLICT (id) DO UPDATE SET ended = NULL, how = NULL";
         let node = it.node.as_str();
         let done = hold(&self.0).execute(sql, params![it.id, node, it.what, who, it.at, it.about]);
         done.map(drop).map_err(wrong)

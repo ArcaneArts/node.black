@@ -72,6 +72,39 @@ export function pullOf({ id, fields }: NodeRecord): Pull {
   };
 }
 
+/** What has to be true before a branch changes. */
+export interface Rule {
+  /** A name, or a pattern such as `release/*`. */
+  branches: string;
+  keepHistory: boolean;
+  keep: boolean;
+  throughPull: boolean;
+  approvals: number;
+  fresh: boolean;
+  checks: readonly string[];
+  ways: readonly string[];
+  /** Whom it does not hold back. */
+  except: readonly string[];
+}
+export const ruleOf = ({ fields }: NodeRecord): Rule => ({
+  branches: words(fields.branches), keepHistory: fields.keep_history === true, keep: fields.keep === true, throughPull: fields.through_pull === true,
+  approvals: Number(fields.approvals ?? 0), fresh: fields.fresh === true, checks: all(fields.checks), ways: all(fields.ways), except: all(fields.except),
+});
+const WAYS_IN: Readonly<Record<string, string>> = { merge: 'a merge', squash: 'one commit', rebase: 'commits put on top' };
+/** A rule in words, for one line. */
+export function saysRule({ keepHistory, keep, throughPull, approvals, fresh, checks, ways, except }: Rule): string {
+  const said = [
+    throughPull && 'changes only through a pull request',
+    approvals > 0 && `needs ${approvals === 1 ? 'one approval' : `${approvals} approvals`}${fresh ? ' of the newest commit' : ''}`,
+    checks.length > 0 && `${checks.join(' and ')} ${checks.length === 1 ? 'has' : 'have'} to pass`,
+    ways.length > 0 && `takes only ${ways.map((one) => WAYS_IN[one] ?? one).join(' or ')}`,
+    keepHistory && 'commits cannot be taken out',
+    keep && 'cannot be removed',
+    except.length > 0 && `not for ${except.length === 1 ? 'one person' : `${except.length} people`}`,
+  ].filter((one) => one !== false).join(', ');
+  return said ? said.slice(0, 1).toUpperCase() + said.slice(1) : 'Nothing is asked for yet';
+}
+
 /** What one person said about a pull request. */
 export interface Review {
   id: string;
@@ -101,6 +134,8 @@ export interface PullState {
   /** How many files conflict. */
   conflicts?: number;
   ways?: Way[];
+  /** The way it was tried in. */
+  how?: Way;
   /** What still stands in the way, in words. */
   missing?: { what: string; why: string }[];
 }
@@ -116,7 +151,7 @@ export const missingIn = ({ what, why }: { what: string; why: string }): string 
 export function whyNot({ merges, conflicts = 0, missing = [] }: PullState, into: string): string | undefined {
   const [first] = missing.filter((one) => one.what !== 'how');
   if (first) return missingIn(first);
-  if (merges === 'conflicts') return `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`} with ${into}`;
+  if (merges === 'conflicts') return `${conflicts === 1 ? 'One file conflicts' : `${conflicts.toLocaleString('en')} files conflict`} with ${into}`;
   if (merges === 'nothing') return `Everything is in ${into} already`;
   if (merges === 'unrelated') return `It has nothing in common with ${into}`;
   return undefined;

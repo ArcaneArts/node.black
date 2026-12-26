@@ -124,6 +124,37 @@ These come from what the makers of the browsers say, and from trying some of the
 - It is a file in a folder that goes when the server stops. All copies together take 8 GB, and then the oldest go.
 - ffmpeg is a large program that reads files from strangers. It gets an empty environment, may open files and nothing on the network, and only takes formats that hold everything themselves. A playlist or a list of other files is refused, because it could name any file of the server. Unlike our own readers it is not kept from opening files, so install it only if you want this.
 
+## Files with settings
+
+JSON (also with comments, `.jsonc` and `.json5`), YAML, TOML, `.properties`, `.ini` and XML open as values, each with what fits it: a switch, a number, a text, a day, a color. The code is one press away, and which of the two somebody used last is kept with their account for each format.
+
+**A change never touches anything else.** [`crates/nbk-settings`](../crates/nbk-settings/src/lib.rs) finds where each value stands, and answers with the few letters to put somewhere else. Then it reads the file with that change once more, and compares every other value. If one of them would be different, or the new one would not be read as what was meant, nothing is written. So comments, order, quotes, `1.0`, `0x1F`, line ends and a missing line break at the end stay as they are.
+
+It changes values, and adds to or takes from a list of single values. For everything else there is the code. What cannot be changed safely is shown with the reason and leads to its line: an alias, a tag, text between elements in XML.
+
+**The server and the browser run the same code.** In the browser it is 380 KB of WebAssembly that comes with the first such file, see [`packages/settings`](../packages/settings/README.md). The values are drawn from the text of the code editor and change that text, so there is one undo, and several people can be in it at once.
+
+**For AIs and scripts** the action `set_value` does the same, over the API, `nbk` and MCP:
+
+```sh
+nbk do /booking/settings.toml set_value at=/weather/close_above value=6
+nbk do /web/compose.yaml set_value at=/services/web/image typed=nginx:1.21
+nbk do /web/compose.yaml set_value at=/services/web/ports does=add value='"8080:80"'
+nbk do /web/compose.yaml set_value at=/services/web/ports/0 does=take
+```
+
+An address is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901): `/services/web/ports/0`, with `~1` for a `/` in a name. In XML an attribute is `/web-app/@version`, the text beside attributes `/web-app/port/text()`, and the second of several `/project/dependencies/dependency[2]/version`. If there is no such address, the answer says which names there are, and never a value. `value` is JSON, so `"no"` stays a text. `typed` is what somebody would type. The activity list says where something changed and not what it says, because files like these have passwords in them.
+
+| Format | What is special |
+| --- | --- |
+| JSON | Comments and a comma after the last item are fine, since many programs write `.json` files with them |
+| YAML | A text that any reader could take for something else gets quotes: `no`, `1.20`, `22:22`, a day. `|` and `>` keep their way of breaking lines. A closing `]` right below its name is accepted, as most programs do |
+| `.properties` | Letters beyond ASCII are written as `\u00e9`, unless the file has others already |
+| `.ini` | Lines that go on below, and names without a value, are for the code |
+| XML | Only what every program reads the same: attributes, and elements with nothing but text |
+
+On some 7,000 files that other programs left on a Mac, 20,000 changes were compared with what Python's parsers for JSON, YAML, TOML, XML and INI read before and after. None changed anything else. `cargo run -p nbk-settings --example sweep` writes such changes down for another program to compare.
+
 ## Archives
 
 A `.zip` is browsed like a folder: into it, up again, and what is in it opens like any other file. So do `.tar` and `.tar.gz`.
@@ -237,9 +268,13 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 
 ## Exports of other services
 
-`export` reads what Slack and Trello give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
+`export` reads what Slack, Trello, Notion and Google give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
 
 - **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
+- **Cells of a Notion database** say more than their letters: a relation is `Plover (https://www.notion.so/…)`, and a date has an end and a zone. `cells.rs` lists how each is written. A column only counts as one if every cell of it fits.
+- **Links between pages of Notion** are told apart from the text, by the path or the ID they lead to. So whoever imports can put the real places in.
+- **An archive stays where it is.** `bits` takes files out of a stretch of a zip, hundreds at a time, so whoever imports reads only what is needed from one of 50 GB. This is for Google.
+- **Which picture a JSON file is about** is not simple: Google cuts names off, moves the number of a second `boat.jpg`, and has changed the ending. `photos.rs` lists the ways.
 - **Slack's own marks become Markdown**, and whatever would mean something in Markdown and did not in Slack is escaped.
 - **Nothing in it can lead into our own tree.** `node:dana` in a text would mention Dana, so every pointer like that is broken, also in names and in code, and links only lead to the web.
 - **The key in the addresses of files is taken out.** Slack puts one there that opens every file of the workspace.

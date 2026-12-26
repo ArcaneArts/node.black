@@ -28,11 +28,13 @@ export interface Row extends Lead {
   gone?: boolean | undefined;
   /** There, but not to be used. Say why in the note. */
   dim?: boolean | undefined;
+  /** In a list that unfolds: there is nothing in this one. It opens instead. */
+  leaf?: boolean | undefined;
 }
 
 /** A handful of things under each other, each with a name and at most one more
  * line. Rows can open, unfold, or have a menu. */
-export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, few = 10, onPlace }: {
+export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, opens = null, few = 10, onPlace }: {
   /** What is in it, for someone who cannot see it. */
   label: string;
   rows: readonly R[];
@@ -42,12 +44,16 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
   chosen?: string | null;
   /** What a row shows when it is pressed, right under itself. */
   unfold?: (row: R) => ReactNode;
+  /** The row that is unfolded until somebody presses one, such as the step that
+   * goes on right now. */
+  opens?: string | null | undefined;
   /** More than this, and the rest waits behind a button. */
   few?: number;
   /** People put them in order. Each has a grip then, and all of them are shown. */
   onPlace?: OnPlace<R> | undefined;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [pressed, setOpen] = useState<string | null | undefined>(undefined);
+  const open = pressed === undefined ? opens : pressed;
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEntrance(box, given.length > 0);
@@ -61,8 +67,8 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
           row={row}
           acts={acts}
           chosen={chosen === row.id}
-          onPress={unfold ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
-          open={unfold ? open === row.id : undefined}
+          onPress={unfold && !row.leaf ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
+          open={unfold && !row.leaf ? open === row.id : undefined}
           grip={grip(row)}
           style={styleOf(row.id)}
         >
@@ -105,7 +111,7 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, grip, style,
     </>
   );
   return (
-    <div role="listitem" className="nb-row" data-row={row.id} style={style} data-held={(style?.zIndex !== undefined) || undefined} data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
+    <div role="listitem" className="nb-row" data-row={row.id} style={style} data-held={(style?.zIndex !== undefined) || undefined} data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-leaf={row.leaf || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
       <div className="nb-row-line">
         {row.to ? <a className="nb-row-main" {...link(row.to)}>{inner}</a>
           : onPress ? <button type="button" className="nb-row-main" aria-expanded={open} aria-current={chosen || undefined} onClick={() => !ended() && onPress()}>{inner}</button>
