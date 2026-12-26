@@ -50,10 +50,10 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 
 | Step | Do | Then |
 | --- | --- | --- |
-| TREE-47 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a rocket, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
-| TREE-48 | Right-click "company", rest on Customize, press the blue dot. Press Undo | The folder is blue at once, and gray again |
-| TREE-49 | Right-click "company", Customize, "Customize…". Press the last dot, and drag both lines. Close it | The folder at the top of the window changes while you drag, once in the light and once in the dark. So does the one in the list. One Undo takes all of it back |
-| TREE-50 | Open the same window. Press Emoji, type `boat`, press one. Press Picture, and choose a photo, or drop one, or paste one | The emoji is on the folder. Then the middle of the photo is there in its place |
+| TREE-69 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a rocket, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
+| TREE-70 | Right-click "company", rest on Customize, press the blue dot. Press Undo | The folder is blue at once, and gray again |
+| TREE-71 | Right-click "company", Customize, "Customize…". Press the last dot, and drag both lines. Close it | The folder at the top of the window changes while you drag, once in the light and once in the dark. So does the one in the list. One Undo takes all of it back |
+| TREE-72 | Open the same window. Press Emoji, type `boat`, press one. Press Picture, and choose a photo, or drop one, or paste one | The emoji is on the folder. Then the middle of the photo is there in its place |
 | TREE-51 | Press "company", hold ⌘ and press "workshop", right-click one of them, Customize, the green dot. Press Undo once | Both are green, and both are as before |
 | TREE-52 | Give a file, a note and a calendar a color and an emoji | The color is in the icon, and the emoji in its place. In Calendar, the events of that calendar have its color |
 | TREE-53 | Keep the top open as Dana. In another browser, as Mika, change "launch" | Dana sees it at once: in the list, in the sidebar if it is pinned, with ⌘K, and at the top of its page |
