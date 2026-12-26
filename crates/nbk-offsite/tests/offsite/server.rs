@@ -2,9 +2,9 @@
 
 use crate::org::*;
 use crate::sea::*;
-use nbk_safe::{Backup, Error, Keeper, News, NoFolders, Places, restore};
+use nbk_safe::{Backup, Error, Keeper, News, NoFolders, Places, StillFolders, restore};
 use std::cell::Cell;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -264,4 +264,74 @@ fn a_slow_server_does_not_keep_a_folder_waiting() {
         .unwrap();
     let status = keeper.status().unwrap();
     assert_eq!(status[&folder].good, status[&away].good);
+}
+
+/// A backup that is on its way already lacks what changed since it began. Whoever asks
+/// meanwhile gets another one, and can tell the two apart.
+#[test]
+fn whoever_asks_while_a_slow_one_is_sent_gets_another() {
+    for mut sea in Sea::both() {
+        let keeper = Keeper::new(&sea.home.path().join("org")).with(sea.doors());
+        let path = keeper.add_away(sea.way.clone(), 60).unwrap();
+        let time = AtomicI64::new(NOW);
+        let now = || time.load(Ordering::Relaxed);
+        let run = || keeper.run_only(Places::Away, &sea.store, &NoFolders, &now, &GO);
+        // It waits in the middle of the folder of a repository, where a test can hold it.
+        let held = Held::default();
+        std::thread::scope(|scope| {
+            let sending =
+                scope.spawn(|| keeper.run_only(Places::Away, &sea.store, &held, &now, &GO));
+            held.wait_until_there();
+            put(&sea.store, "calendar", "too late", b"for that one");
+            time.store(NOW + 1000, Ordering::Relaxed);
+            keeper.ask().unwrap();
+            held.go_on();
+            sending.join().unwrap().unwrap();
+        });
+        let asked = NOW + 1000;
+        let status = keeper.status().unwrap().remove(&path).unwrap();
+        assert!(status.began < Some(asked) && status.tried >= Some(asked));
+        time.store(asked + 1000, Ordering::Relaxed);
+        run().unwrap();
+        let status = keeper.status().unwrap().remove(&path).unwrap();
+        assert!(status.began >= Some(asked), "{status:?}");
+        sea.way.settings = keeper
+            .wishes()
+            .unwrap()
+            .places
+            .remove(0)
+            .away
+            .unwrap()
+            .settings;
+        sea.comes_back(None, &everything(&sea.store));
+    }
+}
+
+/// Holds a backup where it reads the folder of a repository.
+#[derive(Default)]
+struct Held {
+    there: AtomicBool,
+    free: AtomicBool,
+}
+
+impl Held {
+    fn wait_until_there(&self) {
+        while !self.there.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn go_on(&self) {
+        self.free.store(true, Ordering::SeqCst);
+    }
+}
+
+impl StillFolders for Held {
+    fn while_still(&self, _: &str, read: &mut dyn FnMut()) -> Result<(), String> {
+        self.there.store(true, Ordering::SeqCst);
+        while !self.free.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        read();
+        Ok(())
+    }
 }
