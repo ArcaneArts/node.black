@@ -42,6 +42,7 @@ impl Server {
             uploads: uploads.path().to_owned(),
             texts: texts.path().to_owned(),
             web,
+            relay: None,
             demo,
             ..Settings::default()
         };

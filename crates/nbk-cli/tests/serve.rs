@@ -10,6 +10,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+#[cfg(unix)]
+#[path = "serve/git.rs"]
+mod git;
+
+#[cfg(unix)]
+#[path = "serve/over_ssh.rs"]
+mod over_ssh;
+
 struct Server {
     child: Child,
     said: Receiver<String>,
@@ -31,7 +39,7 @@ fn command(folder: &Path) -> Command {
 
 impl Server {
     fn start(folder: &Path) -> Self {
-        Self::start_with(folder, &[])
+        Self::start_with(folder, &["--no-ssh"])
     }
 
     fn start_with(folder: &Path, more: &[&str]) -> Self {

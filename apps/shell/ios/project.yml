@@ -38,11 +38,11 @@ targets:
         UIApplicationShortcutItems: [ADDS]
         CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
         LSApplicationQueriesSchemes: [nbk-main, nbk-calendar, nbk-chat, nbk-code, nbk-mail, nbk-notes, nbk-tables]
-        NSCameraUsageDescription: To add a photo you take.
+        NSCameraUsageDescription: To add a photo you take, and to be seen in a call.
         NSPhotoLibraryUsageDescription: To add a photo you choose.
-        NSMicrophoneUsageDescription: To record sound with a video.
+        NSMicrophoneUsageDescription: To record sound with a video, and to be heard in a call.
         NSLocalNetworkUsageDescription: To reach your server, if it is in the same network.
-        UIBackgroundModes: [fetch]
+        UIBackgroundModes: [MODES]
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).work]
         NBKGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
     entitlements:

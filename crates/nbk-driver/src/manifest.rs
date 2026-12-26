@@ -458,8 +458,8 @@ pub struct CallDef {
     #[serde(default)]
     pub rings: bool,
     /// The runner that runs once when a call is over, as nobody. In place of its
-    /// memo it gets a [`CallOver`], and nobody else can give it one. It is one
-    /// that runs when [`Asked`](When::Asked).
+    /// memo it gets a [`CallOver`] to [read](CallOver::read), and nobody else can
+    /// give it one. It is one that runs when [`Asked`](When::Asked).
     pub over: String,
 }
 
@@ -509,6 +509,13 @@ pub struct CallOver {
     pub ended: Time,
     /// Who was in it, in the order they came.
     pub people: Vec<CallPerson>,
+}
+
+impl CallOver {
+    /// Reads what a runner was handed. Nothing if it ran for another reason.
+    pub fn read(memo: Value) -> Option<Self> {
+        serde_json::from_value(memo).ok()
+    }
 }
 
 /// Somebody who was in a call.

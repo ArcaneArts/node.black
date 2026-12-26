@@ -5,7 +5,7 @@ use crate::names::{self, Names};
 use crate::post;
 use crate::programs::Between;
 use crate::reach::Others;
-use crate::{drivers, keep, limits, reach};
+use crate::{drivers, keep, limits, reach, ssh};
 use bytes::Bytes;
 use clap::Args;
 use nbk_core::{Accounts, Error};
@@ -14,7 +14,7 @@ use nbk_formats::Apart;
 use nbk_import::Importing;
 use nbk_jobs::Jobs;
 use nbk_search::Index;
-use nbk_server::{Door, Settings, Web};
+use nbk_server::{Door, HostKey, Relay, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
 use std::collections::BTreeSet;
@@ -35,6 +35,9 @@ const MANY: usize = 50;
 /// How long a driver may think about one question.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// Where SSH is, unless somebody chooses.
+pub(crate) const SSH: u16 = 4722;
+
 type Result<T> = std::result::Result<T, String>;
 
 #[derive(Args)]
@@ -46,6 +49,13 @@ pub struct Serve {
     /// for everybody who can reach it
     #[arg(long, default_value = "127.0.0.1:4747", env = "NBK_LISTEN")]
     listen: SocketAddr,
+    /// Where to listen for SSH, for `git`. Left out, the same as above with port
+    /// 4722, if nobody else has that
+    #[arg(long, env = "NBK_LISTEN_SSH")]
+    listen_ssh: Option<SocketAddr>,
+    /// Do not listen for SSH
+    #[arg(long, conflicts_with = "listen_ssh")]
+    no_ssh: bool,
     /// Let phones and other computers in the same network in, and say at which
     /// addresses they find it
     #[arg(long)]
@@ -92,6 +102,11 @@ pub struct Serve {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
+    /// Passes calls on for people in different networks, who cannot reach each
+    /// other directly. The address where they reach this computer, with a port for
+    /// UDP, such as calls.example.org:3478. Left out, it passes nothing on
+    #[arg(long, env = "NBK_RELAY")]
+    relay: Option<String>,
     /// The first time: what to call the organization, until you name it in the
     /// browser
     #[arg(long, default_value = "Home")]
@@ -157,6 +172,14 @@ impl Serve {
             dns: self.dns,
             dns_elsewhere: false,
             resolver: self.resolver,
+            ssh: match self.no_ssh {
+                true => ssh::Way::Not,
+                // There may be another one beside this, such as the demo.
+                false => match self.listen_ssh {
+                    Some(at) => ssh::Way::At(at),
+                    None => ssh::Way::Maybe(SocketAddr::new(listen.ip(), SSH)),
+                },
+            },
             mail: post::Way {
                 at: self.mail,
                 name: self.mail_name.clone(),
@@ -165,6 +188,7 @@ impl Serve {
             },
         };
         let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
+        let place = place.passing_on(self.relay.as_deref())?;
         let house = place.open()?;
         let first = match &self.let_in {
             Some(who) => {
@@ -178,10 +202,11 @@ impl Serve {
             None => self.first(&house.tree).await?,
         };
         let (address, folder) = (house.address(), house.folder().to_owned());
+        let ssh = house.ssh_address();
         let mut others = house.others().await;
         others.text += &house.names();
         house
-            .serve(|| greet(&address, &folder, first.as_ref(), &others))
+            .serve(|| greet(&address, ssh.as_ref(), &folder, first.as_ref(), &others))
             .await
     }
 
@@ -235,6 +260,7 @@ pub(crate) fn for_a_phone(link: &str) -> String {
 
 fn greet(
     address: &str,
+    ssh: Option<&(String, String)>,
     folder: &Path,
     first: Option<&(String, String)>,
     others: &Others,
@@ -242,6 +268,10 @@ fn greet(
     let mut out = std::io::stdout().lock();
     let mut say = || {
         writeln!(out, "node.black is at {address}")?;
+        if let Some((address, key)) = ssh {
+            writeln!(out, "Git over SSH is at {address}")?;
+            writeln!(out, "Its key is {key}")?;
+        }
         writeln!(out, "Everything is kept in {}", folder.display())?;
         if keep::is_open(folder) {
             writeln!(
@@ -277,6 +307,8 @@ pub(crate) struct Ways {
     pub dns_elsewhere: bool,
     /// Whom to ask about names.
     pub resolver: Option<SocketAddr>,
+    /// Where to listen for SSH.
+    pub ssh: ssh::Way,
     /// Mail, in and out.
     pub mail: post::Way,
 }
@@ -288,6 +320,8 @@ pub(crate) struct Place {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    /// Where SSH listens, and the key that shows which server this is.
+    ssh: Option<(TcpListener, HostKey)>,
     dns: Option<names::Sockets>,
     mail: Option<post::Socket>,
     mail_out: Option<u16>,
@@ -324,11 +358,17 @@ impl Place {
         };
         let mail = post::Socket::open(&ways.mail, ways.resolver).await?;
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let ssh = ways.ssh.open(folder).await?;
+        let told = ssh.as_ref().and_then(|(listener, key)| {
+            let at = listener.local_addr().ok()?;
+            Some(key.told(at.port()))
+        });
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         Ok(Self {
             folder: folder.to_owned(),
             listener,
             at,
+            ssh,
             dns,
             mail,
             mail_out: ways.mail.out,
@@ -338,12 +378,20 @@ impl Place {
                 uploads: folder.join("uploads"),
                 texts: folder.join("texts"),
                 web,
+                relay: None,
+                ssh: told,
                 connections: limits::connections(),
                 demo: false,
             },
             formats,
             clock,
         })
+    }
+
+    /// Passes calls on, if there is an address for that.
+    pub fn passing_on(mut self, relay: Option<&str>) -> Result<Self> {
+        self.settings.relay = relay.map(Relay::new).transpose()?;
+        Ok(self)
     }
 
     /// The tree over a store, with every driver there is.
@@ -419,6 +467,7 @@ impl Place {
             folder: self.folder,
             listener: self.listener,
             at: self.at,
+            ssh: self.ssh,
             dns: self.dns,
             mail: self.mail,
             settings: self.settings,
@@ -436,6 +485,7 @@ pub(crate) struct House {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    ssh: Option<(TcpListener, HostKey)>,
     dns: Option<names::Sockets>,
     mail: Option<post::Socket>,
     settings: Settings,
@@ -446,6 +496,15 @@ impl House {
     pub fn made_up(mut self) -> Self {
         self.settings.demo = true;
         self
+    }
+
+    /// Where `git` finds it over SSH, and the fingerprint of its key.
+    pub fn ssh_address(&self) -> Option<(String, String)> {
+        let (listener, key) = self.ssh.as_ref()?;
+        let port = listener.local_addr().ok()?.port();
+        let address = Url::parse(&self.address()).ok()?;
+        let host = address.host_str()?;
+        Some((format!("ssh://git@{host}:{port}"), key.fingerprint()))
     }
 
     pub fn folder(&self) -> &Path {
@@ -519,12 +578,19 @@ impl House {
             tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend(), jobs.tend()) });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
-        let served = nbk_server::serve_and_tell(self.listener, door, end(), |ip| {
+        let served = nbk_server::serve_and_tell(self.listener, door.clone(), end(), |ip| {
             if !alone && came.len() < MANY && came.insert(ip) && !reach::is_ours(ip) {
                 got_through(ip);
             }
         });
-        let served = served.await;
+        // In the same crowd as everybody else, and on threads of its own.
+        let (door, ssh) = (door, self.ssh);
+        let ssh = async {
+            if let Some((listener, key)) = ssh {
+                nbk_server::ssh(listener, door, key, end()).await;
+            }
+        };
+        let (served, ()) = tokio::join!(served, ssh);
         tending.abort();
         naming.inspect(|naming| naming.abort());
         posting.inspect(|posting| posting.abort());

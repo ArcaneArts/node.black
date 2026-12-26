@@ -48,19 +48,29 @@ pub(crate) async fn git(State(door): State<Arc<Door>>, request: Request) -> Resp
     let answer = async {
         let (caller, ask) = let_in(&door, request, GIT).await?;
         let (node, path) = repository(&ask.path)?;
-        let ask = Ask { path, ..ask };
-        match door.core.answer(&caller, &node, ask).await {
-            // One answer for what is closed, what is not there, and what is no
-            // repository, or somebody could find out which it is.
-            Err(
-                Error::NotFound { .. }
-                | Error::NoAccess { needs: Level::Read }
-                | Error::Unsupported { .. },
-            ) => Err(nothing().into()),
-            answer => Ok(answer?),
-        }
+        Ok(ask_git(&door, &caller, &node, Ask { path, ..ask }).await?)
     };
     send(answer.await)
+}
+
+/// Asks a repository, for Git over HTTP and over SSH.
+///
+/// One answer for what is closed, what is not there, and what is no repository, or
+/// somebody could find out which it is.
+pub(crate) async fn ask_git(
+    door: &Door,
+    caller: &Caller,
+    node: &Target,
+    ask: Ask,
+) -> Result<Answer, Error> {
+    match door.core.answer(caller, node, ask).await {
+        Err(
+            Error::NotFound { .. }
+            | Error::NoAccess { needs: Level::Read }
+            | Error::Unsupported { .. },
+        ) => Err(nothing()),
+        answer => answer,
+    }
 }
 
 /// `/dav/{…}`
@@ -123,7 +133,7 @@ fn is_ours(name: &HeaderName) -> bool {
     known.contains(name) || name.as_str().starts_with("nbk-")
 }
 
-fn nothing() -> Error {
+pub(crate) fn nothing() -> Error {
     Error::not_found("a repository that you can open")
 }
 
@@ -146,12 +156,18 @@ fn repository(path: &str) -> Result<(Target, String), Error> {
         (!name.contains(['/', '\0'])).then(|| name.into_owned())
     });
     let names: Option<Vec<String>> = names.collect();
-    let names = names.ok_or_else(nothing)?.join("/");
-    let node = match names.starts_with("node:") {
-        true => names,
-        false => format!("/{names}"),
+    let node = names.and_then(|names| node_at(&names.join("/")));
+    Ok((node.ok_or_else(nothing)?, wants.to_owned()))
+}
+
+/// Where a path without its first slash leads: `booking/boathouse`, or a permanent
+/// one such as `node:k29x`.
+pub(crate) fn node_at(path: &str) -> Option<Target> {
+    let node = match path.starts_with("node:") {
+        true => path.to_owned(),
+        false => format!("/{path}"),
     };
-    Ok((node.parse().map_err(|_| nothing())?, wants.to_owned()))
+    node.parse().ok()
 }
 
 /// What somebody sends, for a driver to read at its own pace.

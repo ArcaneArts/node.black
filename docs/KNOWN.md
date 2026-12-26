@@ -66,6 +66,22 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 
+## Calls
+
+- They were tried in browsers. The main app and the Chat app may ask for the microphone and the camera, and nobody has made a call in one. An Android phone that is locked may end it, because that needs a service of its own.
+- What a real iPhone does with a call in the background was never tried.
+- People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in. It listens on IPv4 only.
+- Somebody who floods the relay with made-up addresses while there is a call can keep others from getting in through it. Whoever is in stays in, and the server is not hurt.
+- The relay does not limit how much somebody in a call sends through it.
+- A phone that is locked does not ring, and neither does an app that is closed. In a browser it makes a sound once somebody has pressed something on the page. Until then only the card and the title of the page say it.
+- Not every browser lets a page choose the speaker. Then the sound comes out where the device plays everything else.
+- A shared screen comes without its sound.
+- node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.
+- If the server is killed in the second after a call ends, the line about that call is missing.
+- After a restart of the server, the line only names people who came back.
+- In the two minutes after a restart, somebody with Read can open a call of the last 24 hours again if they know it. They are in it in their own name.
+- Right after a restart, somebody who lost access in that very moment can be heard for up to 10 more seconds by people who have not heard of it.
+
 ## Mail
 
 - The flags of England, Scotland and Wales are shown as a black flag. They are spelled with invisible letters, and those are taken out.
@@ -429,7 +445,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
-- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
@@ -475,6 +490,13 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
+- SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
+- Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
+- Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
+- `ssh git@host -p 4722` says whose account a key is on, so somebody can check that.
+- The library for SSH is `russh` 0.66.1, because 0.67.1 is younger than two weeks. From 5 January 2027 it can be updated. What 0.67.1 closes for servers is closed in `ssh.rs` as well, but for one thing: somebody who has signed in can make the server hold up to about half a gigabyte for one connection, by opening channels while both sides agree on new keys.
+- Whether a key is on some account here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
+- Something that is closed takes about 15 microseconds longer to say no than something that is not there, in every operation. That was measured on one computer, where it varies by 450.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.

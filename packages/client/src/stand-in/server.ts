@@ -911,7 +911,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
-      return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length, ...zoneOf(caller) };
+      return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length, ...zoneOf(caller), ssh: { port: 4722, fingerprint: 'SHA256:jT8GDMZybA61kbQadQhRvMy2iXW6rmYht1x7xMkqWDs', key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ' } };
     },
     users: ({ text, gone, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (gone || !one.gone) && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
     history: ({ ref, after, limit }) => {
@@ -936,6 +936,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       connections.push(one);
       did(on, 'account', 'connected {name}', { name }, () => { one.on = false; });
       return { connection: connectionOf(one), key: `nbk_${'4mT9wQzL7vXc2RkEo8JhYs5BnAf3UdPg'}` };
+    },
+    add_ssh_key: ({ public_key, name, level, only, until, user }) => {
+      const on = looksAfter(user ?? caller);
+      const [kind, body, ...comment] = public_key.trim().split(' ');
+      if (!/^(ssh-(ed25519|rsa)|ecdsa-sha2-)/.test(kind ?? '')) return fail({ error: 'bad_input', field: 'public_key', why: 'is not a kind of key that works here. `ssh-keygen -t ed25519` makes a good one' });
+      if (!body) return fail({ error: 'bad_input', field: 'public_key', why: 'is not whole. Copy all of the line' });
+      const one: PlayedConnection = { id: `with${(made += 1)}`, user: on.id, name: name || comment.join(' ') || 'SSH key', kind: 'key', by: caller, level: level ?? 'write', only: only?.map((each) => find1(each).id) ?? null, made: now(), used: null, on: true, until: until ?? null };
+      connections.push(one);
+      did(on, 'account', 'connected {name}', { name: one.name }, () => { one.on = false; });
+      return connectionOf(one);
     },
     set_connection: ({ id, name, level, only, on }) => {
       const one = played(id);

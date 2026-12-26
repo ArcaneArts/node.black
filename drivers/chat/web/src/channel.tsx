@@ -1,6 +1,6 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, toRef, useAddress, pathLinks, useLinks, useOfflineStrip, useRoute, withQuery, toSearch } from '@node-black/app';
+import { CallButton, CallStrip, go, type KindScreen, NodeScreen, toRef, useAddress, pathLinks, useLinks, useOfflineStrip, useRoute, withQuery, toSearch } from '@node-black/app';
 import { type Entry, refToRecord, Unreachable, useAsk, useClient } from '@node-black/client';
 import { Act, type Acts, acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, Nothing, NotHere, type Panel, say, Screen, Thread, type ThreadHandle, useWidth, WithFoot } from '@node-black/ui';
 import { ArrowUpToLine, ChartNoAxesColumn, Info, MessageSquare, MessageSquareDot, Search } from 'lucide-react';
@@ -198,7 +198,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
         label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : home?.name.includes(' / ') ? `Message ${short(home.name)}` : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
           : { start: draft.start, onText: (text) => { draft.keep(text); if (!commands.is(text)) paths.look(text); }, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
-        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought && one.options.length === 0); if (own && !editing) setEditing(own); }}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought && one.options.length === 0 && !one.call); if (own && !editing) setEditing(own); }}
         files={!editing}
         {...(!editing && {
           onLater: (text, files, sent) => when.when('Send later', (at) => {
@@ -227,11 +227,12 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   return (
     <DropArea says={() => (into ? 'Drop to add it to the folder and send it' : 'Drop to send it')} {...(mayWrite && !editing && { onFiles: (files: File[]) => { bar.current?.add(files); bar.current?.focus(); } })}>
     <NodeScreen
-      node={node} acts={pageActs} panel={panel} foot={foot} {...(home && { title: home.name, lead: home.lead, back: home.back })}
+      node={node} acts={pageActs} panel={panel} foot={foot && <><CallStrip node={node} />{foot}</>} {...(home && { title: home.name, lead: home.lead, back: home.back })}
       tools={(
         <>
           {newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}
           <Act quiet do={{ label: 'Search', icon: Search, does: () => go(toSearch('', ref)) }} />
+          <CallButton node={node} />
         </>
       )}
     >

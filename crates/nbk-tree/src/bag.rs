@@ -75,7 +75,8 @@ pub(crate) struct Conn {
     pub name: String,
     pub kind: ConnectionKind,
     pub limits: Limits,
-    /// The hash of its key.
+    /// The hash of its key, or the fingerprint of an SSH key: `SHA256:…`. A hash
+    /// never looks like that, so a fingerprint does not work as a key.
     pub key: String,
     pub made_by: NodeId,
     pub made: Time,

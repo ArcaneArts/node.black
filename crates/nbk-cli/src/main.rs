@@ -17,6 +17,7 @@ mod programs;
 mod reach;
 mod serve;
 mod show;
+mod ssh;
 mod sync;
 mod there;
 mod worker;

@@ -38,6 +38,7 @@ export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Threa
 export { Poll, type PollOption } from './poll.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
+export { CallBar, CallControls, type Caller, CallStage, Ringing } from './call.tsx';
 export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';
 
 // Do

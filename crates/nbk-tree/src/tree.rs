@@ -526,6 +526,7 @@ impl Inner {
             Op::TurnUser(it) => Answer::TurnUser(self.turn_user(it, by)?),
             Op::Connections(it) => Answer::Connections(self.connections(me, it)?),
             Op::Connect(it) => Answer::Connect(self.add_connection(me, it, by)?),
+            Op::AddSshKey(it) => Answer::AddSshKey(self.add_ssh_key(me, it, by)?),
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),

@@ -490,6 +490,17 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
 - Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 
+**An SSH key is a connection too.** You add the public half to your account with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
+
+- The public half is no secret. It never lets anybody in by itself, only the proof that somebody has the other half.
+- There is no shell, no files and no forwarding. A command is the name of a protocol and the path of a node: `git clone ssh://git@example.org:4722/team/code`.
+- Something you cannot open and something that is not there give the same answer.
+- The server makes its own key the first time. It shows the fingerprint at every start, and to everybody who is signed in, where they copy the address: `me` has it as well. So whoever connects for the first time can compare.
+- It is one more door to the same rooms. A push over SSH and one over HTTPS go through the same checks, and what somebody may do is asked again right before a branch moves. Whoever is cut off in the middle of a push changes nothing.
+- Such a key is never a way in for an AI. That is MCP.
+- **Strangers get little.** Somebody who has not signed in gets 30 seconds and may send 64 KB. They count in the same crowd as everybody on the web, with 10 from one network. SSH has two threads of its own, so whatever happens there does not slow down anything else. Whoever is signed in and runs nothing for ten minutes is let go.
+- Only current algorithms: ML-KEM or X25519 to agree on a key, Ed25519 for the server, AES or ChaCha20, and no SHA-1.
+
 **The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
 - The picture only has the code in it, and whoever sees it can do no more than say yes or no for their own account. The browser that asked has a secret that nobody else has, and only with that does a yes become a sign-in. So a stolen picture opens nothing.
@@ -1220,6 +1231,7 @@ The right column is the first real target: one operator hosting for people they 
 nbk serve                                              only for this computer
 nbk serve --listen 0.0.0.0:4747                        for everybody on the network
 nbk serve --address https://files.example.org          behind a proxy that does the encryption
+nbk serve --listen-ssh 0.0.0.0:22                      SSH somewhere else than on port 4722, or --no-ssh
 nbk serve --dns 0.0.0.0:53                             also as the name server of the domains in it
 ```
 
@@ -1227,7 +1239,7 @@ nbk serve --dns 0.0.0.0:53                             also as the name server o
 - The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
 - Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
 - `--resolver` asks one name server in place of the one the computer uses, such as one at home.
-- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_LISTEN_SSH`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 

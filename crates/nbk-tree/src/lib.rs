@@ -46,6 +46,7 @@ mod runs;
 mod safe;
 mod search;
 mod several;
+mod ssh_key;
 mod stored;
 mod strangers;
 mod talks;

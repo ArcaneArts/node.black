@@ -717,6 +717,18 @@ answers! {
         pub zone: String,
         /// Whether you chose it. If not, it follows the device you used last.
         pub zone_chosen: bool,
+        /// How programs get in over SSH. Null if this server does not listen for it.
+        pub ssh: Option<OverSsh>,
+    }
+
+    /// How programs get in over SSH.
+    struct OverSsh {
+        /// The port, at the same name as everything else.
+        pub port: u16,
+        /// What `ssh` shows the first time, to compare: `SHA256:…`.
+        pub fingerprint: String,
+        /// The public key of the server, for a `known_hosts` file.
+        pub key: String,
     }
 
     /// A way in for someone who cannot sign in yet.
@@ -751,6 +763,9 @@ answers! {
         pub until: Option<Time>,
         /// Whether it works. One that was cut off can be let in again.
         pub on: bool,
+        /// For an SSH key, how `ssh-keygen -l` shows it: `SHA256:…`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub fingerprint: Option<String>,
     }
 
     /// What a connection is.
@@ -1253,7 +1268,7 @@ answers! {
     }
 
     /// How to pass sound and pictures through this server. This is what browsers
-    /// call a TURN server.
+    /// call a TURN server. It works for as long as you are in the call.
     struct Relay {
         /// Its addresses, such as `turn:black.example:3478?transport=udp`.
         pub urls: Vec<String>,
@@ -1261,8 +1276,6 @@ answers! {
         pub username: String,
         /// The password that goes with it.
         pub credential: String,
-        /// When it stops working.
-        pub until: Time,
     }
 
     /// A code that lets a program join.

@@ -11,6 +11,7 @@ mod passkeys;
 mod protocols;
 mod rude;
 mod sign_in;
+mod ssh;
 mod stand_in;
 mod texts;
 mod uploads;

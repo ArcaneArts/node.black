@@ -1,6 +1,6 @@
-import { Clock, Crosshair, Reply, Trash2 } from 'lucide-react';
+import { Clock, Crosshair, Mic, MicOff, MonitorUp, Reply, Trash2, Video, VideoOff } from 'lucide-react';
 import { useState } from 'react';
-import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, Poll, say, Shots, Thread } from '../../src/index.ts';
+import { Act, type Acts, CallBar, CallControls, type Caller, CallStage, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, Poll, Ringing, say, Shots, Thread } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
 import { reach } from './ask.tsx';
@@ -36,7 +36,45 @@ export function Writing({ start = HALF, as: first, files: had = [], open = true 
   );
 }
 
+const IN_CALL: Acts = [
+  { id: 'call.sound', label: 'Turn off the microphone', icon: Mic, does: () => {} },
+  { id: 'call.camera', label: 'Turn on the camera', icon: VideoOff, does: () => {} },
+  { id: 'call.share', label: 'Show your screen', icon: MonitorUp, does: () => {} },
+];
+const LEAVE = { label: 'Leave the call', does: () => {} };
+const CALLERS: Caller[] = [
+  { id: '1', who: 'sam', you: true, silent: true },
+  { id: '2', who: 'dana', speaking: true },
+  { id: '3', who: 'lee', live: { tone: 'moving', text: 'Connecting' } },
+  { id: '4', who: 'mika', live: { tone: 'trouble', text: 'No connection' } },
+];
+let painted: MediaStream | undefined;
+/** Something that moves like a screen would, without anybody's screen. */
+function picture(): MediaStream {
+  if (painted) return painted;
+  const paper = document.createElement('canvas');
+  [paper.width, paper.height] = [960, 600];
+  const pen = paper.getContext('2d');
+  const paint = () => {
+    if (!pen) return;
+    pen.fillStyle = '#e9e7e0';
+    pen.fillRect(0, 0, 960, 600);
+    pen.fillStyle = '#55524a';
+    for (let i = 0; i < 12; i++) pen.fillRect(70, 70 + i * 40, 300 + ((i * 211) % 480), 14);
+  };
+  paint();
+  setInterval(paint, 500);
+  painted = paper.captureStream(2);
+  return painted;
+}
+
 export const TALK: Specimen[] = [
+  { of: 'CallBar', state: 'three talk', draw: () => <CallBar name="harbor" to="/call" started={ago(12)} callers={CALLERS.slice(0, 3)} acts={IN_CALL} leave={LEAVE} /> },
+  { of: 'CallBar', state: 'somebody cannot be reached', draw: () => <CallBar name="Minutes of the spring meeting" to="/call" started={ago(95)} callers={[...CALLERS, { id: '5', who: 'noor' }]} live={{ tone: 'trouble', text: 'No connection to Mika Holm' }} acts={[{ id: 'call.sound', label: 'Turn on the microphone', icon: MicOff, does: () => {} }, { id: 'call.camera', label: 'Turn off the camera', icon: Video, does: () => {} }]} leave={LEAVE} /> },
+  { of: 'CallStage', state: 'only faces', wide: true, draw: () => <div style={{ display: 'flex', height: 380 }}><CallStage callers={CALLERS} /></div> },
+  { of: 'CallStage', state: 'somebody shows a screen', wide: true, draw: () => <div style={{ display: 'flex', height: 380 }}><CallStage callers={CALLERS.map((one) => (one.who === 'dana' ? { ...one, screen: picture(), camera: picture() } : one))} /></div> },
+  { of: 'CallControls', state: 'in a call', draw: () => <CallControls acts={IN_CALL} leave={LEAVE} /> },
+  { of: 'Ringing', state: 'somebody calls', draw: () => <div style={{ translate: '0', height: 90 }}><Ringing who="dana" onAnswer={() => say('Answered')} onDecline={() => say('Declined')} /></div> },
   { of: 'Comments', state: 'one chosen', draw: () => <Comments talks={TALKS} chosen="boats" onChoose={() => {}} onWrite={() => {}} onReply={() => {}} onDone={() => {}} tools={<Act quiet do={{ label: 'Point at a spot', icon: Crosshair, does: () => {} }} />} /> },
   { of: 'Comments', state: 'none yet', draw: () => <Comments talks={[]} onWrite={() => {}} onReply={() => {}} onDone={() => {}} /> },
   { of: 'Comments', state: 'only Read', draw: () => <Comments talks={TALKS.slice(0, 1)} onWrite={() => {}} onReply={() => {}} onDone={() => {}} not={<><span>You can read this. Commenting needs Write.</span><Act plain do={{ label: 'Ask Dana', does: () => {} }} /></>} /> },

@@ -372,6 +372,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A225 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
 | A226 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
 | A227 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
+| A202 | Joining a call needs Read, and starting one needs Write, because speaking in a channel does. So whoever may only read a channel can still talk in a call there. |
+| A203 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
+| A204 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
+| A205 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
+| A206 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
+| A207 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
 
 ## Open questions
 

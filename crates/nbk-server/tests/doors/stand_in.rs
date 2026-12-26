@@ -259,6 +259,7 @@ impl State {
             used: None,
             until: new.until,
             on: true,
+            fingerprint: None,
         };
         let (key, it) = (key, connection.clone());
         self.connections.push(Held {
@@ -422,6 +423,7 @@ impl State {
                     // What the door heard, to see that it passes it on.
                     zone: caller.zone.clone().unwrap_or_else(|| "UTC".into()),
                     zone_chosen: false,
+                    ssh: None,
                 })
             }
             Op::Connections(_) => {
@@ -761,6 +763,14 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
 
 #[async_trait]
 impl Accounts for StandIn {
+    async fn enter_by_ssh_key(&self, _fingerprint: &str, _proven: bool) -> Result<Caller> {
+        Err(Error::SignedOut)
+    }
+
+    fn is_in_call(&self, _: &Seat) -> bool {
+        false
+    }
+
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let state = self.state();
         let mut all = state.connections.iter();

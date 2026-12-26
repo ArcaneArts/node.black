@@ -23,6 +23,7 @@
 .nb-panel-button[data-counted] { width: auto; min-width: 30px; padding: 0 6px; gap: 3px; }
 .nb-panel-button .nb-count { min-width: 0; padding: 0; color: inherit; font-weight: 600; }
 .nb-foot { position: relative; z-index: 4; flex: none; padding: 0 20px 14px var(--edge); }
+.nb-foot > .nb-strip { margin-bottom: 8px; }
 .nb-foot > .nb-panel-button { position: absolute; top: 2px; right: var(--edge); height: 38px; padding: 0 12px; }
 .nb-foot[data-button] .nb-history:not([data-past]) .nb-history-top { padding-right: 76px; }
 .nb-foot[data-button] .nb-history[data-past] .nb-history-said { padding-right: 76px; }
@@ -95,7 +96,7 @@
   .nb-screen { --edge: 18px; }
   /* iOS moves sticky headers with the rubber band at the scroll limits. */
   .nb-scroll, .nb-split-list { overscroll-behavior-y: none; }
-  .nb-scroll { padding: 0 18px 96px; }
+  .nb-scroll { padding: 0 18px calc(96px + var(--during, 0px)); }
   .nb-screen:has(.nb-foot) .nb-scroll { padding-bottom: 24px; }
   .nb-bar { height: calc(60px + env(safe-area-inset-top)); margin: 0 -18px; padding: env(safe-area-inset-top) 12px 0 18px; gap: 4px; }
   .nb-bar-does { gap: 2px; }
@@ -106,7 +107,9 @@
   /* Out of sight, and still read out. */
   .nb-bar-does > .nb-act[data-main]:has(svg) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nb-bar-does > .nb-act[data-main][data-kind='button']:not(:has(svg)) { width: auto; padding: 0 14px; border-radius: 18px; }
-  .nb-foot { padding: 0 14px calc(68px + env(safe-area-inset-bottom)); }
+  /* With this many buttons the name has no room left. Who has access is also in the menu. */
+  .nb-bar-does:has(> .nb-act:nth-of-type(5)) > .nb-who { display: none; }
+  .nb-foot { padding: 0 14px calc(68px + var(--during, 0px) + env(safe-area-inset-bottom)); }
   .nb-shell[data-keyboard] .nb-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   body:has(> .ed-keys) .nb-shell .nb-foot { padding-bottom: 56px; }
   .nb-split { grid-template-columns: minmax(0, 1fr); }
@@ -124,7 +127,7 @@
 .nb-corner > .nb-act { position: relative; color: var(--text); }
 .nb-corner .nb-lead { margin: 0; color: inherit; }
 .nb-corner .nb-count { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; box-shadow: 0 0 0 2px var(--ground); }
-.nb-float { position: absolute; z-index: 6; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+.nb-float { position: absolute; z-index: 6; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + var(--during, 0px) + env(safe-area-inset-bottom)); }
 .nb-float > .nb-act { width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--strong); color: var(--on-strong); box-shadow: 0 10px 28px -8px var(--shade), 0 2px 6px -2px var(--shade); }
 .nb-float > .nb-act > svg { width: 24px; height: 24px; }
 .nb-float > .nb-act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -141,9 +144,9 @@
 @media (prefers-reduced-motion: reduce) { .nb-pull[data-state='busy'] > div { animation: nb-breathe 700ms ease-in-out infinite alternate; } }
 
 @media (max-width: 699px) {
-  .nb-shell[data-alone] .nb-foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  .nb-shell[data-alone] :is(.nb-scroll, .nb-split-list, .nb-split-page):not(.nb-split[data-whole] > .nb-split-page) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .nb-shell[data-alone] .nb-foot { padding-bottom: calc(var(--during, 0px) + max(12px, env(safe-area-inset-bottom))); }
+  .nb-shell[data-alone] :is(.nb-scroll, .nb-split-list, .nb-split-page):not(.nb-split[data-whole] > .nb-split-page) { padding-bottom: calc(24px + var(--during, 0px) + env(safe-area-inset-bottom)); }
   .nb-shell[data-alone] .nb-screen[data-room='full'] > .nb-screen-main > .nb-scroll { padding-bottom: 0; }
   /* The last row can be pulled out from under the button. */
-  .nb-shell[data-alone] :has(> .nb-float) > .nb-scroll, .nb-shell[data-alone] .nb-screen-main:has(> .nb-float) .nb-split-list { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .nb-shell[data-alone] :has(> .nb-float) > .nb-scroll, .nb-shell[data-alone] .nb-screen-main:has(> .nb-float) .nb-split-list { padding-bottom: calc(92px + var(--during, 0px) + env(safe-area-inset-bottom)); }
 }

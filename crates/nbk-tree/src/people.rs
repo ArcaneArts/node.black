@@ -77,6 +77,8 @@ pub(crate) struct People {
     now: Mutex<Arc<Everybody>>,
     /// When each connection was last used. Not worth a write each time.
     used: Mutex<HashMap<String, Time>>,
+    /// Held from looking whether an SSH key is free until it is taken.
+    ssh: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -92,13 +94,24 @@ impl Everybody {
     fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
         let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
         let left: BTreeMap<_, _> = all.extract_if(.., left).collect();
-        let mut keys = HashMap::new();
+        // An SSH key can be there twice, if one was cut off, or if somebody was
+        // removed and came back. The one that works counts, and then the newer
+        // one: it was added when the older one did not work.
+        let mut found = HashMap::<_, (_, (NodeId, String))>::new();
         // Also those of somebody who was removed, so that `enter` can say so.
         for person in all.values().chain(left.values()) {
             for one in &person.account.connections {
-                keys.insert(one.key.clone(), (person.id.clone(), one.id.clone()));
+                let works = one.on && person.account.left.is_none();
+                let order = (works, one.made);
+                let known = found.get(&one.key);
+                if known.is_none_or(|(other, _)| *other < order) {
+                    let whose = (person.id.clone(), one.id.clone());
+                    found.insert(one.key.clone(), (order, whose));
+                }
             }
         }
+        let keys = found.into_iter().map(|(key, (_, whose))| (key, whose));
+        let keys = keys.collect();
         Self { all, left, keys }
     }
 
@@ -695,6 +708,7 @@ impl Inner {
             used: hold(&self.people.used).get(&one.id).copied(),
             until: one.until,
             on: one.on,
+            fingerprint: Some(one.key.clone()).filter(|key| crate::ssh_key::is_print(key)),
         }
     }
 
@@ -711,6 +725,19 @@ impl Inner {
             ConnectionKind::Link => "link",
             _ => "nbk",
         })?;
+        let connection = self.connect_with(user, by, made_by, new, ids::hash(&key))?;
+        Ok((connection, key))
+    }
+
+    /// The same for a key that is there already. `key` is what is kept of it.
+    fn connect_with(
+        &self,
+        user: &NodeId,
+        by: &By,
+        made_by: &NodeId,
+        new: Admit,
+        key: String,
+    ) -> Result<Connection> {
         let to = match new.kind {
             ConnectionKind::Link => new.limits.only.iter().flatten().next(),
             _ => None,
@@ -725,7 +752,7 @@ impl Inner {
             name: new.name,
             kind: new.kind,
             limits: new.limits,
-            key: ids::hash(&key),
+            key,
             made_by: made_by.clone(),
             made: by.at,
             until: new.until,
@@ -737,7 +764,7 @@ impl Inner {
             account.connections.push(add);
             Ok(())
         })?;
-        Ok((self.connection(&person, &one), key))
+        Ok(self.connection(&person, &one))
     }
 
     /// Who did something, with the names people have now.
@@ -798,13 +825,14 @@ impl Inner {
         Ok(me.caller)
     }
 
-    fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
+    /// Whoever a key belongs to, if it works. `key` is what is kept of it.
+    fn owner(&self, key: &str) -> Result<(Caller, Me)> {
         let everybody = self.everybody();
-        let found = everybody.keys.get(&ids::hash(key));
+        let found = everybody.keys.get(key);
         let (user, connection) = found.ok_or(Error::SignedOut)?.clone();
-        let mut caller = Caller {
+        let caller = Caller {
             user,
-            connection: Some(connection.clone()),
+            connection: Some(connection),
             really: None,
             zone: None,
             proved: None,
@@ -814,7 +842,12 @@ impl Inner {
             Err(Error::SignedOut) if everybody.cut_off(&caller) => return Err(Error::CutOff),
             me => me?,
         };
-        hold(&self.people.used).insert(connection, me.now);
+        Ok((caller, me))
+    }
+
+    fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
+        let (mut caller, me) = self.owner(key)?;
+        hold(&self.people.used).extend(caller.connection.clone().map(|id| (id, me.now)));
         if let Some(other) = act_as {
             // First whether they may at all, so the answer does not tell who
             // has an account.
@@ -945,10 +978,24 @@ fn gone(id: &NodeId) -> UserName {
 
 #[async_trait]
 impl Accounts for Tree {
+    fn is_in_call(&self, seat: &Seat) -> bool {
+        self.0.is_in_call(seat)
+    }
+
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let (key, act_as) = (key.to_owned(), act_as.map(str::to_owned));
-        self.wait(move |tree, _| tree.enter(&key, act_as.as_deref()))
+        self.wait(move |tree, _| tree.enter(&ids::hash(&key), act_as.as_deref()))
             .await
+    }
+
+    async fn enter_by_ssh_key(&self, fingerprint: &str, proven: bool) -> Result<Caller> {
+        let print = fingerprint.to_owned();
+        self.wait(move |tree, _| match crate::ssh_key::is_print(&print) {
+            true if proven => tree.enter(&print, None),
+            true => tree.owner(&print).map(|(caller, _)| caller),
+            false => Err(Error::SignedOut),
+        })
+        .await
     }
 
     async fn open_link(&self, key: &str) -> Result<Caller> {
@@ -1066,6 +1113,7 @@ impl Inner {
             unseen: self.unseen(me)?,
             zone: me.person.zone(),
             zone_chosen: me.person.account.zone_chosen,
+            ssh: None,
         })
     }
 
@@ -1411,23 +1459,71 @@ impl Inner {
         out
     }
 
-    pub fn add_connection(&self, me: &Me, ask: op::Connect, by: &By) -> Result<Connected> {
-        if ask.kind == ConnectionKind::Link {
+    /// What everything that connects to an account has to go through. Whatever
+    /// it is, the same rules hold.
+    #[allow(clippy::too_many_arguments, reason = "each is what somebody asked for")]
+    fn may_connect(
+        &self,
+        me: &Me,
+        user: Option<&str>,
+        name: &str,
+        kind: ConnectionKind,
+        level: Level,
+        only: Option<Vec<Target>>,
+        until: Option<Time>,
+    ) -> Result<(NodeId, Admit)> {
+        if kind == ConnectionKind::Link {
             return Err(Error::bad_input("kind", "cannot be a link. Use make_link"));
         }
-        let person = self.account_of(me, ask.user.as_deref(), Rights::Full)?;
+        let person = self.account_of(me, user, Rights::Full)?;
         self.as_themselves(me)?;
         let new = Admit {
-            name: said_name(&ask.name)?,
-            kind: ask.kind,
+            name: said_name(name)?,
+            kind,
             limits: Limits {
-                level: ask.level,
-                only: self.limits(me, ask.only)?,
+                level,
+                only: self.limits(me, only)?,
             },
-            until: ends_with(me, ask.until),
+            until: ends_with(me, until),
         };
-        let (connection, key) = self.connect(&person.id, by, me.id(), new)?;
+        Ok((person.id.clone(), new))
+    }
+
+    pub fn add_connection(&self, me: &Me, ask: op::Connect, by: &By) -> Result<Connected> {
+        let user = ask.user.as_deref();
+        let (user, new) = self.may_connect(
+            me, user, &ask.name, ask.kind, ask.level, ask.only, ask.until,
+        )?;
+        let (connection, key) = self.connect(&user, by, me.id(), new)?;
         Ok(Connected { connection, key })
+    }
+
+    pub fn add_ssh_key(&self, me: &Me, ask: op::AddSshKey, by: &By) -> Result<Connection> {
+        let key = crate::ssh_key::read(&ask.public_key)?;
+        let name = ask.name.filter(|name| !name.trim().is_empty());
+        let name = name.unwrap_or(key.comment);
+        let name = if name.is_empty() { "SSH key" } else { &name };
+        let user = ask.user.as_deref();
+        // It is for programs and scripts, and never a way in for an AI. No protocol that
+        // comes in like this needs more than Write.
+        let (kind, level) = (ConnectionKind::Key, ask.level.unwrap_or(Level::Write));
+        let (user, new) = self.may_connect(me, user, name, kind, level, ask.only, ask.until)?;
+        let _one = hold(&self.people.ssh);
+        self.is_free(&key.print, None)?;
+        self.connect_with(&user, by, me.id(), new, key.print)
+    }
+
+    /// An SSH key says who somebody is, so it can only work on one account, and
+    /// there only once. `but` is the connection that is asked about.
+    fn is_free(&self, print: &str, but: Option<&str>) -> Result<()> {
+        let everybody = self.everybody();
+        let mut all = everybody.all.values().flat_map(|p| &p.account.connections);
+        let used = |c: &Conn| c.on && c.key == print && Some(c.id.as_str()) != but;
+        if all.any(used) {
+            let why = "is in use already. Every computer should have a key of its own";
+            return Err(Error::bad_input("public_key", why));
+        }
+        Ok(())
     }
 
     pub fn set_connection(&self, me: &Me, ask: op::SetConnection, by: &By) -> Result<Connection> {
@@ -1446,6 +1542,13 @@ impl Inner {
             None => None,
             only => Some(self.limits(me, only)?),
         };
+        // Meanwhile somebody else may have added the same SSH key.
+        let _one = hold(&self.people.ssh);
+        let key = person.connection(&ask.id).map(|one| &one.key);
+        if let Some(print) = key.filter(|key| ask.on == Some(true) && crate::ssh_key::is_print(key))
+        {
+            self.is_free(print, Some(&ask.id))?;
+        }
         let (person, one) = self.change_account(&person.id, by, |account| {
             let mut all = account.connections.iter_mut();
             let one = all.find(|c| c.id == ask.id).ok_or_else(missing)?;

@@ -17,7 +17,7 @@ use crate::{Inner, Tree, hold, ids};
 use nbk_core::*;
 use nbk_driver::{CallDef, CallOver, CallPerson};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// How many can be in one. Everybody sends to everybody else, so each one more
 /// is more work for all of them.
@@ -43,6 +43,10 @@ const TRIES: u32 = 8;
 #[derive(Default)]
 pub(crate) struct Calls {
     going: Mutex<HashMap<NodeId, Going>>,
+    /// What everybody was told last about each. It is here a second time because
+    /// passing a call on looks at it for every packet, and must not wait for
+    /// somebody who holds the other one.
+    told: RwLock<HashMap<NodeId, CallNow>>,
     /// Calls that are over, and that their driver has not heard of yet.
     over: Mutex<Vec<Over>>,
 }
@@ -169,9 +173,26 @@ impl Inner {
         kind.calls.as_ref().ok_or_else(none)
     }
 
-    /// Tells everybody who can open the node.
+    /// Tells everybody who can open the node. Every change of who is in a call goes
+    /// through here, while [`Calls::going`] is held.
     fn ring_call(&self, node: &NodeId, call: Option<CallNow>) {
+        let mut told = self.calls.told.write();
+        let told = told.as_mut().map_err(|broken| broken.get_mut());
+        let told = told.unwrap_or_else(|told| told);
+        match &call {
+            Some(call) => told.insert(node.clone(), call.clone()),
+            None => told.remove(node),
+        };
         self.live.ring(Bell::Call(node.clone(), Arc::new(call)));
+    }
+
+    /// See [`Accounts::is_in_call`].
+    pub fn is_in_call(&self, seat: &Seat) -> bool {
+        let told = self.calls.told.read();
+        let told = told.unwrap_or_else(PoisonError::into_inner);
+        told.get(&seat.node).is_some_and(|call| {
+            call.id == seat.call && call.who.iter().any(|one| one.screen == seat.screen)
+        })
     }
 
     /// Every call somebody can join.

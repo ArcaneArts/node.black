@@ -15,6 +15,7 @@
     "check:automation": "vite build --logLevel warn && node tools/check-automation-demo.ts",
     "check:mount": "vite build --logLevel warn && node tools/check-mount.ts",
     "check:computers": "vite build --logLevel warn && node tools/check-computers.ts",
+    "check:calls": "vite build --logLevel warn && node tools/check-server-calls.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
     "check:applet": "vite build --logLevel warn && node tools/check-applet.ts",
     "check:server-vault": "vite build --logLevel warn && node tools/check-server-vault.ts",

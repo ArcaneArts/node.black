@@ -6,6 +6,7 @@ import { writing } from '@node-black/editor/small';
 import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
 import { useClosed } from './closed.ts';
 import { useOwnColors } from './colors.tsx';
 import { browserTab, type Device } from './device.ts';
@@ -178,9 +179,10 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar}>
+    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
       <FindBar />
+      <RingingCalls />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
     </Shell>
   );
@@ -248,6 +250,7 @@ function Page() {
   if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
+  if (route.page === 'call') return <CallPage />;
   if (route.page === 'trash') return <Trash />;
   if (route.page === 'apps') return <Apps />;
   if (route.page === 'settings') return <Settings />;
