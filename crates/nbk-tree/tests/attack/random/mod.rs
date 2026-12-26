@@ -717,7 +717,7 @@ impl World {
                     Event::Changed { it, .. } if it.change == number => break,
                     Event::Changed { it, parent, from } => {
                         let at = it.r#ref.to_string();
-                        let named = |folder: NodeId| format!("node:{folder}");
+                        let named = |folder: nbk_core::NodeId| format!("node:{folder}");
                         let (parent, from) = (parent.map(named), from.map(named));
                         let all = [Some(&at), parent.as_ref(), from.as_ref()];
                         for id in all.into_iter().flatten() {
