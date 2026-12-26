@@ -47,14 +47,38 @@ export function sayValue(value: unknown): string {
   });
 }
 
+const or = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`);
+
+/** What a condition compares with. Words that somebody typed are in quotes, or
+ * nobody sees where they end. */
+const compared = (value: unknown): string => {
+  if (Array.isArray(value)) return or(value.map(compared));
+  return typeof value === 'string' && value !== '' && !value.includes('{') && Number.isNaN(Number(value)) ? `"${value}"` : sayValue(value);
+};
+
+/** The same the other way round, for what must not be. */
+const NOT: Record<string, string> = {
+  is: 'is not', is_not: 'is', has: 'does not have', has_not: 'has', starts: 'does not start with', ends: 'does not end with', empty: 'is there', filled: 'is empty',
+};
+
 export function sayCond(cond: Cond): string {
   if ('all' in cond) return and(cond.all.map(sayCond));
-  if ('any' in cond) return cond.any.map(sayCond).join(' or ');
-  if ('none' in cond) return `not: ${cond.none.map(sayCond).join(' or ')}`;
+  if ('any' in cond) {
+    // The same about one thing several times is said once.
+    const [first] = cond.any;
+    const same = first !== undefined && 'what' in first && cond.any.every((one) => 'what' in one && one.what === first.what && one.is === first.is && one.value !== true);
+    if (same && cond.any.length > 1 && first.is !== 'empty' && first.is !== 'filled') return `${sayValue(first.what)} ${IS[first.is] ?? first.is} ${or(cond.any.map((one) => compared('value' in one ? one.value : undefined)))}`;
+    return cond.any.map(sayCond).join(' or ');
+  }
+  if ('none' in cond) {
+    const [only] = cond.none;
+    if (cond.none.length === 1 && only && 'what' in only && only.value !== true && only.is in NOT) return `${sayValue(only.what)} ${NOT[only.is]}${only.is === 'empty' || only.is === 'filled' ? '' : ` ${compared(only.value)}`}`;
+    return `not: ${cond.none.map(sayCond).join(' or ')}`;
+  }
   const { what, is, value } = cond;
   // A yes or no reads better without the word for it.
   if (value === true && (is === 'is' || is === 'is_not')) return `it is ${is === 'is' ? '' : 'not '}${sayValue(what)}`;
-  return `${sayValue(what)} ${IS[is] ?? is}${is === 'empty' || is === 'filled' ? '' : ` ${sayValue(value)}`}`;
+  return `${sayValue(what)} ${IS[is] ?? is}${is === 'empty' || is === 'filled' ? '' : ` ${compared(value)}`}`;
 }
 
 function sayEvery({ n = 1, unit, days = [] }: NonNullable<Start['every']>): string {

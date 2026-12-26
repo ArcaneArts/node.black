@@ -24,7 +24,7 @@ export const AUTOMATION: Check[] = [
     name: 'automation: it reads as a sentence, and says who it acts for', at: LETTERS, on: desktop,
     async run(page) {
       await ready(page);
-      await page.getByText('a message arrives in mail, if subject has crane or subject has harbor').waitFor();
+      await page.getByText('a message arrives in mail, if subject has "crane" or "harbor"').waitFor();
       await page.getByText('It acts for Sam').waitFor();
       must(await isOn(page), 'it is not on');
       // A run shows what each step did, and what went wrong in words.
