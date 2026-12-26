@@ -37,7 +37,7 @@ export function useLines(node: Entry, { said, signs, outs }: { said: readonly Sa
   };
   return useMemo(() => [
     ...said.map((one): Line => (one.call && !one.gone ? { id: one.id, who: one.from, at: one.at, said: one, note: true, body: aboutCall(one.call, one.from, nameOf) } : {
-      id: one.id, who: one.brought ? { name: one.brought.name, address: '' } : one.from, aside: one.brought && `from ${one.brought.service}, brought in by ${nameOf(one.from)}`, through: one.ai ? undefined : one.through, at: one.at, said: one,
+      id: one.id, who: one.brought ? { name: one.brought.name, address: '' } : one.from, aside: one.brought && `from ${one.brought.service}, brought in by ${nameOf(one.from)}`, through: one.through, at: one.at, said: one,
       body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text, pinned: one.pinnedBy,
       under: !one.gone && one.options.length > 0 ? <PollIn node={node} said={one} /> : !one.gone && (one.files.length + one.attached.length > 0 || one.text.includes('](node:') || one.text.includes('://')) && <Carried node={node} said={one} />,
       edited: one.edited && !one.gone, loud: callsFor(one, me), answers: quote(one.answers), reactions: one.gone ? undefined : withThose(signs.get(one.id), one.brought),

@@ -115,6 +115,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const handle = useRef<ThreadHandle>(null);
   const bar = useRef<ComposeHandle>(null);
   const [editing, setEditing] = useState<Said | null>(null);
+  doing.useBackInBar(bar, editing);
   const [answering, setAnswering] = useState<Said | null>(null);
   const [about, setAbout] = useState(false);
   const paths = useMemo(() => pathLinks(client, (words, by) => bar.current?.swap(words, by)), [client]);

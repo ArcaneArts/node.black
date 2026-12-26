@@ -10,7 +10,7 @@ nbk demo --lan      # also for phones and computers in the same network, and say
 
 It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for an AI that works as Claude. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
 
-Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 25 December 2026, when there were passwords, has to be made again with `--reset`.
+Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 26 December 2026 has to be made again with `--reset` for that.
 
  Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
 
@@ -31,7 +31,7 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | No person signs in here, only an AI. Lee has one as well, beside them, which can do what Lee can |
 
-**Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. A fifth one, `hello` in the launch folder, has no account there. Its address, `hello@plover.example`, is on the domain below, and only what it sends goes out through that server. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
+**Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. A fifth one, `hello` in the launch folder, has no account there. Its address, `hello@plover.example`, is on the domain below, and only what it sends goes out through that server. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start. `nbk demo` says which.
 
 **The boathouse disk** is a [folder on another server](ELSEWHERE.md): a small WebDAV server that the demo starts itself, on port 4751 or another one. Its files are in a real folder beside the rest of the demo, and `nbk demo` says where. Whoever changes one there, in Finder for example, is somebody else who works on that disk.
 

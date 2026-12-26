@@ -321,14 +321,20 @@ export const CHAT: Check[] = [
       await bar(page).click();
       await page.keyboard.press('ArrowUp');
       await page.getByText('Editing').waitFor();
-      await page.locator('.nb-foot .cm-content').first().click();
-      await page.keyboard.press('End');
+      // Nobody presses into the bar for that. The cursor is behind the last word.
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
       await page.keyboard.type(' Always.');
       await page.keyboard.press('Enter');
       await line(page, 'awake at that time. Always.').getByText('(edited)').waitFor();
       await page.getByText('Editing').waitFor({ state: 'detached' });
       const changed = (await messages(page)).find((one) => String(one.fields.text).endsWith('Always.'));
       must(changed !== undefined && changed.fields.from === 'sam', 'the server has the old text');
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
+      // The same from the menu.
+      await line(page, 'awake at that time. Always.').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await page.getByText('Editing').waitFor();
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
     },
   },
   {

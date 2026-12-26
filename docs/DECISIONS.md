@@ -460,6 +460,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A326 | Managing avatars is not enough to let somebody in to an avatar with something in its folder, unless one is Admin there. Otherwise whoever manages avatars could read what is in any that nobody signs in to. An empty one is as before. |
 | A327 | A person hears when an Admin makes a link that signs somebody in as them, as they do when somebody acts as them. |
 | A328 | What is in an avatar counts for the room of whoever made it, as long as nobody signs in to it, also through several of them. A limit would mean nothing if everybody could make another avatar. |
+| A329 | "New task" begins with the list that somebody used last, and before that with one that has a column for a date, because people type "tomorrow". Before, it was whichever table changed last, and the word stayed in the name of a bug. |
 
 ## Open questions
 

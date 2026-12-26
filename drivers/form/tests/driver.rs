@@ -122,7 +122,9 @@ async fn questions_have_an_order_and_can_depend_on_earlier_ones() {
         .rig
         .act(Level::Write, "move_question", Some(&food), first)
         .await;
-    assert!(why(moved).contains("has to come after"));
+    // Read as a sentence, with the name of the field in front.
+    let said = "question: “Food” depends on “Coming”, so it has to come after it";
+    assert_eq!(why(moved), said);
     for (label, of, more, wrong) in [
         (
             "X",

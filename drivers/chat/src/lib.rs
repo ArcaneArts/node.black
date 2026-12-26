@@ -48,6 +48,7 @@ async fn send_now(cx: &Cx, mut fields: Fields) -> Result<Outcome> {
         id,
         fields,
         ai: cx.caller.ai,
+        by_itself: cx.caller.by_itself,
         through: cx.caller.through.clone(),
     };
     let sent = sender.send(draft).await?;

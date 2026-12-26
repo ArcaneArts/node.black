@@ -77,6 +77,9 @@ export interface KindOpened {
   room?: (node: Entry) => 'normal' | 'reading' | 'full';
   /** False if there is nothing to download. */
   saves?: false;
+  /** What whoever has the link can do, for the person who makes one. Left out, it is
+   * looking and downloading. */
+  says?: string;
 }
 
 export interface KindScreen {

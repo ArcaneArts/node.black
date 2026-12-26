@@ -55,7 +55,10 @@ function Try({ client, node, plan, names, close }: { client: Client; node: strin
   );
 }
 
-const short = (text: string): string => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+/** A text with links, as whoever reads it later sees it. What was not made yet has
+ * no address, so its link says which step makes it. */
+export const plainly = (text: string): string => text.replace(/\[\(([^\]]+)\)\]\(\(\1\)\)/g, '(a link to what “$1” makes)').replace(/\[([^\]]+)\]\((?:node|https?):[^)\s]*\)/g, '$1').replace(/^>\s?/gm, '').replace(/\s*\n\s*/g, ' ').trim();
+const short = (text: string): string => { const said = plainly(text); return said.length > 120 ? `${said.slice(0, 119)}…` : said; };
 
 /** The values a step would use, in a line. */
 function sayWould(would: Record<string, unknown>): string {

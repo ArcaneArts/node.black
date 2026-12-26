@@ -339,6 +339,12 @@ async fn it_goes_on_for_days_and_then_says_so() {
     assert_eq!(case.out(), None);
     let answer = case.answer();
     assert!(answer.text("start").contains("did not reach everybody"));
+    // It stands below the letter in their conversation, and not above it.
+    let sent = case.message("Hi");
+    assert!(
+        answer.number("at") > sent.number("at"),
+        "{answer:?} {sent:?}"
+    );
     assert_eq!(case.world.reached(), ["pat@y.test"]);
     assert_eq!(case.told().len(), 2, "{:?}", case.told());
 }

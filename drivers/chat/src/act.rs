@@ -97,6 +97,10 @@ pub async fn edit(cx: &Cx, message: &Record, to: &str) -> Result<Outcome> {
         // These are its words now, whoever wrote the ones before.
         after = after.with("ai", true);
         after.fields.remove("through");
+        after.fields.remove("by_itself");
+        if cx.caller.by_itself {
+            after = after.with("by_itself", true);
+        }
         if let Some(through) = &cx.caller.through {
             after = after.with("through", through.as_str());
         }

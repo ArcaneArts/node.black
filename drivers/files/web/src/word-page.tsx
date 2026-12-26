@@ -173,8 +173,12 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
     // was there before it. Only something newer counts.
     if (now.current.past || k.newest === null || (k.rev !== null && k.newest <= k.rev) || k.newest === k.opening || k.sending || k.taking || k.changes > k.saved) return;
     const first = k.rev === null;
-    void open(k.newest).then(() => { if (!first && k.rev === k.newest) say('Somebody else changed this. It is up to date again'); });
-  }, [open]);
+    void open(k.newest).then(() => {
+      // Such as an old version that they brought back themselves.
+      const mine = now.current.node.changed_by?.user?.id === client.me;
+      if (!first && !mine && k.rev === k.newest) say('Somebody else changed this. It is up to date again');
+    });
+  }, [client, open]);
 
   useEffect(() => {
     const k = kept.current;

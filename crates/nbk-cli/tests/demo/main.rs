@@ -183,6 +183,28 @@ fn somebody_signs_in_and_what_they_do_is_kept_until_they_start_over() {
     assert_eq!(demo.read(&demo.sign_in("dana"), mine), Err(404));
 }
 
+/// They came in with a code of the demo, and not with a passkey. Whatever a passkey
+/// needs from that has to be there all the same.
+#[test]
+fn somebody_of_the_demo_can_add_a_passkey() {
+    let above = tempfile::tempdir().unwrap();
+    let demo = Demo::start(&above.path().join("demo"), &[]);
+    for name in ["dana", "mika", "noor"] {
+        let key = demo.sign_in(name);
+        let ask = ureq::post(format!("{}/auth/new_passkey", demo.address));
+        let ask = ask.header("authorization", format!("Bearer {key}"));
+        // Only a page can ask for one.
+        let mut got = ask.header("origin", &demo.address).send_json(json!({}));
+        let asked: Value = got
+            .as_mut()
+            .expect("a question")
+            .body_mut()
+            .read_json()
+            .unwrap();
+        assert_eq!(asked["ask"]["publicKey"]["user"]["name"], name, "{asked}");
+    }
+}
+
 #[test]
 fn a_folder_with_something_else_in_it_is_not_touched() {
     let folder = tempfile::tempdir().unwrap();
