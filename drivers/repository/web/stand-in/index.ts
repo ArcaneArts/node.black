@@ -7,7 +7,7 @@ import type { Change, Manifest, NodeRecord } from '@node-black/client';
 import { type Acting, type PlayedDriver, Problem, type World } from '@node-black/client/stand-in';
 import type { Branch, Commit, FileChange, PullState, Spot, Tag } from '../src/model.ts';
 import manifest from './manifest.json' with { type: 'json' };
-import { BRANCHES, CHECKS, type Made, MADE, PULLS, REVIEWS, TAGS, THREADS } from './seeds.ts';
+import { BRANCHES, CHECKS, type Made, MADE, PULLS, REVIEWS, RUNS, TAGS, THREADS, WORKFLOWS } from './seeds.ts';
 
 type Files = ReadonlyMap<string, string>;
 interface Known { commit: Commit; files: Files; changes: FileChange[] }
@@ -205,6 +205,7 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
         for (const name of [into ?? '', id]) list(name);
         return { changes: patch({ state: 'merged', ended: at_, by: me, base, head, merged: id, how: input.how }), said: 'merged pull request {number}, {title}', values, reply: { commit: id } };
       }
+      case 'workflows': return { reply: { at: 'main', workflows: WORKFLOWS } };
       case 'pull_state': return on ? { reply: stands(on, records) } : {};
       // Nothing moves in a made-up history, so every line is where it was.
       case 'follow_lines': return { reply: { places: ((input.places ?? []) as Spot[]).map(({ path, line, count, commit }) => ({ path, line, count, commit })) } };
@@ -278,6 +279,8 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
     records: [
       ...PULLS.map(({ id, head, base, ago, ended, ...fields }): NodeRecord => ({ kind: 'pull', id, fields: { ...fields, head: idOf(head), ...(base && { base: idOf(base) }), opened: now - ago, changed: now - ago, ...(ended && { ended: now - ended }) } })),
       ...REVIEWS.map(({ id, pull, ago, ...fields }): NodeRecord => ({ kind: 'review', id, fields: { ...fields, pull, commit: idOf(headOf(pull)), counts: true, at: now - ago } })),
+      { kind: 'runs', id: 'runs', fields: { on: true, github: true, cores: 2 } },
+      ...RUNS.map(({ id, on, ago, event, ...fields }): NodeRecord => ({ kind: 'run', id, fields: { ...fields, event, path: '.github/workflows/tests.yml', ref: `refs/heads/${fields.branch}`, commit: idOf(headOf(on)), source: idOf(headOf(on)), who: 'sam', at: now - ago, attempt: 1, began: now - ago, ended: fields.state === 'running' ? null : now - ago + 74_000, notes: [] } })),
       ...CHECKS.map(({ id, pull, ago, ...fields }): NodeRecord => ({ kind: 'check', id, fields: { ...fields, commit: idOf(headOf(pull)), at: now - ago } })),
     ],
     threads: THREADS.map(({ pull, path, line, id, remarks }) => ({ on: `code#pull/${pull}`, id, place: { path, commit: idOf(headOf(pull)), line, count: 1 }, remarks: remarks.map(({ ago, ...one }) => ({ ...one, at: now - ago })) })),

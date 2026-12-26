@@ -254,7 +254,9 @@ impl Place {
                 let (mut short, mut before, mut odd) = (String::new(), String::new(), String::new());
                 let mut put = Vec::new();
                 for (at, (name, value)) in env.iter().enumerate() {
-                    if one_line(value) {
+                    // A shell forgets every variable whose name it could not have
+                    // itself, such as INPUT_FETCH-DEPTH.
+                    if one_line(value) && is_plain(name) {
                         short += &format!("{name}={value}\n");
                         continue;
                     }

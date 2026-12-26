@@ -41,7 +41,6 @@ const { origin } = new URL(link);
 const wrong: string[] = [];
 let at = 'starting';
 let steps = 0;
-let page = '';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 820 };
 

@@ -448,6 +448,8 @@ jobs:
           wget -q -O - http://web | grep -o 'Welcome to nginx' | head -1
       - uses: docker://alpine:3
         with: { entrypoint: cat, args: file }
+      - env: { ODD-NAME: 'one line', ODD-LINES: "two\nlines" }
+        run: env | grep -A1 '^ODD' 
       - run: test -n "${{ hashFiles('fi*') }}" && test -z "${{ hashFiles('none') }}"
       - { uses: a/box@v1, id: box, with: { who: Sam } }
       - run: echo "box said ${{ steps.box.outputs.said }}"
@@ -467,6 +469,7 @@ jobs:
     assert!(plain.contains("here one\ntwo x\n"), "{plain}");
     assert!(plain.contains("Welcome to nginx") && plain.contains("\n2\n"), "{plain}");
     assert!(plain.contains("hello Sam Sam in /github/workspace\nfile\n"), "{plain}");
+    assert!(plain.contains("ODD-NAME=one line\n") && plain.contains("ODD-LINES=two\nlines\n"), "{plain}");
     assert!(plain.contains("box said Sam"), "{plain}");
     assert_eq!(left_of(&job), "");
 }

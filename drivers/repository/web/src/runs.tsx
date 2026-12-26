@@ -107,7 +107,7 @@ function All({ node, branches, main, workflows }: { node: Entry; branches: reado
   const [limit, setLimit] = useState(PAGE);
   const { records, more, loading } = useRecords(node.ref, { kind: 'run', ...(which && { only: [{ field: 'path', is: 'equal', value: which }] }), sort: [{ field: 'number', down: true }], limit });
   const runs = useMemo(() => records.map(runOf), [records]);
-  const draw = useCallback((one: Run): Thing => ({ id: one.id, name: one.title, icon: ICONS[one.state], live: liveOf(one.state), note: `${one.name} on ${one.branch || short(one.commit)}, ${ago(one.at)}` }), [ago]);
+  const draw = useCallback((one: Run): Thing => ({ id: one.id, name: one.title, icon: ICONS[one.state], live: { ...liveOf(one.state), text: `${liveOf(one.state).text}, ${one.name} on ${one.branch || short(one.commit)}` }, note: ago(one.at) }), [ago]);
   const byHand = workflows.filter((one) => one.by_hand && !one.notes.some((note) => note.stops));
   const wrong = workflows.filter((one) => one.notes.some((note) => note.stops));
   return (
