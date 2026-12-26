@@ -641,8 +641,9 @@ fn nothing_is_left_of_a_folder_that_never_got_away() {
     }
 }
 
-/// The server made a folder of ours, and the connection ended before we heard so.
-/// Others put something in it, and we were cut off for a while. What is in it comes here.
+/// The server made two folders of ours, and the connection ended before we heard so.
+/// Then we were cut off for a while. What others put in one comes here, and the one that
+/// they threw away is not here any more.
 #[test]
 fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     let mut desk = Desk::new();
@@ -657,14 +658,28 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     }
     assert!(desk.world().nodes.contains_key(&work));
     assert_eq!(desk.device(DANA).status().unwrap().waiting, 1);
+    let old = desk.folder(DANA, &id(TOP), "old");
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    desk.on(DANA).line.breaks_in(2, true);
+    for _ in 0..4 {
+        desk.on(DANA).step().unwrap();
+    }
+    assert!(desk.world().nodes.contains_key(&old));
     desk.on(MAC).settle().unwrap();
     desk.file(MAC, &work, "plan.md", "Sam's");
+    let trash = op::Trash {
+        r#ref: old.into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
     desk.on(MAC).settle().unwrap();
     desk.on(DANA).line.plug(true);
     desk.on(DANA).line.cut_off(true);
     desk.on(DANA).settle().unwrap();
     desk.on(DANA).line.cut_off(false);
     desk.settle();
+    assert_eq!(desk.names(DANA, &id(TOP)), ["work"]);
     assert_eq!(desk.names(DANA, &work), ["plan.md"]);
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }

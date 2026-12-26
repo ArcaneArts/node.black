@@ -676,6 +676,13 @@ impl Inner {
                     }
                 }
             }
+            // The server may have what was made here, and only repeat its first answer to
+            // that. What became of it since is in news that we never get.
+            for wait in waits.iter().filter(|wait| wait.makes()) {
+                if let Some(node) = &wait.node {
+                    todo(tx, nodes::UNSURE, node)?;
+                }
+            }
             about::start_over(tx)?;
             let only_here = self.only_here(tx)?;
             let mut gone: Vec<String> =

@@ -470,6 +470,16 @@ pub(crate) fn done(tx: &Tx<'_>, what: &str, node: &NodeId) -> Result<()> {
     Ok(())
 }
 
+/// Something that was made here and may be on the server already, in a list with what
+/// there is to do. Nothing is done about it until the server has said that it has it.
+pub(crate) const UNSURE: &str = "unsure";
+
+/// Whether something was unsure until now.
+pub(crate) fn was_unsure(tx: &Tx<'_>, node: &NodeId) -> Result<bool> {
+    let sql = "DELETE FROM todo WHERE what = ?1 AND node = ?2";
+    Ok(run(tx, sql, &[&UNSURE, &node.as_str()])? > 0)
+}
+
 /// A node the way the server would describe it, with what waits on top.
 pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
     let mut above: Vec<Crumb> = Vec::new();

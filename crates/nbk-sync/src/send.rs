@@ -141,7 +141,14 @@ impl Inner {
         };
         let e = match self.request(wait, create.into()) {
             Ok(op::Answer::Create(made)) => {
-                return self.sent(wait, |tx, here| hear::tell(tx, here, made.entry, From::Us));
+                return self.sent(wait, |tx, here| {
+                    let unsure = nodes::was_unsure(tx, node)?;
+                    hear::tell(tx, here, made.entry, From::Us)?;
+                    match unsure {
+                        true => nodes::todo(tx, "check", node),
+                        false => Ok(()),
+                    }
+                });
             }
             Ok(_) => return Err(wrong_answer()),
             Err(e) => e,
