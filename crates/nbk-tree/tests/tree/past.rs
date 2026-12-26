@@ -604,6 +604,30 @@ async fn a_device_hears_that_its_access_changed() {
     assert!(access(from).await, "the folder around it was thrown away");
     let now = stage.ok(&sam, "get", json!({ "ref": own["ref"] })).await;
     assert!(now["trashed"].is_object(), "{now}");
+
+    // The same with a folder that Sam can open. What was shared with Sam is further in,
+    // behind one that is closed, so nothing says that it was in there.
+    let outer = stage.make("/work", "outer", "folder").await;
+    stage.make("/work/outer", "closed", "folder").await;
+    let limit = json!({ "ref": "/work/outer/closed", "on": true });
+    stage.ok(&stage.dana, "limit", limit).await;
+    stage.make("/work/outer/closed", "ours", "folder").await;
+    stage.share("/work/outer/closed/ours", "sam", "write").await;
+    for op in ["trash", "restore"] {
+        let from = last().await;
+        stage.ok(&stage.dana, op, json!({ "ref": outer })).await;
+        assert!(access(from).await, "{op}: something behind a closed folder");
+    }
+
+    // Everything in this one is open to Sam, so Sam hears all there is to hear.
+    let plain = stage.make("/work", "plain", "folder").await;
+    stage.make("/work/plain", "ours", "folder").await;
+    stage.share("/work/plain/ours", "sam", "write").await;
+    let from = last().await;
+    stage
+        .ok(&stage.dana, "trash", json!({ "ref": plain }))
+        .await;
+    assert!(!access(from).await, "nothing was opened or closed");
 }
 
 /// A share that ends by itself leaves no line in any list.

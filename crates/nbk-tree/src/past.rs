@@ -534,8 +534,12 @@ impl Inner {
         let above = place.above.as_ref().and_then(|above| me.level(above));
         Ok(match &*changed.what {
             "limited" => within || above.is_some(),
-            // Whoever can open the folder hears that it was thrown away.
-            "trashed" => within && level.is_none(),
+            // Whoever can open the folder hears that it was thrown away. That says nothing
+            // about what is further in, behind something they cannot open.
+            "trashed" => shared.iter().any(|one| {
+                let mut way = one.up().take_while(|up| up.id != place.id);
+                one.is_in(&place.id) && (level.is_none() || way.any(|up| me.level(up).is_none()))
+            }),
             _ => {
                 let from = was("parent").map(str::parse::<NodeId>);
                 let from = match from {

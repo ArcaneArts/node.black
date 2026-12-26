@@ -564,11 +564,15 @@ impl World {
                 now.trashed = Some((user.clone(), time));
                 now.rev += 1;
                 self.did(&node, What::Trashed, user);
-                // Whoever can open something in it and not the folder does not
-                // hear of it, so has to look.
+                // Whoever can open something in it and not the folder, or not
+                // everything on the way there, does not hear of it, so has to look.
                 for (user, open) in self.everyone() {
-                    let within = open.keys().any(|id| self.way(id).contains(&node));
-                    if within && !open.contains_key(&node) {
+                    let hidden = |id: &NodeId| {
+                        let way = self.way(id);
+                        let mut within = way.iter().skip_while(|up| **up != node);
+                        within.any(|up| !open.contains_key(up))
+                    };
+                    if open.keys().any(hidden) {
                         self.access.push((self.last(), user));
                     }
                 }
