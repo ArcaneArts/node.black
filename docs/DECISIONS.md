@@ -460,14 +460,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A326 | Managing avatars is not enough to let somebody in to an avatar with something in its folder, unless one is Admin there. Otherwise whoever manages avatars could read what is in any that nobody signs in to. An empty one is as before. |
 | A327 | A person hears when an Admin makes a link that signs somebody in as them, as they do when somebody acts as them. |
 | A328 | What is in an avatar counts for the room of whoever made it, as long as nobody signs in to it, also through several of them. A limit would mean nothing if everybody could make another avatar. |
-| A329 | Where backups go can also be chosen in Settings, over HTTP and over MCP, and no longer only on the computer that runs the server. It takes an Admin of everything who has just shown that it is them, as for servers in a private network. What leaves is encrypted with a key that no screen shows. |
-| A330 | A server that was chosen for backups may be in a private network without being on that list, and only for backups. |
-| A331 | The address of a backup is one line, such as `sftp://sam@nas.home/srv/backup`, and never has a password in it. It is what somebody writes down beside the key, and `nbk restore` takes it. |
-| A332 | The password for a place is not in any backup, and is not brought back by restoring. Whoever restores types it, or makes a new one at the provider. |
-| A333 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
-| A334 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
-| A335 | Backups do not go to WebDAV or FTP. |
 | A329 | "New task" begins with the list that somebody used last, and before that with one that has a column for a date, because people type "tomorrow". Before, it was whichever table changed last, and the word stayed in the name of a bug. |
+| A330 | Where backups go can also be chosen in Settings, over HTTP and over MCP, and no longer only on the computer that runs the server. It takes an Admin of everything who has just shown that it is them, as for servers in a private network. What leaves is encrypted with a key that no screen shows. |
+| A331 | A server that was chosen for backups may be in a private network without being on that list, and only for backups. |
+| A332 | The address of a backup is one line, such as `sftp://sam@nas.home/srv/backup`, and never has a password in it. It is what somebody writes down beside the key, and `nbk restore` takes it. |
+| A333 | The password for a place is not in any backup, and is not brought back by restoring. Whoever restores types it, or makes a new one at the provider. |
+| A334 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
+| A335 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
+| A336 | Backups do not go to WebDAV or FTP. |
 
 ## Open questions
 
