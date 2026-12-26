@@ -13,7 +13,8 @@
 .nb-place[aria-current='true'] > span:not(.nb-count) { font-weight: 500; }
 @media (hover: hover) { .nb-place[aria-current='true']:hover { background: var(--fill-1); } }
 /* The places stay where they are while the page beside them fades over, so one that
- * opens is seen once and not as two pictures. */
-@media (min-width: 700px) { .nb-side { view-transition-name: nb-side; } }
+ * opens is seen once and not as two pictures. What stands at the bottom goes with
+ * them, or they would be drawn over it meanwhile. */
+@media (min-width: 700px) { .nb-left { view-transition-name: nb-side; } }
 ::view-transition-old(nb-side) { display: none; }
 ::view-transition-new(nb-side) { animation: none; }

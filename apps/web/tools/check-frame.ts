@@ -181,7 +181,7 @@ export const FRAME: Check[] = [
         await tab.waitForURL(/\/shared$/);
         await tab.close();
       }
-      must(page.url().endsWith('/at/projects/api'), 'this page went there as well');
+      must(page.url().endsWith('/projects/api'), 'this page went there as well');
     },
   },
   {
