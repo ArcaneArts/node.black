@@ -9,8 +9,8 @@ The demo has one already: `boathouse disk`. It is on a small WebDAV server that 
 | Step | Do | Then |
 | --- | --- | --- |
 | AWAY-1 | As Lee, open `boathouse disk` | It looks like every other folder, with drawings and photos in it. `photos` shows small pictures |
-| AWAY-2 | Open `old price list.csv`, change a price, and look at the file in Finder | The new price is there within a few seconds |
-| AWAY-3 | In Finder, put a picture into `photos`, with that folder open in the browser | It shows up by itself, in 20 seconds at most |
+| AWAY-2 | Open `old price list.csv` and press "Show how it is written" at the top, because a CSV is changed as text. Change a price, and look at the file in Finder | The new price is there within a few seconds |
+| AWAY-3 | In Finder, put a picture into `photos`, with that folder open in the browser | It shows up by itself, after 20 seconds or a little more |
 | AWAY-4 | In Finder, rename `photos` to `pictures`, and wait for it to change in the browser | The same folder with a new name. A comment in it from before is still there |
 | AWAY-27 | Open `drawings / older hulls.zip`, and a file in it | It opens where it is. Nothing is unpacked on the disk |
 | AWAY-5 | As Sam, open `boathouse disk` | `wages` is closed. Searching for `first months` finds nothing for Sam, and one file for Dana |

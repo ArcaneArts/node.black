@@ -6,6 +6,7 @@ import { ArrowRight, CloudOff, Copy, Download, FolderInput, FolderOpen, FolderPl
 import { useMemo } from 'react';
 import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
+import { sayDone } from './did.ts';
 import { askWhereToCopy } from './copying.ts';
 import { usePins } from './places-side.tsx';
 import { pickFolder } from './places.tsx';
@@ -109,7 +110,7 @@ export function useNodeActs(): Acts<Entry> {
           client, node: on, lead: leadOf(on), leadOf, top: me?.top.ref,
           onPick: (to) => {
             const it = client.do('move', { ref: on.ref, to: to.ref });
-            say(`${on.name} is now in ${to.name}`, it.undo);
+            sayDone(`${on.name} is now in ${to.name}`, [it]);
           },
         }),
       },
@@ -125,7 +126,7 @@ export function useNodeActs(): Acts<Entry> {
           // Whoever is looking at it goes back to where it was.
           const folder = on.above.at(-1);
           if (folder && location.pathname === address(on).split('?')[0]) go(address({ ...folder, above: on.above.slice(0, -1), kind: 'folder' }));
-          say(`${on.name} is in the trash`, it.undo);
+          sayDone(`${on.name} is in the trash`, [it]);
         },
       },
     });

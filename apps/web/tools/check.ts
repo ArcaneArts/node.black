@@ -127,6 +127,25 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'tree: what cannot be moved comes back, and nothing says that it moved', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.evaluate(() => {
+        const wire = (window as unknown as { wire: { run: (op: string, ...all: unknown[]) => Promise<unknown> } }).wire;
+        const run = wire.run.bind(wire);
+        wire.run = (op, ...all) => (op === 'move' ? run('move', { ref: 'node:api', to: 'node:api' }) : run(op, ...all));
+      });
+      const box = async (name: string) => boxOf(page, row(name));
+      const [from, to] = [await box('README.md'), await box('interviews')];
+      await page.mouse.move(from.x + 90, from.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 90, to.y + 12, { steps: 6 });
+      await page.mouse.up();
+      await page.getByText('A folder cannot go inside itself').waitFor();
+      await page.locator(row('README.md')).waitFor();
+      same(await page.getByText(/ moved to /).count(), 0, 'says that it moved');
+    },
+  },
+  {
     name: 'tree: something new is named first and made after, and Escape leaves nothing', at: '/at/projects/api', on: desktop,
     async run(page) {
       const name = page.getByRole('treegrid').getByRole('textbox', { name: 'Name' });

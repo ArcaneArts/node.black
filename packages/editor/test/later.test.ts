@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChangeSet, Text } from '@codemirror/state';
-import type { Keep } from '../src/live/alone.ts';
+import { alone, type Keep } from '../src/live/alone.ts';
 import { sendLeft } from '../src/live/later.ts';
 import type { LiveOptions } from '../src/live/live.ts';
 import type { Ask, Join, Tell } from '../src/live/say.ts';
@@ -91,3 +91,38 @@ test('what the server does not take is given back whole, and kept until it is so
     assert.equal(kept.size, 0);
   }
 });
+
+/** Locks as a browser has them: whoever comes second gets none. */
+function withLocks(does: () => Promise<void>): Promise<void> {
+  const taken = new Set<string>();
+  const before = Object.getOwnPropertyDescriptor(navigator, 'locks')!;
+  const request = async (name: string, _: object, uses: (lock: object | null) => unknown) => {
+    if (taken.has(name)) return uses(null);
+    taken.add(name);
+    try { return await uses({}); } finally { taken.delete(name); }
+  };
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+  return does().finally(() => Object.defineProperty(navigator, 'locks', before));
+}
+
+test('whoever opens the page meanwhile gets the words, and a place to keep more', () => withLocks(async () => {
+  // A server that is there and never answers, such as for a file on another one that is gone.
+  const silent: LiveOptions['connect'] = (hears) => { queueMicrotask(hears.open); return { send: () => {}, close: () => {} }; };
+  for (const wait of [0, 5]) {
+    const { keep, kept } = device();
+    const sending = sendLeft(keep, PAGE, silent, 60_000);
+    await new Promise((done) => setTimeout(done, wait));
+    const page = alone(keep, PAGE, true);
+    const words = await page.read();
+    assert.match(words ?? 'nothing', / two/);
+    assert.deepEqual(await sending, { how: 'waits' });
+    await page.write('more');
+    assert.equal(kept.get(PAGE), 'more');
+    page.close();
+    // And once the page is closed they go out.
+    kept.set(PAGE, device().kept.get(PAGE));
+    const { has, connect } = server();
+    assert.deepEqual(await sendLeft(keep, PAGE, connect), { how: 'sent' });
+    assert.equal(has.text, 'one two');
+  }
+}));

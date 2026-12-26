@@ -445,7 +445,7 @@ async fn a_private_server_has_to_be_allowed() {
     let refused = stage.reach.fetch(get(&address), &none, nobody()).await;
     assert_eq!(
         why(refused.unwrap_err()),
-        "host: nas.home.arpa is in a private network. An Admin of the organization has to allow it first"
+        "host: nas.home.arpa is in a private network. An Admin of the organization has to allow it first, under Settings"
     );
     let near = Allowed::new([format!("127.0.0.1:{}", port ^ 1)]).unwrap();
     assert!(

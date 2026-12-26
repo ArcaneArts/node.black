@@ -68,7 +68,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onTheirs,
     let shared: Live | null = null;
     let here = true;
     setBarred(false);
-    const store = live?.keep && alone(live.keep, id);
+    const store = live?.keep && alone(live.keep, id, true);
     const make = (kept: string | null) => {
       if (!here) return;
       const start = performance.now();

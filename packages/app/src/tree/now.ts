@@ -36,7 +36,8 @@ export function useNow(nodes: readonly Entry[]): ReadonlyMap<string, Live> {
       else if (one.ref === `node:${me?.user.id}`) out.set(one.ref, { tone: 'quiet', text: 'You' });
     });
     asks.filter((one) => one.kind === 'file' || one.kind === 'user').forEach((one, i) => {
-      const [first, ...rest] = (seen[i]?.data ?? []).filter((who) => who.user.id !== me?.user.id);
+      // Once each, however many windows they have open.
+      const [first, ...rest] = (seen[i]?.data ?? []).filter((who, at, all) => who.user.id !== me?.user.id && all.findIndex((other) => other.user.id === who.user.id) === at);
       if (!first || out.has(one.ref)) return;
       const typing = (first.place as { typing?: unknown } | null)?.typing === true;
       out.set(one.ref, { tone: 'quiet', text: `${first.user.name}${rest.length > 0 ? ` and ${rest.length} more are` : ' is'} ${typing ? 'editing' : 'here'}` });

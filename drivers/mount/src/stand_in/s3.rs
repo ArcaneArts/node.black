@@ -34,6 +34,8 @@ pub struct Inside {
     count: u64,
     /// Whether it keeps every version.
     pub keeps: bool,
+    /// Whether what was in it before that is among them.
+    knows_all: bool,
     /// Whether it has never heard of conditions, and says so.
     pub is_old: bool,
     /// Says no to so many requests, as a busy server does.
@@ -242,6 +244,14 @@ impl Inside {
         }
         if bucket != NAME {
             return no(404, "NoSuchBucket");
+        }
+        if self.keeps && !self.knows_all {
+            // As in a real one: what was there before is a version as well.
+            self.knows_all = true;
+            let known: BTreeSet<_> = self.versions.iter().map(|(_, one)| one.id).collect();
+            let old = self.objects.iter().filter(|(_, one)| !known.contains(&one.id));
+            let old: Vec<_> = old.map(|(key, one)| (key.clone(), one.clone())).collect();
+            self.versions.extend(old);
         }
         let has = |name: &str| query.contains_key(name);
         match (&*asked.method, key) {
