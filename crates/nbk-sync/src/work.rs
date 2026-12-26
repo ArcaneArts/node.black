@@ -830,7 +830,7 @@ impl Inner {
                     true => "UPDATE nodes SET before = 0",
                     false => {
                         "UPDATE nodes SET before = 1
-                         WHERE told IS NOT NULL AND json_extract(told, '$.level') IS NOT NULL"
+                         WHERE told IS NULL OR json_extract(told, '$.level') IS NOT NULL"
                     }
                 },
                 "DELETE FROM records_before",

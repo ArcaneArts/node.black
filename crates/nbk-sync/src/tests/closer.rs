@@ -1674,6 +1674,45 @@ fn what_others_wrote_in_something_we_made_does_not_go_with_the_folder() {
     assert_eq!(desk.text(DANA, "/docs/plan.md").unwrap(), "by Dana");
 }
 
+/// Without a connection, Dana changes a file, throws it away and makes a new one with
+/// another name. Somebody else changed the first one too and gave it that very name. It
+/// stays then, and Dana's new one has to step aside.
+#[test]
+fn a_file_that_comes_back_does_not_share_its_new_name() {
+    let mut desk = Desk::new();
+    let docs = desk.file(MAC, &id(TOP), "docs", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.write(DANA, &docs, "by Dana");
+    let trash = op::Trash {
+        r#ref: docs.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.file(DANA, &id(TOP), "a", "new");
+    desk.write(MAC, &docs, "by Sam");
+    let rename = op::Move {
+        r#ref: docs.clone().into(),
+        to: None,
+        name: Some("a".into()),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, rename).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    for _ in 0..200 {
+        let more = desk.on(DANA).step().unwrap();
+        assert_eq!(desk.on(DANA).twice(), None);
+        if !more {
+            break;
+        }
+    }
+    desk.settle();
+    desk.0.look().unwrap();
+    assert_eq!(desk.text(DANA, "/a").unwrap(), "by Sam");
+}
+
 /// Sam's phone puts a file in one folder and throws another one away. The Mac knows
 /// of neither, throws the first folder away and moves the file into the second. So
 /// both folders are gone, and nobody threw the file away.

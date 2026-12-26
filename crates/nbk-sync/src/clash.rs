@@ -331,6 +331,12 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     note(tx, here, &note_)?;
     nodes::refresh(tx, id)?;
     make_way(tx, here, &folder, &name)?;
+    // If we threw ours away after that, theirs is in sight again, perhaps with another
+    // name that something of ours has by now.
+    let theirs = nodes::get(tx, id)?;
+    if let Some(parent) = &theirs.parent {
+        make_way(tx, here, parent, &theirs.name)?;
+    }
     if thrown {
         let ours = nodes::get(tx, &copy)?;
         crate::door::throw_away(tx, here, &ours, None)?;
@@ -884,8 +890,8 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         // in there, and nobody wanted that to go.
         spare(tx, here, &id, true)?;
     }
-    if matches!(wait.what, What::Move { .. } | What::Trash { .. })
-        && let Some(node) = find(tx, &id)?
+    // Whatever it was: after it, something may be in sight again.
+    if let Some(node) = find(tx, &id)?
         && let Some(folder) = &node.parent
         && !broken!("lets two things have one name after a refusal")
     {

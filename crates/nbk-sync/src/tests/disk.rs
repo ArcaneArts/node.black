@@ -367,7 +367,11 @@ fn play(seed: u64, rounds: usize, trouble: Trouble) -> Result<(), String> {
 #[test]
 fn one_disk_play() {
     let (seed, rounds) = (number("NBK_SEED", 1), number("NBK_ROUNDS", 120));
-    play(seed as u64, rounds, EVERYTHING).unwrap_or_else(|e| panic!("{e}"));
+    let trouble = match number("NBK_RESTORES", 0) {
+        0 => EVERYTHING,
+        _ => RESTORES,
+    };
+    play(seed as u64, rounds, trouble).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[test]

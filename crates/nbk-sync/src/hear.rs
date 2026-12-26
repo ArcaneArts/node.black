@@ -91,10 +91,10 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
             ours = older::made_there(tx, here, &id)?;
             made = ours.clone();
         }
-        // Not if we only just made it. If we moved it, there can be more in it.
-        if entry.holds_nodes && (from != From::Us || before.is_some()) {
+        if entry.holds_nodes {
             // No list of changes says what others put in it since. Also if we threw it
-            // away, because then it stays.
+            // away, because then it stays, and if we made it, because that can be the
+            // answer from a while ago.
             nodes::todo(tx, "look", &id)?;
         }
         if older::has_records(tx, &id)? {
