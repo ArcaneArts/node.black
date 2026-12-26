@@ -18,6 +18,7 @@
     "check:calls": "vite build --logLevel warn && node tools/check-server-calls.ts",
     "check:terminal": "vite build --logLevel warn && node tools/check-terminal.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
+    "check:code": "vite build --logLevel warn && node tools/check-server-code.ts",
     "check:applet": "vite build --logLevel warn && node tools/check-applet.ts",
     "check:server-vault": "vite build --logLevel warn && node tools/check-server-vault.ts",
     "check:import": "vite build --logLevel warn && node tools/check-import.ts",
