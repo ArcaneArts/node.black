@@ -35,7 +35,7 @@ pub use error::{Error, Result};
 pub use key::{Key, NotAKey, key_file, move_key};
 pub use seal::Secret;
 pub use storage::Storage;
-pub use store::{Database, Filling, Limits, Moment, Store, Unfinished, say_restored};
+pub use store::{Database, Filling, Limits, Moment, Store, Unfinished, not_sealed, say_restored};
 pub use types::*;
 
 /// What the jobs that drivers ask for are [kept](Storage::kept_by) under, with no

@@ -4,6 +4,7 @@
 import { useAsk, useDo, useGoing } from '@node-black/client';
 import { Act, ActRow, type Acts, Dialog, Form, Go, List, Loading, Nothing, type Row, say, Screen, Section, show, size, Text, Used, useWords } from '@node-black/ui';
 import { Plus, Server } from 'lucide-react';
+import { Backups } from './backups.tsx';
 import { DefaultColors } from './colors.tsx';
 import { useOfflineStrip } from './node-screen.tsx';
 import { toPath, toRef } from './route.ts';
@@ -22,6 +23,7 @@ export default function Organization() {
           <Deciding top={me.top} self={me.user.id} />
           <DefaultColors name={me.top.name} />
           <Servers top={me.top.ref} />
+          <Backups />
         </>
       )}
     </Screen>

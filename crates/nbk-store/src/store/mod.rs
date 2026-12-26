@@ -29,6 +29,7 @@ pub use moment::{Database, Moment};
 use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
 pub use reached::say_restored;
+pub use sealing::not_sealed;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::{ErrorKind, Read};

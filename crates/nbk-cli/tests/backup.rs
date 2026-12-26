@@ -346,8 +346,9 @@ fn a_restored_organization_names_what_it_lacks() {
     let gone = server.ok("/v1/get", key, &json!({"ref": "/gone.md"}));
     let hash = gone["hash"].as_str().unwrap().to_owned();
     drop(server);
-    let file = folder.join("blobs").join(&hash[..2]).join(&hash[2..]);
-    std::fs::remove_file(&file).unwrap();
+    // Nothing on disk says which file it is. Only the store knows.
+    let file = nbk_store::Store::open(&folder).unwrap().file_of(&hash);
+    std::fs::remove_file(file.unwrap()).unwrap();
 
     let (place, again) = (home.path().join("disk"), home.path().join("again"));
     let here = |command: &mut Command| done(command.arg("--folder").arg(&folder));

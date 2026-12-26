@@ -174,9 +174,21 @@ export type BackupPlace = {
 
 /** How the backups of an organization are doing. */
 export type Backups = {
+  /** Whether files from before they were encrypted are still being encrypted. */
+  encrypting: boolean;
+  /**
+   * Whether that is on another disk than everything else. If it is not,
+   * whoever has the disk has both.
+   */
+  key_apart: boolean;
+  /**
+   * The file with the key, on the computer that runs the server. The key
+   * itself is only shown there, with `nbk key`.
+   */
+  key_at: string;
   /**
    * Whether somebody said that the key is written down somewhere else.
-   * Without it no backup can be opened.
+   * Without it nobody can read the files or open a backup.
    */
   key_saved: boolean;
   /** Where backups go. */

@@ -194,6 +194,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const onlineTells = new Set<() => void>();
   /** Servers in the network at home that an Admin allowed. */
   let allowed: string[] = [];
+  /** When the last backup was made. */
+  let backed = now() - 25 * 60_000;
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
@@ -744,6 +746,21 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
       else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
+    },
+    get_backups: () => {
+      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      return {
+        key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [],
+        places: [
+          { path: '/mnt/copies/tidewater', every: 60, good: backed, states: 41, failing: null },
+          { path: '/Volumes/Drawer/tidewater', every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: '/Volumes/Drawer: is that connected?' } },
+        ],
+      };
+    },
+    backup_now: () => {
+      backed = now();
+      return {};
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;

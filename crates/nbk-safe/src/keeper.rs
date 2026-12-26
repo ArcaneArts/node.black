@@ -110,6 +110,17 @@ impl Keeper {
         Ok(Key::of(&self.organization)?)
     }
 
+    /// The file the key is in.
+    pub fn key_file(&self) -> Result<PathBuf> {
+        Ok(nbk_store::key_file(&self.organization)?)
+    }
+
+    /// Whether the key is on another disk than the organization, so that nobody gets
+    /// both with one of them.
+    pub fn key_is_apart(&self) -> Result<bool> {
+        Ok(self.key_file()?.exists() && !self.is_on_the_same_disk(&self.key_file()?))
+    }
+
     /// What somebody asked for.
     pub fn wishes(&self) -> Result<Wishes> {
         Ok(self.read("places.json")?.unwrap_or_default())

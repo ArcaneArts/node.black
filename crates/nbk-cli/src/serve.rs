@@ -15,6 +15,7 @@ use nbk_formats::Apart;
 use nbk_hands::Hands;
 use nbk_import::Importing;
 use nbk_jobs::Jobs;
+use nbk_safe::Keeper;
 use nbk_search::Index;
 use nbk_server::{Door, HostKey, Relay, Settings, Web};
 use nbk_store::Store;
@@ -287,6 +288,15 @@ fn greet(
                 out,
                 "Others with an account on this computer can read all of it. This keeps them out:\n  \
                  chmod 700 '{}'",
+                folder.display()
+            )?;
+        }
+        if !Keeper::new(folder).wishes().is_ok_and(|it| it.key_is_saved) {
+            writeln!(
+                out,
+                "Its files are encrypted, and the key is only on this computer. Without it nobody \
+                 can read them again. This shows it, to keep a copy somewhere else:\n  \
+                 nbk key --folder '{}'",
                 folder.display()
             )?;
         }

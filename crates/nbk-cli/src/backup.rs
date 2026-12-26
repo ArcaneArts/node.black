@@ -6,7 +6,7 @@ use crate::serve;
 use clap::{Args, Subcommand};
 use nbk_core::{BackupPlace, Failing};
 use nbk_safe::{Backup, Folder, Keeper, Missing, News, NoFolders, StillFolders, restore};
-use nbk_store::{Key, Store};
+use nbk_store::{Key, SealedSoFar, Store};
 use nbk_tree::{Safekeeping, Tree};
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Write};
@@ -190,7 +190,7 @@ fn remind(keeper: &Keeper) -> Result<()> {
     if !keeper.wishes().map_err(wrong)?.key_is_saved {
         say(
             "\nThe key of this organization is only on this computer. Without it nobody can open \
-             the backup, not even you.\n  nbk key          shows it, to write it down or to keep \
+             the backup or read the files, not even you.\n  nbk key          shows it, to write it down or to keep \
              in a password manager\n  nbk key --saved  once you have done that",
         );
     }
@@ -376,7 +376,17 @@ impl ShowKey {
         let (folder, keeper) = self.here.keeper()?;
         if let Some(to) = &self.move_to {
             nbk_store::move_key(&folder, to).map_err(wrong)?;
-            say(format!("The key is in {} from now on.", to.display()));
+            say(format!(
+                "The key is in {} from now on. The organization only opens while that file is \
+                 there. This is no copy: keep one as well, `nbk key` shows it.",
+                to.display()
+            ));
+            if !keeper.key_is_apart().map_err(wrong)? {
+                say(
+                    "That is on the same disk as the organization, so whoever has the disk has \
+                     both.",
+                );
+            }
             return Ok(());
         }
         if self.saved {
@@ -388,11 +398,29 @@ impl ShowKey {
         say(&*key.text());
         if std::io::stdout().is_terminal() {
             say(
-                "\nWrite this down, or keep it in a password manager, and not beside the backup. \
-                 Whoever has both can read everything. Without it neither a backup nor the \
-                 organization itself is worth anything.\n\
+                "\nThe files of the organization and its backups are encrypted with this. Write it \
+                 down, or keep it in a password manager, and not beside a backup. Without it \
+                 nobody can read any of them again, not even you.\n\
                  Once it is saved:  nbk key --saved",
             );
+            say(format!(
+                "\nIt is in {}",
+                keeper.key_file().map_err(wrong)?.display()
+            ));
+            if !keeper.key_is_apart().map_err(wrong)? {
+                say(
+                    "That is on the same disk as the organization, so whoever has the disk has \
+                     both. To keep it on another one, such as a USB stick that is only there when \
+                     the server starts:  nbk key --move-to <file>",
+                );
+            }
+            let open = nbk_store::not_sealed(&folder).map_err(wrong)?;
+            if open > 0 {
+                say(format!(
+                    "\n{open} files from before are not encrypted yet. The server does that \
+                     while it runs, and `nbk seal` without it."
+                ));
+            }
         }
         Ok(())
     }
@@ -511,7 +539,7 @@ impl StillFolders for InUse<'_> {
 }
 
 /// What the tree tells Admins about the backups.
-struct Told(Keeper);
+struct Told(Keeper, Arc<Store>);
 
 impl Safekeeping for Told {
     fn backups(&self) -> Result<nbk_core::Backups> {
@@ -534,8 +562,12 @@ impl Safekeeping for Told {
         }
         troubles.sort();
         troubles.dedup();
+        let sealed = self.1.sealed_so_far().map_err(wrong)?;
         Ok(nbk_core::Backups {
             key_saved: wishes.key_is_saved,
+            key_at: self.0.key_file().map_err(wrong)?.display().to_string(),
+            key_apart: self.0.key_is_apart().map_err(wrong)?,
+            encrypting: sealed != SealedSoFar::Everything,
             places,
             troubles,
         })
@@ -557,22 +589,25 @@ impl Keeping {
     pub fn begin(folder: &Path, store: Arc<Store>, tree: Tree) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, keeper) = (stop.clone(), Keeper::new(folder));
-        if let Err(e) = tree.is_kept_by(Arc::new(Told(Keeper::new(folder)))) {
+        let told = Told(Keeper::new(folder), store.clone());
+        if let Err(e) = tree.is_kept_by(Arc::new(told)) {
             eprintln!("nbk: backups: {e}");
         }
-        let mut sealing = Sealing::new(folder);
+        let mut sealing = Sealing::default();
         let runtime = tokio::runtime::Handle::current();
         let keep = move || {
             // For the tree, which waits for its turn at a folder.
             let _in = runtime.enter();
             let mut said = None;
             while !stopped.load(Ordering::Relaxed) {
-                sealing.go_on(&store, &stopped);
+                if let Some(text) = sealing.go_on(&store, &stopped) {
+                    tell(&tree, &text);
+                }
                 let news = keeper.run(&store, &InUse(&tree), &now, &stopped);
                 match news {
                     Ok(news) => {
                         said = None;
-                        news.iter().for_each(|news| tell(&tree, news));
+                        news.iter().for_each(|news| tell(&tree, &in_words(news)));
                     }
                     Err(e) if said.as_ref() == Some(&e) => {}
                     Err(e) => {
@@ -608,8 +643,8 @@ impl Drop for Keeping {
     }
 }
 
-fn tell(tree: &Tree, news: &News) {
-    let text = match news {
+fn in_words(news: &News) -> String {
+    match news {
         News::Stopped { place, why } => {
             format!(
                 "The backup to {} does not work any more: {why}",
@@ -617,9 +652,13 @@ fn tell(tree: &Tree, news: &News) {
             )
         }
         News::Damaged { what } => format!("Something in the organization is damaged: {what}"),
-    };
+    }
+}
+
+/// Tells everybody who runs the organization, and whoever reads what the server says.
+fn tell(tree: &Tree, text: &str) {
     eprintln!("nbk: {text}");
-    if let Err(e) = tree.tell_admins(&text) {
+    if let Err(e) = tree.tell_admins(text) {
         eprintln!("nbk: nobody could be told: {e}");
     }
 }

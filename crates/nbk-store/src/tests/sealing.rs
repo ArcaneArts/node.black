@@ -13,6 +13,9 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// Nobody wants it to stop.
+static GO: AtomicBool = AtomicBool::new(false);
+
 /// Makes a store that was closed look like one from before files were sealed.
 /// Files that are in it already stay as they are.
 pub fn make_older(folder: &Path) {
@@ -80,7 +83,7 @@ fn a_new_store_has_a_key_and_nothing_open() {
     attach(&store, "one");
     attach(&store, "two");
     assert_eq!(on_disk(folder.path()), (0, 2));
-    let done = store.seal_older_files(&mut |_| panic!());
+    let done = store.seal_older_files(&mut |_| panic!(), &GO);
     assert_eq!(done.unwrap(), Sealed::default());
     let path = store.file_of(&super::blobs::hash(b"one").to_string());
     assert!(path.unwrap().starts_with(folder.path()));
@@ -151,15 +154,19 @@ fn an_older_store_is_switched_over_while_people_work() {
                 }
             });
         }
-        let first = store.seal_older_files(&mut |done| done.blobs < 20);
+        let first = store.seal_older_files(&mut |done| done.blobs < 20, &GO);
         assert!(first.unwrap().stopped);
         assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::NewOnes);
-        let rest = store.seal_older_files(&mut |_| true).unwrap();
+        // Once more if somebody was still writing one when it began.
+        loop {
+            let rest = store.seal_older_files(&mut |_| true, &GO).unwrap();
+            assert!(rest.damaged.is_empty(), "{rest:?}");
+            if !rest.stopped {
+                break;
+            }
+        }
         done.store(true, Ordering::SeqCst);
-        assert!(!rest.stopped && rest.damaged.is_empty(), "{rest:?}");
     });
-    // One that was being written when it began may have been open still.
-    store.seal_older_files(&mut |_| true).unwrap();
     assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
     let there = attached(&store);
     assert!(there >= 63);
@@ -169,10 +176,86 @@ fn an_older_store_is_switched_over_while_people_work() {
     assert_eq!(recount(folder.path()), Vec::<String>::new());
 }
 
+/// Gives its bytes only when somebody lets it.
+struct Slow<'a>(&'a [u8], std::sync::mpsc::Receiver<()>);
+
+impl Read for Slow<'_> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        if into.is_empty() || self.0.is_empty() {
+            return Ok(0);
+        }
+        self.1.recv().unwrap();
+        self.0.read(into)
+    }
+}
+
+/// A file that was begun before the switch is not sealed. It may end up where the
+/// switch has been, and then nobody may say that all of them are.
+#[test]
+fn a_file_that_was_on_its_way_is_not_forgotten() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    attach(&store, "before");
+    let (go, wait) = std::sync::mpsc::channel();
+    let text = b"on its way".as_slice();
+    std::thread::scope(|scope| {
+        let begun = scope.spawn(|| store.put_blob("files", &mut Slow(text, wait)).unwrap());
+        while std::fs::read_dir(folder.path().join("blobs/new"))
+            .unwrap()
+            .count()
+            == 0
+        {
+            std::thread::yield_now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let first = store.seal_older_files(&mut |_| true, &GO).unwrap();
+        assert!(first.stopped && first.blobs == 1, "{first:?}");
+        assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::NewOnes);
+        go.send(()).unwrap();
+        let held = begun.join().unwrap();
+        assert_eq!(on_disk(folder.path()), (1, 1));
+        let second = store.seal_older_files(&mut |_| true, &GO).unwrap();
+        assert!(!second.stopped && second.blobs == 1, "{second:?}");
+        assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
+        assert_eq!(on_disk(folder.path()), (0, 2));
+        drop(held);
+    });
+}
+
+/// Shutting down does not wait for the end of a long film.
+#[test]
+fn switching_over_stops_in_the_middle_of_a_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    let long = "a long film ".repeat(200_000);
+    attach(&store, "short");
+    let held = store.put_blob("files", &mut long.as_bytes()).unwrap();
+    let stop = AtomicBool::new(false);
+    let mut one = 0;
+    // It is told to stop once it has begun with the second.
+    let first = store.seal_older_files(
+        &mut |_| {
+            one += 1;
+            stop.store(one == 2, Ordering::SeqCst);
+            true
+        },
+        &stop,
+    );
+    assert!(first.unwrap().stopped);
+    let (open, sealed) = on_disk(folder.path());
+    assert!(open == 1 && sealed == 1, "{open} {sealed}");
+    let rest = store.seal_older_files(&mut |_| true, &GO).unwrap();
+    assert!(!rest.stopped && rest.blobs == 1, "{rest:?}");
+    let mut again = String::new();
+    let mut read = store.read_blob(&held.blob().id).unwrap();
+    read.read_to_string(&mut again).unwrap();
+    assert!(again == long);
+}
+
 /// In the child: switches a store over.
 pub fn scenario(folder: &Path) {
     let store = Store::open(folder).unwrap();
-    store.seal_older_files(&mut |_| true).unwrap();
+    store.seal_older_files(&mut |_| true, &GO).unwrap();
 }
 
 #[test]
@@ -197,7 +280,7 @@ fn dying_while_a_store_is_switched_over_loses_nothing() {
         die_at(place, "store: seal", folder.path(), &[QUICK]);
         let store = Store::open(folder.path()).unwrap();
         assert_eq!(attached(&store), 3, "at {place}");
-        store.seal_older_files(&mut |_| true).unwrap();
+        store.seal_older_files(&mut |_| true, &GO).unwrap();
         assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
         drop(store);
         assert_eq!(on_disk(folder.path()), (0, 3), "at {place}");
@@ -228,12 +311,12 @@ fn a_store_with_secrets_is_not_switched_to_a_new_key() {
     std::fs::rename(&key, &kept).unwrap();
     drop(store);
     let store = Store::open(folder.path()).unwrap();
-    let refused = store.seal_older_files(&mut |_| true).err();
+    let refused = store.seal_older_files(&mut |_| true, &GO).err();
     assert!(matches!(refused, Some(Error::NoKey { .. })), "{refused:?}");
     assert!(!key.exists());
     assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Nothing);
     std::fs::rename(&kept, &key).unwrap();
-    store.seal_older_files(&mut |_| true).unwrap();
+    store.seal_older_files(&mut |_| true, &GO).unwrap();
     let secret = store.secret("list", "mail").unwrap().unwrap();
     assert_eq!(secret.reveal(), b"a password");
 }

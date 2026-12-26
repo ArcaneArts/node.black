@@ -1,20 +1,19 @@
-//! `nbk seal`: encrypts the files of an organization from before that was done.
-//! Beside a server that runs, the server does it, while people work.
+//! `nbk seal`: encrypts the files of an organization from before that was done. The
+//! server does the same by itself, while people work.
 
 use crate::backup::Here;
 use clap::Args;
 use nbk_store::{Error, Sealed, SealedSoFar, Store};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// While this file is in the folder of the organization, somebody waits for the
-/// server to begin.
-const ASKED: &str = "seal";
 /// The server does it for so long at once, and then looks after the backups.
 const TURN: Duration = Duration::from_secs(20);
+/// If something is in the way, such as a full disk, it tries again after this.
+const AGAIN: Duration = Duration::from_secs(60 * 60);
 
-/// Encrypts the files on disk that are not yet. New organizations never need this.
+/// Encrypts the files on disk of an organization from before that was done. A
+/// server does that by itself, so this is for one that does not run.
 #[derive(Args)]
 pub struct Seal {
     #[command(flatten)]
@@ -23,29 +22,27 @@ pub struct Seal {
 
 impl Seal {
     pub fn run(self) -> Result<(), String> {
-        let folder = self.here.folder()?;
-        let store = match Store::open(&folder) {
+        let store = match Store::open(&self.here.folder()?) {
             Ok(store) => store,
             Err(Error::InUse { .. }) => {
-                let asked = folder.join(ASKED);
-                let wrote = std::fs::write(&asked, "");
-                wrote.map_err(|e| format!("{}: {e}", asked.display()))?;
                 println!(
-                    "The server encrypts them from now on, while people work. It says so when it \
-                     is done."
+                    "The server does that by itself, while people work. `nbk key` says whether \
+                     it is done."
                 );
                 return Ok(());
             }
             Err(e) => return Err(e.to_string()),
         };
         let mut said = Instant::now();
-        let done = store.seal_older_files(&mut |done| {
+        let mut tell = |done: &Sealed| {
             if said.elapsed() > Duration::from_secs(5) {
                 said = Instant::now();
                 println!("{} files so far", done.blobs);
             }
             true
-        });
+        };
+        // Nobody else writes anything now, so one round is all of them.
+        let done = store.seal_older_files(&mut tell, &AtomicBool::new(false));
         println!("{}", in_words(&done.map_err(|e| e.to_string())?));
         Ok(())
     }
@@ -68,56 +65,53 @@ fn in_words(done: &Sealed) -> String {
 }
 
 /// What the server does about it, a while at a time.
+#[derive(Default)]
 pub struct Sealing {
-    asked: PathBuf,
     so_far: Sealed,
-    /// Nothing more to do, as long as nobody asks.
-    rests: bool,
+    done: bool,
+    /// Not before then.
+    rests: Option<Instant>,
 }
 
 impl Sealing {
-    pub fn new(folder: &Path) -> Self {
-        Self {
-            asked: folder.join(ASKED),
-            so_far: Sealed::default(),
-            rests: false,
+    /// Goes on, if there is anything to do. Once all of it is done, this says so in
+    /// words for the Admins, one time.
+    pub fn go_on(&mut self, store: &Store, stop: &AtomicBool) -> Option<String> {
+        let rests = self.rests.is_some_and(|until| Instant::now() < until);
+        if self.done || rests {
+            return None;
+        }
+        match self.try_to(store, stop) {
+            Ok(news) => news,
+            Err(e) => {
+                eprintln!("nbk: encrypting older files: {e}");
+                self.rests = Some(Instant::now() + AGAIN);
+                None
+            }
         }
     }
 
-    /// Goes on, if somebody asked for it at any time and it is not done.
-    pub fn go_on(&mut self, store: &Store, stop: &AtomicBool) {
-        let asked = self.asked.exists();
-        if self.rests && !asked {
-            return;
-        }
-        if let Err(e) = self.try_to(store, stop, asked) {
-            eprintln!("nbk: encrypting older files: {e}");
-            // Until somebody asks again, or the next start.
-            self.rests = true;
-        }
-        if asked {
-            // Only now: the store remembers it from here on.
-            let _ = std::fs::remove_file(&self.asked);
-        }
-    }
-
-    fn try_to(&mut self, store: &Store, stop: &AtomicBool, asked: bool) -> nbk_store::Result<()> {
-        let begun = store.sealed_so_far()? == SealedSoFar::NewOnes;
-        if !begun && !asked {
-            self.rests = true;
-            return Ok(());
+    fn try_to(&mut self, store: &Store, stop: &AtomicBool) -> nbk_store::Result<Option<String>> {
+        if store.sealed_so_far()? == SealedSoFar::Everything {
+            self.done = true;
+            return Ok(None);
         }
         let until = Instant::now() + TURN;
-        let done = store
-            .seal_older_files(&mut |_| !stop.load(Ordering::Relaxed) && Instant::now() < until)?;
+        let mut go_on = |_: &Sealed| !stop.load(Ordering::Relaxed) && Instant::now() < until;
+        let done = store.seal_older_files(&mut go_on, stop)?;
         self.so_far.blobs += done.blobs;
         self.so_far.bytes += done.bytes;
         self.so_far.damaged = done.damaged;
-        self.rests = !done.stopped;
-        if self.rests {
-            eprintln!("nbk: {}", in_words(&self.so_far));
-            self.so_far = Sealed::default();
+        if done.stopped {
+            return Ok(None);
         }
-        Ok(())
+        // Damaged ones stay as they are, and are looked at again at the next start.
+        self.done = true;
+        eprintln!("nbk: {}", in_words(&self.so_far));
+        Ok((self.so_far.blobs > 0).then(|| {
+            "The files of this organization are encrypted on disk now. Nobody can read them \
+             without its key, so keep a copy of the key somewhere else: Settings, Backups"
+                .to_owned()
+        }))
     }
 }

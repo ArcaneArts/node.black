@@ -272,8 +272,16 @@ answers! {
     #[derive(Eq)]
     struct Backups {
         /// Whether somebody said that the key is written down somewhere else.
-        /// Without it no backup can be opened.
+        /// Without it nobody can read the files or open a backup.
         pub key_saved: bool,
+        /// The file with the key, on the computer that runs the server. The key
+        /// itself is only shown there, with `nbk key`.
+        pub key_at: String,
+        /// Whether that is on another disk than everything else. If it is not,
+        /// whoever has the disk has both.
+        pub key_apart: bool,
+        /// Whether files from before they were encrypted are still being encrypted.
+        pub encrypting: bool,
         /// Where backups go.
         pub places: Vec<BackupPlace>,
         /// What is damaged in the organization itself, in words. The backups keep it

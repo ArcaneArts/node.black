@@ -9,13 +9,16 @@ use super::kill::{die_at, places, side_by_side};
 use crate::Key;
 use crate::blobs::{Blobs, Hash, Seals};
 use crate::disk::{Disk, ThisDisk};
+use crate::types::Sealed;
 use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const PIECE: usize = 64 * 1024;
+/// Nobody wants it to stop.
+static GO: AtomicBool = AtomicBool::new(false);
 
 fn bytes(long: usize) -> Vec<u8> {
     (0..long).map(|i| (i * 31 + i / 251) as u8).collect()
@@ -243,10 +246,11 @@ fn older_files_are_read_and_then_sealed() {
     assert_eq!(blobs.all().unwrap().len(), there);
     let mut reading = blobs.read(all[2]).unwrap();
     let mut asked = 0;
-    let first = blobs.seal_old(&mut |_| {
+    let mut twice = |_: &Sealed| {
         asked += 1;
         asked <= 2
-    });
+    };
+    let first = blobs.seal_old(&mut twice, &GO);
     let first = first.unwrap();
     assert!(first.stopped && first.blobs == 2, "{first:?}");
     assert_eq!(open_ones(folder.path()), there - 2);
@@ -261,11 +265,11 @@ fn older_files_are_read_and_then_sealed() {
         .unwrap();
     let good = std::fs::read(&path).unwrap();
     std::fs::write(&path, b"something else").unwrap();
-    let second = blobs.seal_old(&mut |_| true).unwrap();
+    let second = blobs.seal_old(&mut |_| true, &GO).unwrap();
     assert_eq!(second.damaged, std::slice::from_ref(&name));
     assert_eq!(std::fs::read(&path).unwrap(), b"something else");
     std::fs::write(&path, good).unwrap();
-    let last = blobs.seal_old(&mut |_| true).unwrap();
+    let last = blobs.seal_old(&mut |_| true, &GO).unwrap();
     assert!(last.blobs == 1 && last.damaged.is_empty(), "{last:?}");
     assert_eq!(open_ones(folder.path()), 0);
     all_there(&blobs, &all);
@@ -278,7 +282,7 @@ fn older_files_are_read_and_then_sealed() {
 
 /// In the child: seals the files that are there.
 pub fn scenario(folder: &Path) {
-    open(folder).seal_old(&mut |_| true).unwrap();
+    open(folder).seal_old(&mut |_| true, &GO).unwrap();
 }
 
 #[test]
@@ -295,7 +299,7 @@ fn dying_while_older_files_are_sealed_loses_nothing() {
         die_at(place, "blobs: seal", folder.path(), &[QUICK]);
         let blobs = open(folder.path());
         all_there(&blobs, &all);
-        blobs.seal_old(&mut |_| true).unwrap();
+        blobs.seal_old(&mut |_| true, &GO).unwrap();
         assert_eq!(open_ones(folder.path()), 0, "at {place}");
         all_there(&blobs, &all);
     });
@@ -310,7 +314,7 @@ fn sealed_later() -> Vec<Did> {
         let held = put(&blobs, bytes);
         disk.confirmed(&held.blob().id, bytes);
     }
-    let sealed = on(&disk).seal_old(&mut |_| true).unwrap();
+    let sealed = on(&disk).seal_old(&mut |_| true, &GO).unwrap();
     assert_eq!(sealed.blobs, 2);
     disk.did()
 }

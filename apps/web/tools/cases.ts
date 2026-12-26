@@ -448,6 +448,12 @@ export const CASES: readonly Case[] = [
     await page.getByText('No connection.').first().waitFor();
   } },
   // Colors that somebody chose, and where they choose them.
+  { id: 'backups', to: '/settings?me=dana', then: async (page) => {
+    const key = page.getByRole('heading', { name: 'The key', exact: true });
+    await key.waitFor();
+    await key.scrollIntoViewIfNeeded();
+    await page.getByText('Not encrypted are').scrollIntoViewIfNeeded();
+  } },
   { id: 'colors-own', to: '/at/users/dana?me=dana', then: async (page, phone) => {
     if (phone) await page.getByRole('button', { name: 'Account' }).tap();
     await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();

@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use writer::copy;
 
@@ -43,6 +43,9 @@ pub(crate) struct Blobs {
     folder: PathBuf,
     /// Once this is there, every new file is sealed.
     seals: OnceLock<Seals>,
+    /// Files being written that are not going to be sealed, because they were begun
+    /// before that.
+    open_ones: Mutex<usize>,
     holds: Arc<Holds>,
     next: AtomicU64,
     /// Folders that are there, and whose names survive losing power.
@@ -51,6 +54,15 @@ pub(crate) struct Blobs {
     /// are not in place yet.
     #[cfg(test)]
     late: std::sync::Mutex<Vec<(PathBuf, PathBuf)>>,
+}
+
+/// A file that is being written and will not be sealed.
+struct OpenOne<'a>(&'a Mutex<usize>);
+
+impl Drop for OpenOne<'_> {
+    fn drop(&mut self) {
+        *hold(self.0) -= 1;
+    }
 }
 
 impl Blobs {
@@ -62,6 +74,7 @@ impl Blobs {
             disk,
             folder: folder.to_owned(),
             seals: OnceLock::new(),
+            open_ones: Mutex::default(),
             holds: Arc::default(),
             next: AtomicU64::new(0),
             folders: Mutex::default(),
@@ -90,8 +103,17 @@ impl Blobs {
     /// Seals every new file from now on. Those that are there already stay as they
     /// are.
     pub fn seal_with(&self, seals: Seals) {
+        // Whoever begins a file looks for the seals while they hold this.
+        let _begun = hold(&self.open_ones);
         // It is always the same key, so whoever comes first is right.
         let _ = self.seals.set(seals);
+    }
+
+    /// Whether every file that is written now is going to be sealed. Once it is so,
+    /// it stays so.
+    pub fn seals_all(&self) -> bool {
+        let open_ones = hold(&self.open_ones);
+        self.seals.get().is_some() && *open_ones == 0
     }
 
     /// Stores what comes out of `from`. When this returns, the blob is in place
@@ -121,11 +143,24 @@ impl Blobs {
         Held::new(Blob { id, bytes }, label, self.holds.take(hash)).lying(Lies::Unread)
     }
 
+    /// The seals for a file that is begun now. If there are none, it counts as an
+    /// open one until the other half is dropped.
+    fn begin(&self) -> (Option<&Seals>, Option<OpenOne<'_>>) {
+        let mut open_ones = hold(&self.open_ones);
+        match self.seals.get() {
+            None => {
+                *open_ones += 1;
+                (None, Some(OpenOne(&self.open_ones)))
+            }
+            seals => (seals, None),
+        }
+    }
+
     fn put_through(&self, file: &Path, label: &str, from: &mut dyn Read) -> Result<Held> {
         let about = |e: std::io::Error| Error::io(file, &e);
         step!("make a file for a blob");
         let to = self.disk.create(file).map_err(about)?;
-        let seals = self.seals.get();
+        let (seals, _open) = self.begin();
         let (mut to, hash, bytes) = copy(from, to, seals).map_err(|e| e.about(file))?;
         step!("flush a blob");
         to.flush_to_disk().map_err(about)?;
@@ -239,9 +274,16 @@ impl Blobs {
     /// writing. Only after [`seal_with`](Self::seal_with).
     ///
     /// Each is there twice for a moment, and the open one goes when the sealed one
-    /// is safe. So the program may end anywhere, and the next call goes on. Damaged
-    /// files stay as they are. `go_on` is asked before each file.
-    pub fn seal_old(&self, go_on: &mut dyn FnMut(&Sealed) -> bool) -> Result<Sealed> {
+    /// is safe and was opened once more. So the program may end anywhere, and the
+    /// next call goes on. Damaged files stay as they are.
+    ///
+    /// `go_on` is asked before each file. `stop` also ends it in the middle of one,
+    /// which then begins again the next time.
+    pub fn seal_old(
+        &self,
+        go_on: &mut dyn FnMut(&Sealed) -> bool,
+        stop: &AtomicBool,
+    ) -> Result<Sealed> {
         let mut done = Sealed::default();
         for start in self.starts() {
             let folder = self.folder.join(&start);
@@ -261,7 +303,12 @@ impl Blobs {
                     file => file.map_err(|e| Error::io(&place, &e))?,
                 };
                 // This fails at the end if it has other bytes than its name says.
-                let held = match self.put("", &mut reader::Checked::new(file, hash)) {
+                let mut from = reader::Until::new(reader::Checked::new(file, hash), stop);
+                let held = match self.put("", &mut from) {
+                    Err(_) if from.stopped() => {
+                        done.stopped = true;
+                        break;
+                    }
                     Err(Error::Source { .. }) => {
                         done.damaged.push(hash.to_string());
                         continue;
@@ -269,6 +316,13 @@ impl Blobs {
                     held => held?,
                 };
                 passed!("a blob is there twice");
+                match self.look_at_sealed(hash, stop) {
+                    Err(_) if stop.load(Ordering::Relaxed) => {
+                        done.stopped = true;
+                        break;
+                    }
+                    looked => looked?,
+                }
                 step!("remove a blob that is sealed now");
                 match self.disk.remove(&place) {
                     Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -287,6 +341,20 @@ impl Blobs {
             }
         }
         Ok(done)
+    }
+
+    /// Reads a sealed file to its end and compares it with its hash, before it is all
+    /// there is of it.
+    fn look_at_sealed(&self, hash: Hash, stop: &AtomicBool) -> Result<()> {
+        let seals = self.seals.get();
+        let place = self.place(seals, hash);
+        let about = |e| Error::io(&place, &e);
+        let file = self.disk.open(&place).map_err(about)?;
+        let Some(seals) = seals else { return Ok(()) };
+        let opened = sealed::Opened::new(seals, file, hash, 0, about)?;
+        let mut all = reader::Until::new(reader::Checked::new(opened, hash), stop);
+        std::io::copy(&mut all, &mut std::io::sink()).map_err(about)?;
+        Ok(())
     }
 
     /// The first two letters of every name there is.

@@ -529,7 +529,8 @@ pub struct Sealed {
     pub bytes: u64,
     /// The SHA-256 of those that are damaged. They stay as they were.
     pub damaged: Vec<String>,
-    /// Whether it was told to stop before the end.
+    /// Whether it has to be called again: it was told to stop before the end, or
+    /// somebody was still writing a file that is not sealed.
     pub stopped: bool,
 }
 
