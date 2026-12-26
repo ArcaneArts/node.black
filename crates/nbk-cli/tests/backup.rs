@@ -362,18 +362,18 @@ fn a_restored_organization_names_what_it_lacks() {
     let (place, again) = (home.path().join("disk"), home.path().join("again"));
     let here = |command: &mut Command| done(command.arg("--folder").arg(&folder));
     let said = here(nbk().args(["backup", "add"]).arg(&place));
-    assert!(said.contains("no backup has it"), "{said}");
+    assert!(said.contains("this backup does not have it"), "{said}");
     // The backup itself is good, and still says so.
     let said = here(nbk().args(["backup", "check", "--all"]));
     assert!(
-        said.contains("1 of 1 states are whole") && said.contains("no backup has it"),
+        said.contains("1 of 1 states are whole") && said.contains("this backup does not have it"),
         "{said}"
     );
     let mut restore = nbk();
     restore.arg("restore").arg(&place).arg("--key-file");
     let said = done(restore.arg(folder.join("key")).arg("--folder").arg(&again));
     assert!(said.contains("Not everything is as it was"), "{said}");
-    assert!(said.contains("no backup has it"), "{said}");
+    assert!(said.contains("this backup does not have it"), "{said}");
     assert!(said.contains("Lost: Tidewater/gone.md"), "{said}");
     assert!(!said.contains("kept.md"), "{said}");
     // The same as for one that is new: nobody else on this computer looks into it.

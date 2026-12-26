@@ -308,13 +308,16 @@ async fn an_app_gets_a_key_and_no_cookie() {
     assert_eq!(got["connection"]["name"], "Notes on a phone");
     let key = got["key"].as_str().unwrap();
     holds(&server, key).get("/v1/me").await.ok();
-    // One that does not say its name gets nothing.
-    let nameless = json!({"code": keeps.code()});
-    let got = phone.post("/auth/code", nameless).await;
+    // One that does not say its name gets nothing, and has not used up the code.
+    let mut asks = json!({"code": keeps.code()});
+    let got = phone.post("/auth/code", asks.clone()).await;
     assert_eq!(
         (got.error(), &got.json()["field"]),
         ("bad_input".into(), &json!("app"))
     );
+    asks["app"] = "A phone".into();
+    phone.post("/auth/code", asks.clone()).await.ok();
+    assert_eq!(phone.post("/auth/code", asks).await.status, 401, "once");
 }
 
 #[tokio::test]

@@ -84,6 +84,8 @@ pub enum News {
     },
     /// Something in the organization itself is damaged.
     Damaged {
+        /// The backup that noticed. Another one may still have what is missing.
+        place: PathBuf,
         /// What, in words.
         what: String,
     },
@@ -267,7 +269,10 @@ impl Keeper {
                 .unwrap_or_default()
                 .troubles;
             for what in troubles.iter().filter(|what| !before.contains(what)) {
-                news.push(News::Damaged { what: what.clone() });
+                news.push(News::Damaged {
+                    place: place.path.clone(),
+                    what: what.clone(),
+                });
             }
             status.troubles = troubles;
             self.write("status.json", &all)?;

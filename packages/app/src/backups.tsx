@@ -2,21 +2,39 @@
 // backups go and what the key is, only the computer that runs the server says: whoever
 // could change that from a browser could take everything along.
 
-import { useAsk, useDo, useGoing } from '@node-black/client';
+import { useAsk, useClient, useDo, useGoing } from '@node-black/client';
 import { Act, Ago, Code, List, type Row, say, Section, Strip, Text, useWords } from '@node-black/ui';
 import { DatabaseBackup, HardDrive, KeyRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+/** How long somebody who asked for a backup sees at once that it is there, in
+ * milliseconds. A first one can take hours, and the page says so later as well. */
+const LOOKS = 10 * 60_000;
 
 export function Backups() {
   const act = useDo();
   const { online } = useGoing();
   const { ago } = useWords();
+  const client = useClient();
   const { data } = useAsk('get_backups', {});
+  // Nobody is told when one is done. So whoever pressed for it looks until it is.
+  const [asked, setAsked] = useState<{ at: number; until: readonly (number | null)[] } | null>(null);
+  const good = data?.places.map((one) => one.good) ?? [];
+  const isDone = asked !== null && (data?.places ?? []).every((one, i) => one.good !== asked.until[i] || one.failing);
+  useEffect(() => {
+    if (!asked || isDone) return;
+    const timer = setInterval(() => {
+      if (Date.now() - asked.at > LOOKS) setAsked(null);
+      else client.again('get_backups', {});
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [client, asked, isDone]);
   // Some servers make none, and there is nothing to say about them.
   if (!data) return null;
   const { places } = data;
   const now = {
     label: 'Make one now', icon: DatabaseBackup, not: () => (online ? undefined : 'Needs a connection'),
-    does: () => { act('backup_now', {}, { quiet: true }).done.then(() => say('A backup is being made'), () => {}); },
+    does: () => { act('backup_now', {}, { quiet: true }).done.then(() => { setAsked({ at: Date.now(), until: good }); say('A backup is being made'); }, () => {}); },
   };
   const every = (minutes: number) => (minutes % 60 > 0 ? `Every ${minutes} minutes` : minutes === 60 ? 'Every hour' : `Every ${minutes / 60} hours`);
   return (

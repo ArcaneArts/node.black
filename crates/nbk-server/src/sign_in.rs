@@ -706,6 +706,7 @@ impl Visit {
     }
 
     async fn authenticator(&self, it: WithAuthenticator) -> Reply {
+        self.has_a_name(it.app.as_ref())?;
         let typed = Typed {
             code: &it.digits,
             next: it.next.as_ref(),
@@ -714,7 +715,20 @@ impl Visit {
         self.let_in(user, &shown, it.app, None).await
     }
 
+    /// Whether somebody can come in this way at all, before what they show is used up.
+    /// A code works once.
+    fn has_a_name(&self, app: Option<&String>) -> Reply<()> {
+        if let Some(app) = app {
+            connect::said_name(app.clone())?;
+        } else if self.page.is_none() {
+            let why = "is required outside a browser: a name to recognize this by";
+            return Err(Error::bad_input("app", why).into());
+        }
+        Ok(())
+    }
+
     async fn code(&self, it: WithCode) -> Reply {
+        self.has_a_name(it.app.as_ref())?;
         let (user, shown) = self.kept_code(&it.code, None).await?;
         self.let_in(user, &shown, it.app, None).await
     }

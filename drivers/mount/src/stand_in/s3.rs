@@ -249,7 +249,10 @@ impl Inside {
             // As in a real one: what was there before is a version as well.
             self.knows_all = true;
             let known: BTreeSet<_> = self.versions.iter().map(|(_, one)| one.id).collect();
-            let old = self.objects.iter().filter(|(_, one)| !known.contains(&one.id));
+            let old = self
+                .objects
+                .iter()
+                .filter(|(_, one)| !known.contains(&one.id));
             let old: Vec<_> = old.map(|(key, one)| (key.clone(), one.clone())).collect();
             self.versions.extend(old);
         }

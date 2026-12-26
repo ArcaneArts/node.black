@@ -344,7 +344,7 @@ fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
         }
     };
     let go = AtomicBool::new(false);
-    let mut bad = false;
+    let (mut bad, mut newest) = (false, true);
     for place in places {
         let mut backup = keeper.open(&place).map_err(wrong)?;
         let checked = backup.check(all, &go).map_err(wrong)?;
@@ -367,10 +367,20 @@ fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
             say(format!("  {when}: {what}"));
         }
         bad |= !checked.troubles.is_empty() || states == 0;
+        newest &= checked.newest;
     }
-    match bad {
-        true => Err("a backup is damaged. `nbk backup now` copies again what is missing".into()),
-        false => Ok(()),
+    match (bad, newest) {
+        (false, _) => Ok(()),
+        // What an older one lacks may be nowhere any more, such as a database that has
+        // changed since.
+        (true, true) => Err(
+            "the newest state is whole. An older one lacks something, and only gets it back \
+             if it is still here the way it was then"
+                .into(),
+        ),
+        (true, false) => {
+            Err("a backup is damaged. `nbk backup now` copies again what is missing".into())
+        }
     }
 }
 
@@ -669,7 +679,10 @@ fn in_words(news: &News) -> String {
                 place.display()
             )
         }
-        News::Damaged { what } => format!("Something in the organization is damaged: {what}"),
+        News::Damaged { place, what } => format!(
+            "Something in the organization is damaged, as the backup in {} noticed: {what}",
+            place.display()
+        ),
     }
 }
 

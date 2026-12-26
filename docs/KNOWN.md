@@ -406,6 +406,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
+- Who opened a file is on no page. An Admin of it reads that with `nbk op opened ref=…`. What one avatar opened is on its page.
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
@@ -544,6 +545,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Repositories
 
+- Checks that have to pass, approvals and ways to merge are for pull requests. Somebody can still push to that branch directly, unless "Changes only through a pull request" is on in the same form.
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
@@ -698,6 +700,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Sync
 
+- If two computers are told at the same moment to sync with a folder that is not on the server yet, both make it, and one of them stops with "You cannot open this folder on the server any more" and "no access: this needs Read". It happened four times out of four with `nbk sync`. Nothing is lost, and starting that one again is enough.
 - A folder you may not open shows the name it had when the folder around it was last looked at.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.

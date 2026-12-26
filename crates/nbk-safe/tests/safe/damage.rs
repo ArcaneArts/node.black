@@ -183,6 +183,32 @@ fn what_is_damaged_here_stays_good_in_the_backup() {
     assert_eq!(store.contents("notes").unwrap().it.unwrap().bytes, 13);
 }
 
+/// A database that has changed since is nowhere the way an older state had it. So that
+/// one stays damaged, and the newest is good all the same.
+#[test]
+fn the_newest_can_be_whole_although_an_older_one_is_not() {
+    let home = tempfile::tempdir().unwrap();
+    let store = make(home.path());
+    let key = Key::read(&home.path().join("key")).unwrap();
+    let place = Place::new();
+    let mut backup = place.open(&key);
+    put(&store, "calendar", "large", &noise(1, 400_000));
+    backup.make(&store, &NoFolders, NOW, &GO).unwrap();
+    for file in place.files("packs") {
+        // Every piece in it, and not only one that is still here the same way.
+        let long = std::fs::metadata(&file).unwrap().len() as usize;
+        std::fs::write(&file, vec![0; long]).unwrap();
+    }
+    assert!(!backup.check(true, &GO).unwrap().newest);
+    for n in 2..5 {
+        put(&store, "calendar", "large", &noise(n, 400_000));
+    }
+    backup.make(&store, &NoFolders, NOW + HOUR, &GO).unwrap();
+    let checked = backup.check(true, &GO).unwrap();
+    assert_eq!((checked.states, checked.whole), (2, 1), "{checked:?}");
+    assert!(checked.newest);
+}
+
 /// Whoever restores something hears what it lacks, whenever that was lost: before
 /// the backup was made, in the backup, or with nobody knowing how.
 #[test]
@@ -214,7 +240,11 @@ fn a_restored_copy_says_everything_it_lacks() {
     let into = place.home.path().join("new");
     let restored = restore(&backup, &key, None, &into, NOW).unwrap();
     let said = restored.troubles.join("\n");
-    for what in ["no backup has it", "nodes/calendar.db", "No backup has it"] {
+    for what in [
+        "this backup does not have it either",
+        "nodes/calendar.db",
+        "This backup does not have it",
+    ] {
         assert!(said.contains(what), "{what} is not in {said}");
     }
     let new = Store::open(&into).unwrap();
