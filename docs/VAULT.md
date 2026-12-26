@@ -102,9 +102,9 @@ Whoever signs in with codes from an app only has the first and the third. Whoeve
 
 **Two at once.** There is one list of who has a key, so whoever changes it says which one they saw. If somebody else was faster, their browser looks again and does it once more with the new list.
 
-**A key that nobody has.** Whoever has Write can send a new key, also one that opens nothing, since the server cannot tell. So that step can be taken back in the history of the vault, as long as nothing was saved with the new key. What one person can break that way, another one puts right. A list of people that does not open closes nothing either: the vault can be read, and everybody but whoever looks has to be let in again.
+**A key that nobody has.** Whoever has Write can send a new key, also one that opens nothing, since the server cannot tell. So that step can be taken back with `undo`, as long as nothing was saved with the new key. No page has a button for that yet, so it takes `nbk op undo`. What one person can break that way, another one puts right. A list of people that does not open closes nothing either: the vault can be read, and everybody but whoever looks has to be let in again.
 
-**After a backup.** A device remembers which key it saw last. If the server comes back from a backup from before that, the vault says so and stays locked, because a server that lies would look the same. Whoever knows that there was a backup presses "It was brought back from a backup".
+**After a backup.** A device remembers which key it saw last. If the server comes back from a backup from before that, the vault says so and stays locked, because a server that lies would look the same. It is the same after somebody took a new key back. Whoever knows about either presses "That is right, open it".
 
 **The file.** When it is made, and later from its menu, a file can be saved that opens it. It is a small text with an age identity in it, and every new vault key gets a box for that as well. Nobody has to save one, and nobody is asked whether they did. A new file takes the place of an old one. The old one still has the key from before, so whoever found it can read a copy of the database until there is a new key. If the last key is lost and there is no file, the vault is lost. So is one whose only person is removed.
 

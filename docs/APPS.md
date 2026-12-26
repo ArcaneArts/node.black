@@ -199,7 +199,7 @@ An app belongs to one server. The first screen asks for its address, or takes an
 
 - **The page never talks to the server and never sees the key.** It asks Rust, in `src/line`. For the page it is the same line as in a browser, with another `fetch` and another socket under it. The key is in the keychain of the iPhone or computer, or encrypted with a key that Android's hardware holds.
 - **Live changes** come over one lasting connection, which Rust opens and passes on.
-- **An app where nobody is signed in begins at the address**, with the last one filled in. So a wrong one is never for good.
+- **An app where nobody is signed in begins at the address**, with the last one filled in, and its page for signing in has "Use another address". Signing out works without a connection. So a wrong address is never for good, and neither is a server that moved.
 - **Signing in.** The code of an authenticator app or one that somebody kept is typed into the app. Rust passes it on and keeps the key that comes back. Passkeys belong to a web address, so an app cannot use them itself. For those it asks the server for a code, opens the browser of the device at `/let-in?code=…`, and waits. Somebody signs in there and says yes, and the app goes on when they come back to it. Rust only opens that page of our own server, and an authenticator app.
 - **Large files go in parts of 8 MB.** A break costs one part.
 - **Pictures and films** come from `nbk://localhost/read?ref=…`, which Rust answers in pieces.

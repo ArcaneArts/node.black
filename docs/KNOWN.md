@@ -236,7 +236,6 @@ What GitHub does and we do not, or not the same:
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
-- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
 - An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
@@ -411,6 +410,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
+- A person takes back what they just did with the "Undo" in the message about it, and no page offers that later. `nbk op history ref=/some/folder` shows the number of every change, and `nbk op undo changes=NUMBER` takes one back. The page of an AI or an avatar without a person has a line for that, for today.
 - Who opened a file is on no page. An Admin of it reads that with `nbk op opened ref=…`. What one avatar opened is on its page.
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
