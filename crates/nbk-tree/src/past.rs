@@ -497,8 +497,12 @@ impl Inner {
             for changed in page {
                 out.last = changed.number;
                 for event in self.about_late(me, &[], &changed)? {
-                    if let Event::Changed { it, .. } = event {
+                    if let Event::Changed { it, parent, from } = event {
                         seen.insert(it.r#ref.node.clone());
+                        // Those two may be empty now, or not any more.
+                        if !matches!(it.what, What::Contents | What::Records | What::Look) {
+                            seen.extend(parent.into_iter().chain(from));
+                        }
                         out.items.push(*it);
                     }
                 }

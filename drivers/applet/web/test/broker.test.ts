@@ -239,11 +239,13 @@ test('what looks like an object and is written as a text is a text', async () =>
 test('looking for links takes no time, whatever an app sends', async () => {
   // It would stand still for minutes, and with it the page around the app.
   for (const text of ['a.'.repeat(45_000), '\n'.repeat(45_000), '['.repeat(90_000), ']'.repeat(90_000), '<a'.repeat(45_000), 'a@'.repeat(45_000), `a@${'b.'.repeat(45_000)}1`, `${'> '.repeat(45_000)}[`, '//a'.repeat(30_000)]) {
-    const start = performance.now();
+    // Of the processor. On a busy computer a clock says how much the others do.
+    const start = process.cpuUsage();
     await stage().act('boats', 'add', { title: text });
     const note = { text, rev: 1 };
     await stage({ places: { plan: { ref: 'node:plan', kind: 'note', may: 'write' } }, note }).act('plan', 'replace', { old: 'zzz', new: 'x' });
-    const took = performance.now() - start;
+    const { user, system } = process.cpuUsage(start);
+    const took = (user + system) / 1000;
     assert.ok(took < 1500, `${JSON.stringify(text.slice(0, 6))} took ${Math.round(took)} ms`);
   }
 });

@@ -57,6 +57,120 @@ fn edit(store: &Store, node: &str, to: To) {
     store.edit(edit).unwrap();
 }
 
+/// A picture that a node looks like counts like contents, and stays for undo as long as
+/// the node does. Nobody gets the one of another node by knowing its name.
+#[test]
+fn a_picture_stays_with_the_node_that_looks_like_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let look = |picture: &str| json!({ "picture": picture });
+    let paint = |bytes: &str| {
+        let held = store.put_blob("picture", &mut bytes.as_bytes()).unwrap();
+        let picture = held.blob().id.clone();
+        let to = To::Look {
+            look: look(&picture),
+            picture: Some(picture.clone()),
+            held: Some(held),
+        };
+        edit(&store, "in-a", to);
+        picture
+    };
+    let used = |node: &str| {
+        let total = store.total(node).unwrap();
+        (total.now, total.old)
+    };
+    write(&store, "in-a", "12345");
+    let red = paint("red");
+    let blue = paint("blue!");
+    assert_eq!(store.entry("in-a").unwrap().look, look(&blue));
+    assert_eq!((used("in-a"), used("top")), ((10, 3), (10, 3)));
+    assert_eq!(store.usage("in-a").unwrap()["picture"].old, 3);
+    // Other contents do not forget it.
+    write(&store, "in-a", "123456");
+    assert_eq!(used("top"), (11, 8));
+
+    // Nothing holds either of them any more, and both are still needed.
+    assert_eq!(store.clean_up().unwrap().blobs, 0);
+    let bytes = |id: &str| store.read_blob_from(id, 0).map(|_| ());
+    assert!(bytes(&red).is_ok() && bytes(&blue).is_ok());
+    assert_eq!(store.moment().unwrap().mentioned().unwrap().len(), 4);
+
+    // Back to the first one, which is known, and then to nothing.
+    let known = |node: &str| {
+        let base = store.entry(node).unwrap().rev;
+        store.edit(Edit {
+            node: node.into(),
+            by: by(9, ""),
+            base,
+            to: To::Look {
+                look: look(&red),
+                picture: Some(red.clone()),
+                held: None,
+            },
+            said: vec![],
+            tell: vec![],
+        })
+    };
+    assert!(matches!(known("b"), Err(Error::NoBlob { .. })));
+    assert_eq!(store.entry("b").unwrap().look, json!(null));
+    known("in-a").unwrap();
+    assert_eq!(used("top"), (9, 10));
+    let was = &store.changes_of("in-a", None, 1).unwrap()[0];
+    assert_eq!(
+        (&*was.what, &was.was),
+        ("look", &json!({ "look": look(&blue) }))
+    );
+    let nothing = To::Look {
+        look: json!(null),
+        picture: None,
+        held: None,
+    };
+    edit(&store, "in-a", nothing);
+    assert_eq!(used("top"), (6, 13));
+    drop(store);
+
+    let store = Store::open(folder.path()).unwrap();
+    assert_eq!(store.entry("in-a").unwrap().look, json!(null));
+    let gone = |node: &str| {
+        let base = store.entry(node).unwrap().rev;
+        store.delete(Delete {
+            node: node.into(),
+            by: by(9, ""),
+            base,
+            said: vec![],
+        })
+    };
+    gone("list").unwrap();
+    gone("in-a").unwrap();
+    assert_eq!(store.total("top").unwrap(), Usage::default());
+    // Two pictures and two versions of the contents.
+    assert_eq!(store.clean_up().unwrap().blobs, 4);
+}
+
+/// Whether there is anything in a node, whatever was thrown away in it.
+#[test]
+fn a_node_knows_whether_anything_is_in_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let filled = |node: &str| {
+        let own = store.entry(node).unwrap().filled;
+        let mut listed = store.children("top", None, 10).unwrap().into_iter();
+        let listed = listed.find(|entry| entry.id == node).unwrap().filled;
+        assert_eq!(own, listed, "{node}");
+        own
+    };
+    assert!(filled("a") && !filled("b"));
+    edit(&store, "in-a", To::Trashed(true));
+    assert!(!filled("a"));
+    edit(&store, "in-a", To::Trashed(false));
+    let there = To::Place {
+        parent: "b".into(),
+        name: "in-b".into(),
+    };
+    edit(&store, "in-a", there);
+    assert!(!filled("a") && filled("b"));
+}
+
 #[test]
 fn a_total_is_always_everything_below() {
     let folder = tempfile::tempdir().unwrap();

@@ -318,7 +318,8 @@ export type CaughtUp = {
   access: boolean;
   /**
    * Every node in `items`, once, as it is now. One that is missing is
-   * gone, or closed to you.
+   * gone, or closed to you. Also the folders that something came into or went
+   * out of, because they may be empty now, or not any more.
    */
   entries: Entry[];
   /** What happened. */

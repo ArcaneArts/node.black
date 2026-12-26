@@ -198,7 +198,6 @@ async fn everybody_sees_the_color_and_only_write_changes_it() {
 
     // What has no place for it, and what makes no sense.
     for wrong in [
-        json!({ "ref": "/avatars/sam", "emoji": "⛵" }),
         json!({ "ref": boats, "color": { "hue": 360, "saturation": 5 } }),
         json!({ "ref": boats, "color": { "hue": 5, "saturation": 101 } }),
         json!({ "ref": boats, "emoji": "boat" }),
@@ -208,6 +207,10 @@ async fn everybody_sees_the_color_and_only_write_changes_it() {
         let no = matches!(answer, Err(Error::BadInput { .. } | Error::Refused { .. }));
         assert!(no, "{wrong}: {answer:?}");
     }
+    // An avatar has a picture of its own.
+    let own = json!({ "ref": "/avatars/sam", "emoji": "⛵" });
+    let own = stage.run(&sam, "customize", own).await;
+    assert!(matches!(own, Err(Error::Refused { .. })), "{own:?}");
     stage.ok(&sam, "trash", json!({ "ref": note })).await;
     let thrown = json!({ "ref": note, "emoji": "⛵" });
     let thrown = stage.run(&sam, "customize", thrown).await;
@@ -329,6 +332,7 @@ async fn the_past_says_who_did_it_and_each_can_be_taken_back() {
             op,
             id: asked(request),
         };
+        stage.wait(1000);
         stage.tree.run(&sam, ask.clone()).await.unwrap();
         // An answer that got lost is asked for again, and nothing is done twice.
         stage.tree.run(&sam, ask).await.unwrap();

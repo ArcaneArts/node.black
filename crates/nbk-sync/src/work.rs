@@ -78,7 +78,6 @@ impl Inner {
                 }
                 let there: HashSet<_> = page.entries.iter().map(|e| e.r#ref.clone()).collect();
                 for entry in page.entries {
-                    nodes::may_have_filled(tx, &entry)?;
                     if hear::follows(tx, &entry)? {
                         hear::tell(tx, &here, entry, From::Others)?;
                     }
