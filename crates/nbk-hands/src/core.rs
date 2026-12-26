@@ -5,8 +5,9 @@ use nbk_core::*;
 use nbk_driver::async_trait;
 
 /// What became of something that may be about the files of a computer.
+#[allow(clippy::large_enum_variant, reason = "there is one at a time")]
 enum Files {
-    Done(Box<Answer>),
+    Done(Answer),
     /// It is about something else. Here it is again.
     NotOurs(Request, Option<Bytes>),
 }
@@ -25,7 +26,7 @@ impl Hands {
             let at = at.clone();
             async move { self.on_computer(caller, &at).await }
         };
-        Ok(Files::Done(Box::new(match &request.op {
+        Ok(Files::Done(match &request.op {
             Op::Get(ask) => match at(&ask.r#ref).await? {
                 Some(it) => Answer::Get(self.get_file(caller, &it).await?),
                 None => return Ok(Files::NotOurs(request, bytes)),
@@ -83,7 +84,7 @@ impl Hands {
                 None => return Ok(Files::NotOurs(request, bytes)),
             },
             _ => return Ok(Files::NotOurs(request, bytes)),
-        })))
+        }))
     }
 }
 
@@ -92,7 +93,7 @@ impl Core for Hands {
     async fn run(&self, caller: &Caller, request: Request) -> Result<Answer> {
         let id = request.id.clone();
         let request = match self.on_files(caller, request, None).await? {
-            Files::Done(answer) => return Ok(*answer),
+            Files::Done(answer) => return Ok(answer),
             Files::NotOurs(request, _) => request,
         };
         Ok(match request.op {
@@ -120,7 +121,7 @@ impl Core for Hands {
 
     async fn send(&self, caller: &Caller, request: Request, bytes: Bytes) -> Result<Answer> {
         match self.on_files(caller, request, Some(bytes)).await? {
-            Files::Done(answer) => Ok(*answer),
+            Files::Done(answer) => Ok(answer),
             Files::NotOurs(request, bytes) => {
                 let bytes = bytes.unwrap_or_else(|| Box::new(std::io::empty()));
                 self.0.core.send(caller, request, bytes).await
