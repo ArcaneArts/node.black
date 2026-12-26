@@ -29,7 +29,9 @@ const page = await (await browser.newContext({ viewport: { width: 1300, height: 
 page.setDefaultTimeout(30_000);
 await comeInAs(page, links, 'dana');
 page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|^WebSocket connection/.test(m.text()) && wrong.push(m.text()));
-page.on('pageerror', (e) => wrong.push(e.message));
+// WebKit says these when a page is left while something loads, and when a letter
+// finds its height in two steps.
+page.on('pageerror', (e) => !/^Load failed|^ResizeObserver loop/.test(e.message) && wrong.push(e.message));
 
 /** What is on the screen now, on a computer and a phone, light and dark. */
 async function show(id: string): Promise<void> {

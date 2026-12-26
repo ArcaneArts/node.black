@@ -234,6 +234,25 @@ impl Stage {
         panic!("the import never ends: {:?}", self.import(who, id).await);
     }
 
+    /// The same for one that may take an hour, and says how far it is.
+    pub async fn wait_long(&self, who: &Caller, id: &str) -> Import {
+        let start = std::time::Instant::now();
+        let mut told = 0;
+        while start.elapsed().as_secs() < 3600 {
+            let import = self.import(who, id).await;
+            if !matches!(import.state, ImportState::Reading | ImportState::Running) {
+                return import;
+            }
+            let now = start.elapsed().as_secs() / 20;
+            if now > told {
+                told = now;
+                println!("{} of {} after {} s", import.done, import.total, now * 20);
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        panic!("the import never ends: {:?}", self.import(who, id).await);
+    }
+
     /// Looks into a file, and waits for the answer.
     pub async fn look(&self, who: &Caller, file: &str) -> Import {
         let import = self.ok(who, "read_export", json!({ "ref": file })).await;

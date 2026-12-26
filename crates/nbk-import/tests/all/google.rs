@@ -521,7 +521,9 @@ pub async fn many_letters() {
     let file = stage.put(dana, "/shared", "takeout.zip", zip).await;
     let start = std::time::Instant::now();
     let seen = stage.look(dana, &file).await;
-    let import = stage.bring(dana, &seen.id, "/shared", json!({})).await;
+    let run = json!({ "id": seen.id, "to": "/shared" });
+    stage.ok(dana, "run_import", run).await;
+    let import = stage.wait_long(dana, &seen.id).await;
     println!("{all} letters: all there after {:.1?}", start.elapsed());
     done(&import);
     let mail = format!("{CLOSED}/Mail");
@@ -581,7 +583,7 @@ pub async fn many_photos() {
     let looked = start.elapsed();
     let run = json!({ "id": seen.id, "to": "/shared" });
     stage.ok(dana, "run_import", run).await;
-    let import = stage.wait(dana, &seen.id).await;
+    let import = stage.wait_long(dana, &seen.id).await;
     println!(
         "{all} files of photos: looked at in {looked:.1?}, all there after {:.1?}",
         start.elapsed()
