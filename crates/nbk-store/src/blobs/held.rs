@@ -1,5 +1,6 @@
 use super::Hash;
 use crate::hold;
+use crate::types::Lies;
 use nbk_driver::Blob;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ use std::sync::{Arc, Mutex};
 pub struct Held {
     blob: Blob,
     label: String,
+    lies: Lies,
     hold: Arc<Hold>,
 }
 
@@ -21,8 +23,16 @@ impl Held {
         Self {
             blob,
             label: label.to_owned(),
+            lies: Lies::Here,
             hold: Arc::new(hold),
         }
+    }
+    pub(super) fn lying(self, lies: Lies) -> Self {
+        Self { lies, ..self }
+    }
+    /// Where its bytes are.
+    pub fn lies(&self) -> Lies {
+        self.lies
     }
     /// The blob, to mention in a change.
     pub fn blob(&self) -> &Blob {

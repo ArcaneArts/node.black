@@ -21,6 +21,8 @@ crossterm = { version = "0.29.0", default-features = false, features = ["windows
 getrandom.workspace = true
 if-addrs = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
+nbk-applet = { path = "../../drivers/applet" }
+nbk-automation = { path = "../../drivers/automation" }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-computer = { path = "../../drivers/computer" }
@@ -30,6 +32,7 @@ nbk-dial.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
+nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
 nbk-hands.workspace = true
 nbk-import.workspace = true
@@ -49,10 +52,13 @@ nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
 nbk-worker.workspace = true
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
+tokio-rustls = { version = "0.26.6", default-features = false }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]

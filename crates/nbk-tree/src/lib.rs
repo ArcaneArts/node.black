@@ -12,6 +12,7 @@
 mod access;
 mod acting;
 mod ahead;
+mod away;
 mod bag;
 mod calls;
 mod choices;
@@ -21,10 +22,11 @@ mod drivers;
 mod errands;
 mod faces;
 mod find;
-mod forms;
+mod formats;
 mod host;
 mod ids;
 mod jobs;
+mod keys;
 mod links;
 mod live;
 mod nodes;
@@ -36,6 +38,7 @@ mod passage;
 mod past;
 mod people;
 mod place;
+mod post;
 mod records;
 mod removal;
 mod repeated;
@@ -53,6 +56,7 @@ mod zones;
 
 pub use dials::{Asker, Dialer, Inside, Passed};
 pub use jobs::Asked;
+pub use post::Whose;
 pub use safe::Safekeeping;
 pub use strangers::{News, Served};
 pub use tree::Tree;
@@ -89,7 +93,7 @@ pub struct Setup {
 /// they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kinds {
-    /// The top of the tree.
+    /// The top of the tree, and every plain folder.
     pub top: String,
     /// The folder that every account is in.
     pub users: String,
@@ -129,6 +133,8 @@ pub(crate) struct Inner {
     choosing: Mutex<()>,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
+    /// Folders that are on another server.
+    away: away::Aways,
     /// Who makes backups, if somebody does.
     safe: OnceLock<Arc<dyn Safekeeping>>,
     /// This very tree, for calls to drivers, which outlive a borrow.

@@ -13,6 +13,13 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-5 | Open `company / foghorn.wav` and play it | Two low notes |
 | FILE-6 | Open `launch / poster.svg`, and drag the line at the bottom to its start | The first poster. "Back to now" and "Bring this back" appear |
 
+| FILE-51 | Put a photo of an iPhone (`.heic`) in a folder, and open it in Chrome or Firefox | It has a small picture in the list. Its page shows the photo the right way up, and says beside it that this is a copy. The download is the `.heic` |
+| FILE-52 | The same with a file of a camera, such as a `.dng`, `.cr3`, `.nef` or `.arw` | The picture the camera made of it |
+| FILE-53 | Put a picture of 16 by 16 pixels in a folder and open it. Zoom in on a large photo with the plus key | Both have sharp squares and nothing blurred. Zoomed out, the photo is smooth |
+| FILE-54 | In a photo press the target in the comment field, then the plus key, and at once a spot in the picture | The pin is on what was under the mouse |
+| FILE-55 | On a server with `ffmpeg`, open an `.avi` or `.wmv`, and press "Make a copy that plays here" | It says how far it is, and then plays. The file itself is unchanged |
+| FILE-56 | The same on a server without `ffmpeg` | It says what it is and that no browser plays it, and offers the download |
+
 ## Documents
 
 | ID | Do | What should happen |
@@ -92,7 +99,6 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 - Word, Excel, PowerPoint and OpenDocument files are for reading here. Changing them happens in the program that made them.
 - A table cannot be sorted or searched on its page, and a CSV is changed as text.
 - A file in an archive or a letter cannot be changed, and has no history.
-- Photos in HEIC, as iPhones take them, have no small picture, and only Safari shows them.
 - A letter that is a file never shows pictures from outside.
 - PDFs that open without a password but forbid printing show their pages, and their text cannot be read by the search or an AI.
 
@@ -101,6 +107,7 @@ More is in [KNOWN.md](../KNOWN.md), under "File formats".
 ## Never tested
 
 - A real phone or tablet. Steps for a phone were done in a browser window of that size.
+- Photos and films from a real iPhone, and files of real cameras. The ones we tried were made by our own code, by macOS and by ffmpeg.
 - Files saved by a real Word, Excel or PowerPoint. The ones in the demo are made by our own code.
 - Firefox. Everything was done in the engines of Safari and Chrome.
 - Windows.

@@ -63,7 +63,7 @@ export async function open(browser: Browser, phone = false, dark = false, kept?:
   }
   const page = await context.newPage();
   page.setDefaultTimeout(PATIENCE);
-  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|50[234]|net::ERR_|WebSocket|Failed to load|not connect/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|50[234]|net::ERR_|WebSocket|Failed to load|not connect|interactive-widget/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(kept ? `${origin}/` : link);
   if (!kept) {

@@ -167,10 +167,8 @@ try {
     await key('|').tap();
     await phone.keyboard.type(' tr a-z A-Z');
     await phone.keyboard.press('Enter');
-    await sees(phone, 'OUT-KEPT').catch(async () => {
-      // A plain sh may know no lines from before. Then the arrow is typed.
-      sure((await text(phone)).includes('^[[A'), 'the arrow went nowhere');
-    });
+    // A plain sh may know no lines from before. Then it shows what the arrow sent.
+    while (!/OUT-KEPT|\^\[\[A/.test(await text(phone))) await phone.waitForTimeout(50);
     await control();
   });
   await step('the keyboard does not hide the last line', phone, async () => {

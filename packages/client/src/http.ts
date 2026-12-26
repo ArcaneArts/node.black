@@ -13,6 +13,9 @@ export interface HttpOptions {
   fetch?: typeof fetch | undefined;
   /** How to open a lasting connection. For tests as well. */
   socket?: ((address: string) => Socket) | undefined;
+  /** Sends every file in one piece. What somebody sends with a link is short, and
+   * the server takes no parts from them. */
+  whole?: boolean | undefined;
   /** How often to look for changes where there can be no lasting connection, in
    * milliseconds. */
   every?: number | undefined;
@@ -121,7 +124,7 @@ export function httpWire(options: HttpOptions = {}): Wire {
       return (await got.json()) as Answer<O>;
     }
     const path = `/v1/${op}?${query(all)}`;
-    if (bytes.size > LARGE) return (await inParts(path, bytes, signal, onProgress)) as Answer<O>;
+    if (bytes.size > LARGE && !options.whole) return (await inParts(path, bytes, signal, onProgress)) as Answer<O>;
     // Without a type of its own, a browser would add one.
     const got = await to(path, { method: 'POST', body: bytes, signal: signal ?? null });
     onProgress?.(bytes.size, bytes.size);

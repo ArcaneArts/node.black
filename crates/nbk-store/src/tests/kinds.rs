@@ -78,6 +78,7 @@ pub fn by(at: i64, request: &str) -> By {
         really: None,
         at,
         request: (!request.is_empty()).then(|| request.into()),
+        way: None,
     }
 }
 

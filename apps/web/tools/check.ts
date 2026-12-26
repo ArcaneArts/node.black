@@ -16,7 +16,9 @@ import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
+import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
+import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
@@ -625,7 +627,9 @@ const ALL = [
   CHAT,
   CODE_CHECKS,
   TABLE,
+  FORM,
   DOMAIN,
+  AUTOMATION,
   USER,
   SIGN_IN,
 ];

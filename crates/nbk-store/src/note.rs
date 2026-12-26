@@ -68,6 +68,9 @@ pub(crate) struct Wakes {
     /// The runner that just ran, and the wake it ran for.
     pub ran: Option<(String, i64)>,
     pub asked: Vec<Wake>,
+    /// See [`By::way`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
 }
 
 impl Wakes {

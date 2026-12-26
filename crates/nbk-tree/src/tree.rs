@@ -47,6 +47,7 @@ impl Tree {
             choosing: Default::default(),
             index: Default::default(),
             safe: Default::default(),
+            away: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -290,6 +291,15 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
+        // Everybody who has a link shares it. With an ID that somebody else comes up
+        // with as well, they would get the answer to that.
+        let short = |id: &String| id.chars().count() < 16;
+        if me.is_link() && request.id.as_ref().is_some_and(short) {
+            let why = "needs at least 16 random letters";
+            return Err(Error::bad_input("request", why));
+        }
+        // What a stranger does with a link, nobody here has done. It is noted as
+        // "Somebody with a link", and not as the person who made the link.
         let by = me.by(request.id.as_deref());
         if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
@@ -329,7 +339,7 @@ impl Inner {
     /// one that is added there is checked here from the start.
     pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
         if me.is_link() {
-            only_looks(op)?;
+            self.may_by_link(me, op)?;
         }
         let at = match op.target() {
             None => None,
@@ -363,6 +373,16 @@ impl Inner {
             if me.is_link() && at.part.is_some() {
                 has(None, Level::Read)?;
             }
+            // An action is only for what the link itself leads to, and not for one
+            // that happens to be in a folder.
+            if let (true, Op::Call(it)) = (me.is_link(), op) {
+                let known = self.drivers.get(&at.entry.kind)?;
+                let action = known.kind.action(&it.action);
+                let open = action.is_some_and(|action| action.by_link);
+                if !open || me.link() != Some(&at.place.id) {
+                    has(None, Level::Read)?;
+                }
+            }
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {
@@ -381,6 +401,38 @@ impl Inner {
             Needs::Top => self.needs_top(me)?,
         }
         Ok(at)
+    }
+
+    /// What somebody who only has a link may do besides looking: use the actions
+    /// that a driver opens to strangers, and send a file for one.
+    fn may_by_link(&self, me: &Me, op: &Op) -> Result<()> {
+        let sends = |action: &nbk_driver::ActionDef| {
+            let file = |field: &nbk_driver::FieldDef| match &field.holds {
+                nbk_driver::Holds::Many(one) => **one == nbk_driver::Holds::Blob,
+                one => *one == nbk_driver::Holds::Blob,
+            };
+            action.by_link && action.input.iter().any(file)
+        };
+        match op {
+            // Which action, and on what, is looked at once it is found.
+            Op::Call(_) => return Ok(()),
+            Op::Upload(_) => {
+                let to = me.link().and_then(|to| self.place(to).ok());
+                if let Some((to, entry)) = to.filter(|(to, _)| me.sees(to))
+                    && self
+                        .drivers
+                        .get(&entry.kind)?
+                        .kind
+                        .actions
+                        .iter()
+                        .any(sends)
+                {
+                    return to.in_trash().map_or(Ok(()), |_| only_looks(op));
+                }
+            }
+            _ => {}
+        }
+        only_looks(op)
     }
 
     pub(crate) fn act(
@@ -405,7 +457,9 @@ impl Inner {
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
             Op::Move(it) => Answer::Move(self.move_node(me, by, &at()?, it)?),
             Op::GetSettings(_) => Answer::GetSettings(self.settings(&at()?)?),
-            Op::SetSettings(it) => Answer::SetSettings(self.set_settings(me, by, &at()?, it)?),
+            Op::SetSettings(it) => {
+                Answer::SetSettings(self.set_settings(me, by, &at()?, it, work)?)
+            }
 
             Op::Read(it) => Answer::Read(self.read_text(me, &at()?, &it, work)?),
             Op::Write(it) => Answer::Write(self.write(me, by, &at()?, it, bytes, work)?),

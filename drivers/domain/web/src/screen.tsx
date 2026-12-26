@@ -7,12 +7,13 @@ import { Act, type Action, type Acts, Browse, type Column, Find, type Live, Load
 import { Copy, Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Details } from './details.tsx';
+import { MailSide } from './mail.tsx';
 import { fits, type Hint, type Hints, inOrder, lasts, type Line, lineOf, seenOf, serverOf, shownValue, stepsLeft, text } from './model.ts';
 import { askRecord } from './record.tsx';
 import { Setup } from './setup.tsx';
 
-type Side = 'records' | 'setup' | 'details';
-const SIDES: readonly Side[] = ['records', 'setup', 'details'];
+type Side = 'records' | 'mail' | 'setup' | 'details';
+const SIDES: readonly Side[] = ['records', 'mail', 'setup', 'details'];
 
 export default function DomainScreen({ node, at }: KindScreen) {
   const address = useAddress();
@@ -40,8 +41,9 @@ export default function DomainScreen({ node, at }: KindScreen) {
         {side !== 'setup' && left.length > 0 && <Strip title="The world does not ask this server yet." act={{ label: 'What to do', does: () => show('setup') }}>{left.length === 1 ? 'One step is left.' : `${left.length} steps are left.`}</Strip>}
       </>}
     >
-      <Tabs label="Domain" at={side} onGo={show} tabs={[{ id: 'records', name: 'Records', count: records.length }, { id: 'setup', name: 'Name servers' }, { id: 'details', name: 'Details' }]} />
+      <Tabs label="Domain" at={side} onGo={show} tabs={[{ id: 'records', name: 'Records', count: records.length }, { id: 'mail', name: 'Mail' }, { id: 'setup', name: 'Name servers' }, { id: 'details', name: 'Details' }]} />
       {loading && !domain ? <Loading /> : side === 'setup' ? <Setup node={node} name={name} domain={domain} servers={servers} said={said} />
+        : side === 'mail' ? <MailSide node={node} name={name} domain={domain} changed={changed} />
         : side === 'details' ? <Details node={node} domain={domain} />
         : <Records node={node} name={name} records={records} hints={said?.hints ?? []} add={add} from={from} />}
     </NodeScreen>

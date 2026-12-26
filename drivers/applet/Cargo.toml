@@ -1,0 +1,23 @@
+[package]
+name = "nbk-applet"
+description = "node.black driver: small apps, each one a file that an AI or a person wrote"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+nbk-driver.workspace = true
+nbk-formats = { workspace = true, features = ["script"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

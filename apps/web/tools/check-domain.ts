@@ -70,6 +70,50 @@ export const DOMAIN: Check[] = [
     },
   },
   {
+    name: 'domain: an address leads to a new inbox, and one press adds what mail needs', at: `${NEW}?show=mail`, on: desktop,
+    async run(page) {
+      await page.getByText('No mail at plover.example yet').waitFor();
+      await page.getByRole('button', { name: 'Add an address' }).click();
+      await dialog(page).getByLabel('Address', { exact: true }).fill('a b');
+      await dialog(page).getByRole('button', { name: 'Add the address' }).click();
+      await dialog(page).getByText('Has only letters, digits, dots and dashes').waitFor();
+      await dialog(page).getByLabel('Address', { exact: true }).fill('hello');
+      await dialog(page).getByRole('button', { name: 'Add the address' }).click();
+      await dialog(page).waitFor({ state: 'detached' });
+      const addresses = page.getByRole('list', { name: 'Addresses' });
+      await addresses.getByText('hello@plover.example').first().waitFor();
+      must(await page.getByText('nbk serve --mail 0.0.0.0:25 --mail-name mail.plover.example').isVisible(), 'how to let it take mail is not said');
+      // Nobody can know where the server is, so it asks for that and nothing else.
+      await page.getByRole('button', { name: 'Add the 5 missing records' }).click();
+      await dialog(page).getByLabel('IPv4 address').fill('192.0.2.25');
+      await dialog(page).getByRole('button', { name: 'Add the records' }).click();
+      await page.getByText('5 records added').waitFor();
+      await page.getByText('Mail comes to this server').waitFor();
+      same(await page.getByText('Missing', { exact: true }).count(), 0, 'missing records');
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await page.getByRole('button', { name: 'Add the 5 missing records' }).waitFor();
+      await page.getByRole('button', { name: 'Take everything else' }).click();
+      await dialog(page).getByRole('button', { name: 'Lead it there' }).click();
+      await addresses.getByText('Everything else').waitFor();
+      same((await kept(page, 'new-domain', 'address')).map((one) => one.fields.address).sort(), ['*@plover.example', 'hello@plover.example'], 'addresses');
+    },
+  },
+  {
+    name: 'domain: how mail goes out is for admins, and a look says what the world sees', at: `${USED}?show=mail&me=dana`, on: phone,
+    async run(page) {
+      await page.getByText('Straight to the servers of whoever it is for').first().waitFor();
+      await page.getByRole('button', { name: 'Check now' }).click();
+      await page.getByText('reverse DNS').waitFor();
+      await page.getByRole('button', { name: 'Change', exact: true }).last().click();
+      await dialog(page).getByText('Through another mail server').click();
+      await dialog(page).getByLabel('That server').fill('smtp.relay.example');
+      await dialog(page).getByLabel('Password').fill('hush');
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await page.getByText('Through smtp.relay.example, signed as tidewater.example.').waitFor();
+      must(!JSON.stringify(await kept(page, 'domain', 'domain')).includes('hush'), 'the password is in a record');
+    },
+  },
+  {
     name: 'domain: a copy is only read here', at: COPY, on: phone,
     async run(page) {
       await page.getByText('It cannot be fetched.').waitFor();

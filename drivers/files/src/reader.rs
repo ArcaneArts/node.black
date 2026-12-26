@@ -1,5 +1,6 @@
 //! Taking files apart: in a process of its own, or right here.
 
+use nbk_formats::apart::Limits;
 use nbk_formats::archive::{self, End, Listing};
 use nbk_formats::html::Clean;
 use nbk_formats::kind::{self, Kind};
@@ -14,6 +15,18 @@ use nbk_formats::table::{self, Grid};
 use nbk_formats::vcf::{self, Contact};
 use nbk_formats::{Apart, Result, Source};
 use std::io::Cursor;
+use std::time::Duration;
+
+/// For a picture. One of 48 megapixels, as phones take them, needs 430 MB, and on a
+/// small computer much more time than any other file.
+fn roomy(apart: &Apart) -> Apart {
+    let usual = apart.limits();
+    apart.with(Limits {
+        time: usual.time.max(Duration::from_secs(30)),
+        memory: usual.memory.max(768 << 20),
+        ..usual
+    })
+}
 
 /// Where files are taken apart.
 #[derive(Debug, Clone, Default)]
@@ -64,7 +77,13 @@ impl Reader {
     pub async fn small(&self, file: Vec<u8>, side: u32) -> Result<Small> {
         match self {
             Self::Here => photo::thumbnail(Cursor::new(file), side),
-            Self::Apart(apart) => apart.thumbnail(file, side).await,
+            Self::Apart(apart) => roomy(apart).thumbnail(file, side).await,
+        }
+    }
+    pub async fn preview(&self, file: Vec<u8>, side: u32) -> Result<Small> {
+        match self {
+            Self::Here => photo::preview(Cursor::new(file), side),
+            Self::Apart(apart) => roomy(apart).preview(file, side).await,
         }
     }
     pub async fn grid(

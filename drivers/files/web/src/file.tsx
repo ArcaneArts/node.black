@@ -17,7 +17,7 @@ import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
 import { VIEWERS } from './viewers.tsx';
-import { isText, isWord, type What, whatIs, writtenAs } from './what.ts';
+import { cannotDraw, draws, isText, isWord, type What, whatIs, writtenAs } from './what.ts';
 import type { Around } from './word-page.tsx';
 
 /** Large, and only for Word files. */
@@ -164,7 +164,10 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   useEffect(() => {
     if (beside.more && beside.items.length < FAR && (spot < 0 || spot > pictures.length - 3)) beside.bringMore();
   }, [beside.more, beside.items.length, spot]);
-  const srcOf = (one: { ref: string } | undefined) => one && client.wire.address({ ref: one.ref });
+  /** The picture, or a copy the server makes if this browser cannot draw it. */
+  const copyOf = (one: { ref: string }) => client.wire.address({ ref: `${one.ref}/preview.jpg` });
+  const srcOf = (one: { ref: string; name: string } | undefined) => one && (draws(one.name) === false ? copyOf(one) : client.wire.address({ ref: one.ref }));
+  const [, setTried] = useState(0);
   const [before, after] = spot < 0 ? [] : [srcOf(pictures[spot - 1]), srcOf(pictures[spot + 1])];
   useEffect(() => {
     for (const src of [after, before]) if (src && !src.startsWith('data:')) new Image().src = src;
@@ -200,15 +203,15 @@ function Media({ node, where, what, probing, tools, onWritten }: {
         : own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
         : <Suspense fallback={<Loading />}><Own node={node} text={own.data.text} /></Suspense>
     )
-    : what === 'picture' ? (looking ? <Loading /> : (
+    : what === 'picture' ? (looking ? <Loading /> : past && draws(node.name) === false ? nothing('') : (
       <Picture
-        src={src} name={node.name} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
+        src={draws(node.name) === false ? copyOf(node) : src} name={node.name} {...(draws(node.name) === undefined && !past && { instead: copyOf(node), onInstead: () => { cannotDraw(node.name); setTried((n) => n + 1); } })} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
         placing={placing} draft={place && 'x' in place ? place : null} onPlace={write}
         {...(!past && { before, after, onStep: step })}
       />
     ))
     : probing ? <Loading />
-    : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
+    : what === 'video' || what === 'sound' ? <Player key={src} src={src} name={node.name} sound={what === 'sound'} {...(!past && { node })} />
     : what === 'web' || (what === 'pdf' && !pages) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
     : viewer && (!past || viewer.past) ? <Suspense fallback={<Loading />}><viewer.Show node={node} holder={where?.holder ?? node} past={past} not={nothing} /></Suspense>
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
@@ -249,7 +252,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
             <Lately node={node} most={4} />
             <KeepHere node={node} />
             <WhoHas node={node} />
-            <Text quiet small>{WHAT[what] ?? nameOf(node)}{node.bytes !== null && `, ${size(node.bytes)}`}</Text>
+            <Text quiet small>{WHAT[what] ?? nameOf(node)}{node.bytes !== null && `, ${size(node.bytes)}`}{what === 'picture' && !past && draws(node.name) === false && '. This browser cannot draw it, so you see a copy that the server made. A download gives the original.'}</Text>
           </>
         ),
       }}

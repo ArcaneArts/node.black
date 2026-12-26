@@ -58,6 +58,20 @@
 | COMP-30 | Let somebody with Write have a terminal (`to` in the settings), and let them start `sleep 600 &`. Take their access away | Their terminal closes within a second or two and says "access was taken away". The `sleep` is gone |
 | COMP-31 | As the same person, before that: `cat` the file `key` in the folder of the worker | "Operation not permitted" |
 
+## Files
+
+| Step | Do | Then |
+| --- | --- | --- |
+| COMP-32 | On the page of the computer, `Files`, and into a folder | It looks like any folder. Pictures, text, code, PDF, films and sound open |
+| COMP-33 | Drop a few files on it, one of them over 1 GB. Pull the network of the computer for 20 seconds in the middle | It stops and goes on. The file is there once, whole, and not before |
+| COMP-34 | Rename something, move it, and move it to the trash | It is in the trash of that computer, where its own system can put it back |
+| COMP-35 | `Copy to` on a folder with a few hundred files, into the tree. Go somewhere else in the app | It goes on, and says at the end how many files it was |
+| COMP-36 | `Copy to` on a folder in the tree, onto the computer | The same |
+| COMP-37 | In a folder that is given: `ln -s /etc out`, and open `out` in the app | It is there, dimmed, and cannot be opened |
+| COMP-38 | `nbk ls` of the folder that `nbk worker` has its own in | It is not in the list, and neither is the one with `-jobs` at its end |
+| COMP-39 | Set `folders = [{ path = "~/Pictures", change = false }]` | Within a second only that folder is there, and nothing in it can be changed |
+| COMP-40 | On a Mac, open `~/Documents` or `~/Desktop` for the first time | If macOS does not allow it, it says where its owner does that |
+
 ## Never tested
 
 - Windows, and a computer that sleeps for a night.

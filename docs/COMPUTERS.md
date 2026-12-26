@@ -7,7 +7,8 @@ A computer is a node, like a folder or a calendar. A program on it, `nbk worker`
 | Joining, the connection, the settings, who may do what, the log | Built |
 | Jobs, the page of a computer, the Computers app | Built |
 | Terminal, in the browser and with `nbk shell` | Built |
-| Files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
+| Files, in the app and with every command that works on files | Built |
+| Remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
 | Workflows written for GitHub Actions | Not begun. They run as jobs, see [Starting one from a driver](#starting-one-from-a-driver) |
 
 ## Trying it
@@ -272,6 +273,50 @@ What is printed can come from anywhere, such as a file that somebody shows with 
 
 What is pasted can come from a page that put something else in the clipboard than what one sees. Everything a terminal would obey is taken out, also the sign that ends a paste. If the program does not know what a paste is, a new line at the end is left out, and several lines are shown before they run.
 
+## Files
+
+The folders that a computer gives are in the tree, below the computer. Everything that works on a file works there:
+
+```sh
+nbk ls /workshop/sam/notes
+nbk get /workshop/sam/notes/plan.md
+nbk put film.mp4 /workshop/sam
+nbk cp /workshop/sam/notes /projects        # into the tree, with everything in it
+nbk cp /projects/plan /workshop/sam         # and onto the computer
+```
+
+In the app it is the `Files` side of the computer, and files open in our viewers. `Copy to` is in the menu of every file and folder. Over MCP it is `node_list`, `node_read` and `node_write` with such a path.
+
+These are no nodes. Nothing of them is kept here, not even a name: each folder is asked for on the computer. So nobody finds them in the search, nobody has a history or comments on them, and Read on the computer shows none of them. Write there and a word of the computer do, as for everything else.
+
+### What can be reached
+
+`folders` in the settings, with everything in them, and nothing else.
+
+| Somebody tries | What happens |
+| --- | --- |
+| `..` in a path, or a path that begins at the top | Nothing is there |
+| A link that leads out of a folder that is given | It is listed, and cannot be opened. Nobody hears where it leads |
+| A link that leads to somewhere inside | Works, also with a whole path |
+| Swapping a folder for a link in the moment between looking and opening | Nothing. Each folder on the way is opened from the one before, never through a link, and stays open |
+| A pipe, a socket or a device | Listed, and not opened, because opening alone can wait for ever or do something |
+| The folder with the key of the computer, or the one with its jobs | Not there, under no name and through no link. They are known by what they are, so moving a folder above them does not help |
+| Moving or throwing away a folder that has those in it | Refused |
+
+A name that is no text, which Linux allows, gets a sign of its own for each byte that is none, and leads back to the same file.
+
+**Whoever may change files in somebody's home folder can make things run there**, by writing to `.zshrc` for example. To let somebody look around and no more, give a folder with `change = false`.
+
+What somebody changes is in `log.jsonl` on the computer, with the path.
+
+### Large files
+
+- **From the computer.** If it goes away in the middle, the server waits up to five minutes and goes on where it was. If the file is another one by then, it stops, because two halves are no whole. A browser can go on with a broken download.
+- **To the computer.** What somebody sends is on the disk of the server first. On the computer it goes into a file beside the real one, which takes its place once all of it is there. The next try goes on where the last one ended. What nobody goes on with is gone after a day.
+- **Copying folders** goes on by itself, and ends when whoever started it loses access. `copies` says how far it is, and what was left out and why.
+
+Something goes into the trash of the computer's own system. It is taken out again there, and not here.
+
 ## Adding something a computer can give
 
 Terminal, files, desktop and jobs are the same four steps.
@@ -320,7 +365,7 @@ For a terminal, bytes are what is typed and what is printed, and a note is a new
 | --- | --- |
 | [`nbk-link`](../crates/nbk-link/src/lib.rs) | The line, for both ends |
 | [`nbk-worker`](../crates/nbk-worker/src/lib.rs) | The program on the computer |
-| [`nbk-hands`](../crates/nbk-hands/src/lib.rs) | Holds a terminal while nobody looks, and does the operations about using a computer |
+| [`nbk-hands`](../crates/nbk-hands/src/lib.rs) | Holds a terminal while nobody looks, answers what is asked about files on a computer, and copies |
 | [`nbk-dial`](../crates/nbk-dial/src/lib.rs) | Holds the connections, stands around the tree, and does the operations below |
 | [`nbk-jobs`](../crates/nbk-jobs/src/lib.rs) | Jobs, around both |
 | [`drivers/computer`](../drivers/computer/src/lib.rs) | Keeps what a computer says about itself, and its tags |
@@ -350,6 +395,7 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Takes over the server | What each computer's file gives, to the names in the file, because the server says who asks. What is off stays off |
 | Changes the program on their own computer | Their own node. Everything it says is cleaned, and what does not follow the protocol ends the line |
 | Loses access with a terminal open | Cut off within about a second. Everything they started there ends, and half a line that they typed does not run |
+| Changes the program on their own computer to say odd things about its files | A list with only what is in that folder, and a file that stops where it said it would |
 | Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
 | Loses access with a job running | The job is ended within a few seconds |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |

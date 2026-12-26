@@ -19,8 +19,10 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
     Tree::open(Setup {
         storage,
         drivers: vec![
+            Arc::new(nbk_automation::Automations),
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
+            Arc::new(nbk_domain::Domains::default()),
             Arc::new(Mail::new(Reader::Here)),
         ],
         kinds: Kinds {
@@ -117,6 +119,20 @@ async fn letters_are_there_and_new_ones_arrive() {
     let own = Op::parse("get", own).unwrap().into();
     assert!(tree.run(&dana, own).await.is_err());
 
+    // The boat has an address on its own domain, and no account anywhere.
+    let boat = records(&tree, &jo, "/launch/hello", "thread").await;
+    let asks = boat
+        .iter()
+        .find(|it| it["subject"] == "Can I row one before I buy it?");
+    assert_eq!(asks.expect("a question about the boat")["count"], 2);
+    let is_junk = |it: &&Value| it["folders"] == json!(["spam"]);
+    assert_eq!(boat.iter().filter(is_junk).count(), 1);
+    assert!(
+        records(&tree, &jo, "/launch/hello", "account")
+            .await
+            .is_empty()
+    );
+
     // Sam writes to Lee, and Lee has it.
     let runs = tree.clone();
     let runs = tokio::spawn(async move { runs.tend().await });
@@ -127,6 +143,16 @@ async fn letters_are_there_and_new_ones_arrive() {
     let send = json!({ "ref": "/users/sam/mail", "action": "send", "input": letter });
     ok(&tree, &sam, "call", send).await;
     arrives(&tree, &lee, "/users/lee/mail", "The blue gloves").await;
+    // Jo answers from the boat. It goes out through the server of the demo.
+    let letter = json!({
+        "to": ["tamsin@vale.example"], "subject": "Come on Saturday", "text": "There is parking.",
+        "at": 0,
+    });
+    let send = json!({ "ref": "/launch/hello", "action": "send", "input": letter });
+    ok(&tree, &jo, "call", send).await;
+    arrives(&tree, &jo, "/launch/hello", "Come on Saturday").await;
+    let out = records(&tree, &jo, "/launch/hello", "outgoing").await;
+    assert_eq!(out, [Value::Null; 0]);
     // Nobody outside can be reached, and Sam is told.
     let letter = json!({
         "to": ["somebody@example.com"], "subject": "Hello out there", "text": "?", "at": 0,

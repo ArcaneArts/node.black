@@ -1,5 +1,5 @@
-//! Nodes that act for somebody, such as an automation: for whom, where, and
-//! once.
+//! Nodes that act for somebody, such as one that does something elsewhere when
+//! something happens: for whom, where, and once.
 //!
 //! This is all the core knows about them. What they do is up to their driver,
 //! and nothing a driver says is taken for granted here:
@@ -80,12 +80,32 @@ pub(crate) struct Grant {
     through: Option<String>,
     at: Time,
     places: Vec<NodeId>,
+    /// The links that led there, and no others.
+    #[serde(default)]
+    links: Vec<NodeId>,
     /// What the node went by.
     of: String,
+    /// The revision of the records with that. If any of them was changed after it,
+    /// also back to what it was, they have to look again.
+    #[serde(default)]
+    rev: Rev,
+    /// Whether it went to the trash since.
+    #[serde(default)]
+    over: bool,
     /// The last change there was. What happened before is none of its business.
     since: i64,
     /// The change that they turned it on with. It ends when that is taken back.
     change: Option<i64>,
+}
+
+/// Which time it was that somebody turned a node on. What a run has read belongs
+/// to the time it began in.
+pub(crate) type Stood = (Rev, Option<i64>);
+
+impl Grant {
+    fn stood(&self) -> Stood {
+        (self.rev, self.change)
+    }
 }
 
 /// What a driver wants to change about who stands behind its node, once it was
@@ -93,6 +113,14 @@ pub(crate) struct Grant {
 pub(crate) enum Standing {
     Behind(Box<Grant>),
     Down,
+}
+
+/// Who wants something done.
+pub(crate) enum Asker {
+    /// Whoever uses an action.
+    Caller(Caller),
+    /// A runner, with the time it began in.
+    Runner(Option<Stood>),
 }
 
 /// One errand, the way it is written in the place of a connection:
@@ -135,6 +163,16 @@ pub(crate) fn acts_as(through: Option<&str>) -> Option<NodeId> {
 /// The node behind a change that was made for somebody.
 pub(crate) fn node_of(by: &By) -> Option<NodeId> {
     by.through.as_deref()?.strip_prefix(NODE)?.parse().ok()
+}
+
+/// The request with which a wake is used up. If a node had asked for it, it says
+/// how many were behind that, like every other request of such a node.
+pub(crate) fn woken(by: &By, number: i64) -> String {
+    let id = format!("wake-{number}");
+    match by.way.as_deref().and_then(Way::parse) {
+        Some(way) => request(&way.node, way.rounds, &id),
+        None => id,
+    }
 }
 
 /// The ID of a request that a node makes. It says how many were behind it, so
@@ -256,9 +294,11 @@ impl Inner {
                 person.id.clone()
             }
         };
-        let mut open = Vec::new();
+        let (mut open, mut links) = (Vec::new(), Vec::new());
         for place in places {
-            let at = self.find_open(me, &place.parse()?, true)?;
+            let target = place.parse()?;
+            links.extend(self.links_from(me, &target)?);
+            let at = self.find_open(me, &target, true)?;
             if at.place.id == *node {
                 let why = "it cannot be one of its own places";
                 return Err(Error::refused(why));
@@ -290,7 +330,11 @@ impl Inner {
             through: me.by(None).through,
             at: me.now,
             places: open,
+            links,
             of: signature(after)?,
+            // Known once it is saved.
+            rev: 0,
+            over: false,
             since: since.map_err(|e| self.wrong(e))?,
             change: None,
         })))
@@ -326,14 +370,16 @@ impl Inner {
         }
         let with = self.grant(node)?.and_then(|grant| grant.change);
         match back.iter().any(|changed| Some(changed.number) == with) {
-            true => self.stand(node, Standing::Down, None),
+            true => self.stand(node, Standing::Down, (0, None)),
             false => Ok(()),
         }
     }
 
     /// Keeps who stands behind a node, and with which change they said so. When
     /// this returns, nothing is saved any more for whoever did before.
-    pub fn stand(&self, node: &NodeId, standing: Standing, change: Option<i64>) -> Result<()> {
+    ///
+    /// `rev` is the revision of the records that they said so with.
+    pub fn stand(&self, node: &NodeId, standing: Standing, (rev, change): Stood) -> Result<()> {
         // Two changes are saved one after the other, and can arrive here the other
         // way round. The later one counts. Otherwise it would go on after somebody
         // turned it off.
@@ -359,21 +405,15 @@ impl Inner {
             Standing::Behind(grant) => {
                 // Somebody who was removed since must not be found here later.
                 self.myself(&grant.by, grant.through.as_deref())?;
-                Some(Grant { change, ..*grant })
+                Some(Grant {
+                    rev,
+                    change,
+                    ..*grant
+                })
             }
             Standing::Down => None,
         };
-        let wrong = |e| Error::broken(format!("who stands behind a node cannot be kept: {e}"));
-        let value = grant.as_ref().map(serde_json::to_value);
-        let value = value.transpose().map_err(wrong)?;
-        let keep = Keep {
-            kind: GRANT.into(),
-            key: node.to_string(),
-            owner: Some(node.to_string()),
-            value,
-        };
-        let kept = self.storage.keep(vec![keep]);
-        kept.map_err(|e| self.wrong(e))?;
+        self.keep_grant(node, grant.as_ref())?;
         let places = grant.map(|grant| grant.places);
         let mut listening = hold(&self.listening);
         listening.set(node, places.unwrap_or_default());
@@ -381,6 +421,53 @@ impl Inner {
             listening.turned(node, change);
         }
         Ok(())
+    }
+
+    fn keep_grant(&self, node: &NodeId, grant: Option<&Grant>) -> Result<()> {
+        let wrong = |e| Error::broken(format!("who stands behind a node cannot be kept: {e}"));
+        let value = grant.map(serde_json::to_value);
+        let value = value.transpose().map_err(wrong)?;
+        let kept = self.storage.keep(vec![Keep {
+            kind: GRANT.into(),
+            key: node.to_string(),
+            owner: Some(node.to_string()),
+            value,
+        }]);
+        kept.map_err(|e| self.wrong(e))
+    }
+
+    /// Something is about to go to the trash, and everything in it with it. Whoever
+    /// takes it out again does not say that it may go on for somebody, so that ends
+    /// here. Gives what it was, in case it stays where it is.
+    ///
+    /// Before it does. If the program ends in between, it is still there and off.
+    pub fn end_in(&self, id: &NodeId) -> Result<Vec<(NodeId, Grant)>> {
+        let mut out = Vec::new();
+        for node in self.all_acting()? {
+            let Some(grant) = self.grant(&node)? else {
+                continue;
+            };
+            if self.place(&node)?.0.is_in(id) {
+                let over = Grant {
+                    over: true,
+                    ..grant.clone()
+                };
+                self.keep_grant(&node, Some(&over))?;
+                out.push((node, grant));
+            }
+        }
+        Ok(out)
+    }
+
+    /// It did not go there after all.
+    pub fn not_ended(&self, all: Vec<(NodeId, Grant)>) -> Result<()> {
+        let mut all = all.into_iter();
+        all.try_for_each(|(node, grant)| self.keep_grant(&node, Some(&grant)))
+    }
+
+    /// Which time it was that somebody turned this on, if it is.
+    pub fn stood(&self, node: &NodeId) -> Result<Option<Stood>> {
+        Ok(self.grant(node)?.map(|grant| grant.stood()))
     }
 
     /// Every node of a kind that acts for somebody.
@@ -411,14 +498,7 @@ impl Inner {
             if !self.grant(&node)?.is_some_and(|grant| theirs(&grant)) {
                 continue;
             }
-            let forget = Keep {
-                kind: GRANT.into(),
-                key: node.to_string(),
-                owner: Some(node.to_string()),
-                value: None,
-            };
-            let kept = self.storage.keep(vec![forget]);
-            kept.map_err(|e| self.wrong(e))?;
+            self.keep_grant(&node, None)?;
             hold(&self.listening).set(&node, vec![]);
         }
         Ok(())
@@ -470,7 +550,19 @@ impl Inner {
             return Err(Error::SignedOut);
         }
         let known = self.drivers.get(&entry.kind)?;
-        if known.kind.acts_by.is_empty() || self.goes_by(&entry.id, known)? != grant.of {
+        if known.kind.acts_by.is_empty() || grant.over {
+            return Err(Error::CutOff);
+        }
+        // By revision, because somebody can change it and change it back, and a
+        // driver may have looked in between. And what is there, because a file from
+        // a backup may know less than it did.
+        for kind in &known.kind.acts_by {
+            let moved = self.storage.changed(&entry.id, kind, grant.rev, 1);
+            if !moved.map_err(|e| self.wrong(e))?.it.is_empty() {
+                return Err(Error::CutOff);
+            }
+        }
+        if self.goes_by(&entry.id, known)? != grant.of {
             return Err(Error::CutOff);
         }
         let behind = self.myself(&grant.by, grant.through.as_deref())?;
@@ -518,9 +610,12 @@ impl Inner {
                 on: true,
                 within: BTreeSet::new(),
             }),
-            // What it does was not them, so they hear of it.
+            // What it does was not them. So they hear of it, it is signed with the
+            // name of the node, and what goes outside waits. That is about this node
+            // and not about an AI, and stays when there are only avatars (S52, A129).
             ai: true,
             rounds: way.rounds,
+            links: Some(grant.links),
             also,
             ..me
         })
@@ -533,9 +628,15 @@ impl Inner {
         let mut all: Vec<(NodeId, Option<String>)> = Vec::new();
         for was in history.iter().filter(|was| runner_of(&was.by).is_none()) {
             let user = was.by.user.as_deref().ok_or(Error::SignedOut)?;
-            let one = (stored::id(user)?, was.by.through.clone());
-            if !all.contains(&one) {
-                all.push(one);
+            let mut hands = vec![(stored::id(user)?, was.by.through.clone())];
+            // Whoever acted as them had a hand in it too, for as long as they may.
+            if let Some(really) = &was.by.really {
+                hands.push((stored::id(really)?, None));
+            }
+            for one in hands {
+                if !all.contains(&one) {
+                    all.push(one);
+                }
             }
         }
         if all.is_empty() {
@@ -575,17 +676,20 @@ impl Inner {
         Ok(out)
     }
 
-    /// Who a node acts for.
-    pub fn behind(&self, node: &NodeId) -> Result<Option<Behind>> {
+    /// Who a node acts for. A runner asks as of the time it began in, because what
+    /// it has read since may be from before somebody turned the node on again.
+    pub fn behind(&self, node: &NodeId, began: Option<Option<Stood>>) -> Result<Option<Behind>> {
         let Some(grant) = self.grant(node)? else {
             return Ok(None);
         };
+        let other = began.is_some_and(|began| began != Some(grant.stood()));
         let way = Way {
             node: node.clone(),
             rounds: 0,
             with: None,
         };
         let (me, stopped) = match self.acting(&grant.user, &way.text()) {
+            Ok(_) if other => (None, Some(Stopped::Changed)),
             Ok(me) => (Some(me), None),
             Err(Error::CutOff) => (None, Some(Stopped::Changed)),
             Err(Error::SignedOut) => (None, Some(Stopped::Gone)),
@@ -613,14 +717,16 @@ impl Inner {
     }
 
     /// Does one thing in another node. `asker` is whoever uses an action, who can
-    /// only look. Without one, a runner does it for whoever stands behind the node.
-    pub fn errand(&self, node: &NodeId, asker: Option<&Caller>, errand: Errand) -> Result<Ran> {
+    /// only look. In place of one there is the time in which a runner began, and it
+    /// does this for whoever stood behind the node then.
+    pub fn errand(&self, node: &NodeId, asker: Asker, errand: Errand) -> Result<Ran> {
+        let runs = matches!(asker, Asker::Runner(_));
         let done = self.try_errand(node, asker, errand);
         let (error, stopped) = match done {
             Ok(ran) => return Ok(ran),
             // Nobody knows, so it can be asked again.
             Err(e @ (Error::Unavailable { .. } | Error::Conflict { .. })) => return Err(e),
-            Err(Error::SignedOut) if asker.is_none() => (Error::SignedOut, Some(Stopped::Gone)),
+            Err(Error::SignedOut) if runs => (Error::SignedOut, Some(Stopped::Gone)),
             Err(Error::CutOff) => (Error::CutOff, Some(Stopped::Changed)),
             Err(e) => (e, None),
         };
@@ -637,24 +743,28 @@ impl Inner {
         })
     }
 
-    fn try_errand(&self, node: &NodeId, asker: Option<&Caller>, errand: Errand) -> Result<Ran> {
+    fn try_errand(&self, node: &NodeId, asker: Asker, errand: Errand) -> Result<Ran> {
         let mut input = Value::Object(errand.input);
         let mut op = Op::parse(&errand.op, input.clone())?;
         let looks = op.about().does == Does::Looks;
-        if !MAY.contains(&op.about().id) || asker.is_some() && !looks {
+        let only_looks = matches!(asker, Asker::Caller(_));
+        if !MAY.contains(&op.about().id) || only_looks && !looks {
             let why = format!("a node cannot do this for somebody: {}", errand.op);
             return Err(Error::refused(why));
         }
         let me = match asker {
-            Some(asker) => Me {
+            Asker::Caller(asker) => Me {
                 looking: true,
-                ..self.me(asker)?
+                ..self.me(&asker)?
             },
-            None => {
+            Asker::Runner(began) => {
                 if errand.rounds > ROUNDS {
                     return Err(Error::refused("this goes round in circles"));
                 }
                 let grant = self.grant(node)?.ok_or(Error::SignedOut)?;
+                if began != Some(grant.stood()) {
+                    return Err(Error::CutOff);
+                }
                 let with = match &errand.with {
                     None => None,
                     Some(with) => {
@@ -798,7 +908,7 @@ impl Inner {
                 if changed.only_for.is_some() || own {
                     continue;
                 }
-                self.about_change(&me, &changed, &mut since, &mut news)?;
+                self.about_change((&me, &grant.places), &changed, &mut since, &mut news)?;
             }
         }
         news.more = true;
@@ -807,7 +917,7 @@ impl Inner {
 
     fn about_change(
         &self,
-        me: &Me,
+        (me, places): (&Me, &[NodeId]),
         changed: &Changed,
         since: &mut HashMap<NodeId, i64>,
         news: &mut News,
@@ -838,6 +948,8 @@ impl Inner {
         if changed.number < since {
             return Ok(());
         }
+        let within = places.iter().filter(|given| place.is_in(given));
+        let within: Vec<_> = within.map(|given| format!("node:{given}")).collect();
         let was = &changed.was;
         let what = match changed.what.as_str() {
             "made" => Did::Made,
@@ -846,10 +958,10 @@ impl Inner {
             "share" => Did::Shared,
             "trashed" if was["trashed"].is_null() => Did::Trashed,
             "trashed" => Did::Restored,
-            "inside" => return self.about_records(changed, &place, &entry, news),
+            "inside" => return self.about_records(changed, (&place, &within), &entry, news),
             _ => return Ok(()),
         };
-        news.items.push(happening(changed, &entry, what));
+        news.items.push(happening(changed, &entry, &within, what));
         Ok(())
     }
 
@@ -857,7 +969,7 @@ impl Inner {
     fn about_records(
         &self,
         changed: &Changed,
-        place: &Place,
+        (place, within): (&Place, &[String]),
         entry: &Stored,
         news: &mut News,
     ) -> Result<()> {
@@ -873,7 +985,7 @@ impl Inner {
             let Some(what) = self.as_it_was(node, &of, &id, was)? else {
                 continue;
             };
-            news.items.push(happening(changed, entry, what));
+            news.items.push(happening(changed, entry, within, what));
         }
         Ok(())
     }
@@ -926,12 +1038,13 @@ impl Inner {
     }
 }
 
-fn happening(changed: &Changed, entry: &Stored, what: Did) -> Happening {
+fn happening(changed: &Changed, entry: &Stored, within: &[String], what: Did) -> Happening {
     Happening {
         number: changed.number,
         at: changed.by.at,
         node: format!("node:{}", entry.id),
         kind: entry.kind.clone(),
+        places: within.to_vec(),
         what,
         user: changed.by.user.clone(),
         rounds: rounds_of(&changed.by),
@@ -950,7 +1063,17 @@ impl Me {
     pub fn errand_request(&self, id: &str) -> Option<String> {
         let connection = self.connection.as_ref()?;
         let node = connection.id.strip_prefix(NODE)?.parse().ok()?;
-        Some(request(&node, self.rounds, id))
+        // Whoever set it off by hand gets no answer that was for somebody else.
+        let id = self
+            .also
+            .iter()
+            .fold(id.to_owned(), |id, other| other.request(&id));
+        Some(request(&node, self.rounds, &id))
+    }
+
+    /// All there is to say about who this is, if it is such a node.
+    pub fn way(&self) -> Option<String> {
+        self.caller.connection.clone().filter(|_| self.is_errand())
     }
 }
 
