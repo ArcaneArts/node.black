@@ -1,6 +1,6 @@
 // Uses the calendar the way a person would.
 
-import { type Check, desktop, must, phone, same, scrollFrames, touch } from '@node-black/ui/testing';
+import { type Check, desktop, must, phone, rest, same, scrollFrames, touch } from '@node-black/ui/testing';
 import type { Locator, Page } from 'playwright';
 
 const WEEK = '/apps/calendar/week/2026-12-21';
@@ -8,6 +8,8 @@ const event = (page: Page, name: string): Locator => page.locator(`.cal-event[da
 /** What somebody who cannot see hears about each of them. */
 const heard = async (page: Page, name: string): Promise<string[]> => (await event(page, name).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))).sort();
 const middle = async (it: Locator) => {
+  await it.waitFor({ state: 'attached' });
+  await rest(it.page());
   // One that just got its real ID is drawn anew, and has no place for a moment.
   let box = await it.boundingBox();
   for (let i = 0; !box && i < 100; i += 1) {

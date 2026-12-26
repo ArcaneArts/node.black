@@ -1,7 +1,7 @@
 // How a screen comes in: what is in sight once, one after the other, and nothing that
 // comes later. `pnpm check enter:`
 
-import { type Check, desktop, must, phone, same } from '@node-black/ui/testing';
+import { type Check, desktop, must, phone, rest, same } from '@node-black/ui/testing';
 import type { BrowserContextOptions, Page } from 'playwright';
 
 interface Came { text: string; in: string; wait: number; long: number; top: number }
@@ -33,7 +33,6 @@ const quiet = async (page: Page, after: string) => {
   await page.waitForTimeout(500);
   same((await taken(page)).map((one) => one.text.slice(0, 40)), [], `what came in after ${after}`);
 };
-const rested = (page: Page) => page.waitForFunction(() => document.getAnimations().length === 0);
 const side = (page: Page, name: string) => page.locator('.nb-side a').filter({ hasText: name }).first();
 const has = (all: readonly Came[], ...words: string[]) => {
   for (const one of words) same(all.filter(({ text }) => text.includes(one)).length, 1, `how often "${one}" came in`);
@@ -62,7 +61,7 @@ export const ENTER: Check[] = [
     name: 'enter: your own page comes in once, and draws no placeholder on the way', at: '/at/projects?me=dana', on: desktop,
     async run(page) {
       await page.locator('[role=row]').first().waitFor();
-      await rested(page);
+      await rest(page);
       await slow(page, 15);
       await watch(page);
       await page.evaluate(() => {
@@ -100,7 +99,7 @@ export const ENTER: Check[] = [
   },
   ...both('a note, and typing right away', '/apps/notes', async (page) => {
     await page.locator('[role=row]').first().waitFor();
-    await rested(page);
+    await rest(page);
     await watch(page);
     await page.locator('[role=row]:has(b:text-is("Winter storage"))').click();
     const text = page.locator('.nb-canvas .cm-content').first();
@@ -120,11 +119,11 @@ export const ENTER: Check[] = [
     name: 'enter: a chat, and nothing for a new message, older ones or a filter', at: '/apps/chat/general?large', on: desktop,
     async run(page) {
       await page.locator('[data-message]').first().waitFor();
-      await rested(page);
+      await rest(page);
       await watch(page);
       await page.getByRole('treegrid', { name: 'Conversations' }).locator('[role=row]:has(b:text-is("harbor"))').click();
       await page.locator('[data-message]').filter({ hasText: 'He still talks about it.' }).waitFor();
-      await rested(page);
+      await rest(page);
       const all = await taken(page);
       inOrder(all, 4);
       has(all, 'He still talks about it.');
@@ -141,7 +140,7 @@ export const ENTER: Check[] = [
   },
   ...both('a week, the next one, and nothing for what comes later', '/apps/calendar/week/2026-12-14', async (page, isPhone) => {
     await page.locator('.cal-event').first().waitFor();
-    await rested(page);
+    await rest(page);
     await watch(page);
     if (isPhone) await goTo(page, '/apps/calendar/week/2026-12-21');
     else await page.getByRole('button', { name: 'After', exact: true }).click();
@@ -156,14 +155,15 @@ export const ENTER: Check[] = [
     await quiet(page, 'a new event');
     const grid = page.locator('.cal-hours');
     await grid.hover();
-    for (let i = 0; i < 5; i++) await page.mouse.wheel(300, 0);
+    if (isPhone) await grid.evaluate((el) => el.scrollBy(1500, 0));
+    else for (let i = 0; i < 5; i++) await page.mouse.wheel(300, 0);
     await quiet(page, 'scrolling to another week');
   }),
   {
     name: 'enter: 50,000 files, and nothing while scrolling, nor for another order', at: '/at/photos', on: desktop,
     async run(page) {
       await page.locator('.nb-main').getByText('archive').first().waitFor();
-      await rested(page);
+      await rest(page);
       await watch(page);
       await goTo(page, '/at/photos/archive?as=rows');
       await page.getByRole('heading', { name: 'archive', level: 1 }).waitFor();
@@ -188,7 +188,7 @@ export const ENTER: Check[] = [
     async run(page) {
       await page.locator('[role=row]:has(b:text-is("api"))').dblclick();
       await page.getByRole('heading', { name: 'api', level: 1 }).waitFor();
-      await rested(page);
+      await rest(page);
       await watch(page);
       await page.evaluate(() => {
         Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { get: () => true });

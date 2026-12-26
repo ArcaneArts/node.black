@@ -49,6 +49,24 @@ Offline, for something that was never brought to this device.
 <NotHere name="roof plan.png" />
 ```
 
+## Broken
+
+What stands in the place of a page or a dialog that could not be drawn. If a part of the app is gone because the server was updated, it loads the new version by itself, once, and never during a call. Otherwise it says what is wrong and offers to try again. The app has it around every page already.
+
+```tsx
+<Broken wrong={new Error('Something in it is broken')} again={() => {}} />
+```
+
+## Caught
+
+Keeps a mistake inside from taking the whole window away. Give `on` whatever makes it worth trying again, such as the address. Pages and dialogs have one, so you only need it around something that may fail while the rest of its page is still of use.
+
+```tsx
+<Caught on={file.id} broken={(wrong, again) => <Broken wrong={wrong} again={again} />}>
+  <Text>A preview that somebody else wrote.</Text>
+</Caught>
+```
+
 ## Loading
 
 The shape of what is on its way, so nothing jumps when it arrives. Only when there is nothing older to show.

@@ -1,7 +1,8 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
+import { Broken, Caught } from './broken.tsx';
 import { useEntrance } from './enter.ts';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
@@ -132,7 +133,10 @@ export function DialogHost() {
       for (const one of left) one.gone?.();
     };
   }, [of]);
-  return open.use().filter((one) => one.of === of).map(({ id, draw }) => <Fragment key={id}>{draw(() => open.set((now) => now.filter((one) => one.id !== id)))}</Fragment>);
+  return open.use().filter((one) => one.of === of).map(({ id, draw }) => {
+    const close = () => open.set((now) => now.filter((one) => one.id !== id));
+    return <Caught key={id} broken={(wrong, again) => <Dialog title="This did not open" onClose={close}><Broken wrong={wrong} again={again} /></Dialog>}>{draw(close)}</Caught>;
+  });
 }
 
 /** Lets a finger pull the panel down from anywhere on it. What is inside

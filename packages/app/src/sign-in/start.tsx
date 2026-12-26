@@ -2,7 +2,7 @@
 // whoever was here last, with what this device has.
 
 import { type AboutServer, isOut, Unreachable, type Wire } from '@node-black/client';
-import { type Host, keepColors, keptColors, Loading, PLAIN, Ui } from '@node-black/ui';
+import { Broken, Caught, type Host, keepColors, keptColors, Loading, PLAIN, Ui } from '@node-black/ui';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { App, type AppProps } from '../app.tsx';
 import { go, replace, toPath, useRoute } from '../route.ts';
@@ -38,7 +38,10 @@ type StartProps = Omit<AppProps, 'me' | 'onSignedOut'> & {
   linkWire?: (link: string) => Wire;
 };
 
-export function Start({ linkWire, ...props }: StartProps) {
+/** Around everything, for what breaks outside of a page. */
+export const Start = (props: StartProps) => <Caught broken={(wrong, again) => <Broken wrong={wrong} again={again} />}><Whoever {...props} /></Caught>;
+
+function Whoever({ linkWire, ...props }: StartProps) {
   const open = readOpen(useRoute());
   const link = open?.link;
   const wire = useMemo(() => (link === undefined ? undefined : linkWire?.(link)), [link, linkWire]);

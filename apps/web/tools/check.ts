@@ -5,6 +5,7 @@
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 import { ALONE } from './check-alone.ts';
+import { BROKEN } from './check-broken.ts';
 import { CALENDAR } from './check-calendar.ts';
 import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
@@ -25,6 +26,7 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
+import { FRAME } from './check-frame.ts';
 import { USER } from './check-user.ts';
 import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
@@ -710,5 +712,7 @@ const ALL = [
   SIGN_IN,
   COLORS,
   SIDE,
+  BROKEN,
+  FRAME,
 ];
 await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

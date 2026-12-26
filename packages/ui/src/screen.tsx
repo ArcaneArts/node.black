@@ -6,7 +6,7 @@ import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
 import { useEntrance } from './enter.ts';
 import { useBack } from './host.tsx';
-import { useUnder } from './lines.ts';
+import { useBar, useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Count, Faces, type Lead, LeadMark } from './marks.tsx';
 import { PathBar, type PathPart, type Suggest } from './path.tsx';
@@ -142,10 +142,11 @@ export function Screen<T = void>(props: {
   useOffer(acts, on as T, name);
   useTitle(name);
   const bar = useRef<HTMLElement>(null);
+  useBar(bar, scroller, room === 'full');
   useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
-  const pulled = usePull(scroller, first && room !== 'full' ? (pull ?? alone.again) : undefined);
-  useAside(scroller, first ? aside : undefined);
+  const pulled = usePull(scroller, bar, first && room !== 'full' ? (pull ?? alone.again) : undefined);
+  useAside(scroller, bar, first ? aside : undefined);
   const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
   const showsPanel = panel && isOpen && roomy;
   const PanelIcon = panel?.icon ?? PanelRight;
@@ -170,22 +171,22 @@ export function Screen<T = void>(props: {
     <div className="nb-screen" ref={useEntrance()} data-room={room} data-beside={showsPanel || undefined}>
       <div className="nb-screen-main" {...menu}>
         {pulled}
+        <header className="nb-bar" ref={bar}>
+          <div className="nb-feather" aria-hidden><i /><i /><i /></div>
+          {back && (
+            <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to)} aria-label={alone && !alone.own ? 'Back' : `Back to ${back.name}`}><ArrowLeft size={18} /></a>
+          )}
+          {lead && <LeadMark lead={lead} />}
+          {path && title === undefined ? <PathBar path={path} {...(suggest && { suggest })} /> : <h1 className="nb-title" title={name.length > 40 ? name : undefined}>{name}</h1>}
+          <div className="nb-bar-does">
+            {who && <button type="button" className="nb-who" aria-label="Who has access" onClick={who.onPress}><Faces who={who.ids} here={who.here ?? []} /></button>}
+            {acts.length > 0 && <ActMenu acts={acts} on={on as T} about={name} />}
+            {tools}
+            {!inFoot && button}
+            {first ? <Corner of={alone} /> : main}
+          </div>
+        </header>
         <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' && (!alone || first) ? 74 : 0} ref={scroller}>
-          <header className="nb-bar" ref={bar}>
-            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
-            {back && (
-              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to)} aria-label={alone && !alone.own ? 'Back' : `Back to ${back.name}`}><ArrowLeft size={18} /></a>
-            )}
-            {lead && <LeadMark lead={lead} />}
-            {path && title === undefined ? <PathBar path={path} {...(suggest && { suggest })} /> : <h1 className="nb-title" title={name.length > 40 ? name : undefined}>{name}</h1>}
-            <div className="nb-bar-does">
-              {who && <button type="button" className="nb-who" aria-label="Who has access" onClick={who.onPress}><Faces who={who.ids} here={who.here ?? []} /></button>}
-              {acts.length > 0 && <ActMenu acts={acts} on={on as T} about={name} />}
-              {tools}
-              {!inFoot && button}
-              {first ? <Corner of={alone} /> : main}
-            </div>
-          </header>
           {strip}
           {children}
         </div>
@@ -245,12 +246,14 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   const open = children !== null && children !== undefined && children !== false;
   const top = useRef<HTMLElement>(null);
   const enters = useEntrance();
+  const bar = useRef<HTMLElement>(null);
   // What is chosen is a screen, and names the tab itself.
   useTitle(open ? null : (title ?? null));
+  useBar(bar, top);
   useUnder(top, label);
   const alone = useAlone(open);
   const first = alone?.first === true;
-  const pulled = usePull(top, first ? (pull ?? alone.again) : undefined);
+  const pulled = usePull(top, bar, first ? (pull ?? alone.again) : undefined);
   if (title === undefined) {
     return (
       <div className="nb-split" data-open={open || undefined}>
@@ -265,12 +268,12 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
     <div className="nb-split" ref={enters} data-whole data-open={open || undefined}>
       <div className="nb-split-side">
         {pulled}
+        <header className="nb-bar" ref={bar}>
+          <div className="nb-feather" aria-hidden><i /><i /><i /></div>
+          <Title className="nb-title">{title}</Title>
+          {(tools || main || first) && <div className="nb-bar-does">{tools}{first ? <Corner of={alone} /> : main}</div>}
+        </header>
         <section ref={top} className="nb-split-list nb-scroll" aria-label={label} data-scroll data-head="64">
-          <header className="nb-bar">
-            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
-            <Title className="nb-title">{title}</Title>
-            {(tools || main || first) && <div className="nb-bar-does">{tools}{first ? <Corner of={alone} /> : main}</div>}
-          </header>
           {list}
         </section>
         {first && main && <div className="nb-float">{main}</div>}

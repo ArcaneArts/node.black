@@ -3,7 +3,7 @@
 
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
+import { Broken, Caught, type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
@@ -129,7 +129,13 @@ function Whole(around: Around) {
   const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
   if (!own) return <Window {...around} />;
   const Own = load(own);
-  return <Own />;
+  return <Safe><Own /></Safe>;
+}
+
+/** Around a page. One that breaks says so, and going somewhere else works. */
+function Safe({ children }: { children: ReactNode }) {
+  useRoute();
+  return <Caught on={location.pathname} broken={(wrong, again) => <Broken wrong={wrong} again={again} />}>{children}</Caught>;
 }
 
 function Window({ titlebar, onWaiting }: Around) {
@@ -187,7 +193,7 @@ function Window({ titlebar, onWaiting }: Around) {
 
   return (
     <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
-      <Suspense fallback={<Loading />}><Page /></Suspense>
+      <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
