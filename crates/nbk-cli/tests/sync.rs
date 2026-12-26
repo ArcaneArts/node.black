@@ -321,6 +321,52 @@ fn a_computer_that_is_cut_off_stops_and_leaves_your_files() {
     );
 }
 
+/// Sam signs in to another avatar, and somebody else to this one. The laptop of Sam is
+/// out like a browser of theirs, and gets nothing of what comes after them.
+#[test]
+fn a_computer_stops_when_its_person_leaves_the_avatar() {
+    let server = Server::start();
+    let mut mac = Computer::new("Sam's Mac", &server);
+    mac.write("plan.md", "one");
+    mac.once(&server);
+    mac.start(&server);
+    // Somebody has to run everything after that.
+    let dana = server.ok("/v1/add_avatar", json!({ "name": "Dana" }));
+    let invite = json!({ "user": dana["id"] });
+    let code = server.ok("/v1/invite", invite)["code"].clone();
+    let dana = common::let_in(&server.address, code.as_str().unwrap());
+    let share = json!({ "ref": "/", "user": "dana", "level": "admin" });
+    server.ok("/v1/share", share);
+    server.ok("/v1/add_avatar", json!({ "name": "Next" }));
+    let me = server.ok("/v1/me", json!({}))["user"]["id"].clone();
+    let to = json!({ "way": "person", "to": "next" });
+    server.ok("/v1/take_way_in", to);
+
+    let mut child = mac.runs.take().unwrap();
+    wait_until("it stopped", || child.try_wait().unwrap().is_some());
+    let mut said = String::new();
+    let mut from = child.stderr.take().unwrap();
+    from.read_to_string(&mut said).unwrap();
+    assert!(said.contains("cut off"), "{said}");
+
+    let danas = Server {
+        child: Command::new("true").spawn().unwrap(),
+        address: server.address.clone(),
+        key: dana["key"].as_str().unwrap().to_owned(),
+        codes: Default::default(),
+        _folder: tempfile::tempdir().unwrap(),
+    };
+    let code = danas.ok("/v1/invite", json!({ "user": me }))["code"].clone();
+    common::let_in(&server.address, code.as_str().unwrap());
+    let secret = json!({ "in": "/Work", "name": "secret.md", "text": "not for Sam" });
+    danas.ok("/v1/create", secret);
+    let again = mac.command(&server).arg("--once").output().unwrap();
+    assert!(!again.status.success());
+    let said = String::from_utf8_lossy(&again.stderr);
+    assert!(said.contains("cut off"), "{said}");
+    assert_eq!(mac.all().len(), 1, "{:?}", mac.all());
+}
+
 #[test]
 fn it_says_what_is_wrong() {
     let server = Server::start();

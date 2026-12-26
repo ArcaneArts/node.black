@@ -176,7 +176,7 @@ function Account({ page, node, onConnect }: { page: AccountPage; node: Entry; on
       ))}
       {(free || one) && (
         <ActRow>
-          {loose && one && <Act do={{ label: `Keep only ${least.length < 3 ? nameOf(least) : `the ${least.length} folders it used`}`, not, does: () => {
+          {loose && one && <Act do={{ label: `Keep only ${nameOf(least).length < 30 && least.length < 3 ? nameOf(least) : least.length === 1 ? 'the folder it used' : `the ${least.length} folders it used`}`, not, does: () => {
             const before = one.limits.only;
             const it = act('set_connection', { id: one.id, only: least.map((id) => refOf(id)) });
             say(`${one.name} keeps only what it used`, () => { it.done.then(() => act('set_connection', { id: one.id, only: before?.map((id) => refOf(id)) ?? null }), () => {}); });
