@@ -23,6 +23,7 @@ export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './t
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';
 export { Board, type Card, type Lane } from './board.tsx';
+export { Broken, Caught } from './broken.tsx';
 export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
 export { Printed } from './printed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';

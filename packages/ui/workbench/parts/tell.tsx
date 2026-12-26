@@ -1,5 +1,5 @@
 import { FileText, Plus } from 'lucide-react';
-import { Act, ActRow, Codes, Form, Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Scan, Strip } from '../../src/index.ts';
+import { Act, ActRow, Broken, Caught, Codes, Form, Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Scan, Strip } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { ago } from '../sample.tsx';
 
@@ -19,6 +19,8 @@ export const TELL: Specimen[] = [
   { of: 'Codes', state: 'to keep', draw: () => <Codes codes={['K7QF-93MD-XWPT-2HVA', '8RTC-0N5E-JQ4B-YS6G', 'M3ZD-V1KA-7T9P-E0WH', '5CXR-GQ82-NB6J-F4TY']} file="codes.txt" about="Codes for files.example.org" /> },
   { of: 'NoAccess', state: 'who decides', draw: () => <NoAccess name="legal" admins={['dana']} onAsk={() => {}} /> },
   { of: 'NotHere', state: 'offline, never opened', draw: () => <NotHere name="roof plan.png" /> },
+  { of: 'Broken', state: 'a page', draw: () => <Broken wrong={new Error('broken')} again={() => {}} /> },
+  { of: 'Caught', state: 'nothing wrong', draw: () => <Caught broken={() => null}><Loading as="side" /></Caught> },
   { of: 'Loading', state: 'rows', draw: () => <Loading /> },
   { of: 'Loading', state: 'a page', draw: () => <Loading as="page" /> },
   { of: 'Loading', state: 'pictures', draw: () => <Loading as="pictures" /> },
