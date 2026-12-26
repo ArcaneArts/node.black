@@ -361,7 +361,15 @@ impl World {
         }
         if let Some(could) = self.readers.get(what).filter(|_| self.is_older) {
             let new = self.readers_of(node);
-            let new: Vec<_> = new.difference(could).filter(|one| *one != by).collect();
+            // Only those who are in again because of that. For everybody else it is as always:
+            // two folders with one name become one, and a move can be taken back.
+            let way = self.way(node);
+            let is_back = |user: &UserId| {
+                let mut at = way.iter().map(|up| (user.clone(), up.clone()));
+                at.any(|at| self.back_in.contains_key(&at))
+            };
+            let new = new.difference(could).filter(|one| *one != by);
+            let new: Vec<_> = new.filter(|one| is_back(one)).collect();
             if !new.is_empty() {
                 let way = self.way(node);
                 let leak = format!("{new:?} can read {what} in {way:?}, and could not before");

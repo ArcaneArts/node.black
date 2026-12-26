@@ -39,7 +39,7 @@ const MOST: usize = 200;
 
 /// Notes that what the server said so far is from before it was put back: all of
 /// it, or only what is not in the changes yet that we heard of.
-pub(crate) fn start_over(tx: &Tx<'_>, all_of_it: bool, held: bool) -> Result<()> {
+pub(crate) fn start_over(tx: &Tx<'_>, here: &Here, all_of_it: bool, held: bool) -> Result<()> {
     // Of what is closed to us there is only a name. What we were about to make may be
     // there without us knowing, with something in it.
     let sql = "UPDATE nodes SET before = 1
@@ -56,6 +56,11 @@ pub(crate) fn start_over(tx: &Tx<'_>, all_of_it: bool, held: bool) -> Result<()>
         about::set_held(tx, true)?;
     }
     run(tx, "UPDATE waiting SET before = 1", &[])?;
+    let sql = "SELECT DISTINCT node FROM records_before JOIN nodes ON nodes.id = node
+               WHERE nodes.before = 1";
+    for id in all(tx, sql, &[], |r| crate::db::id(r, 0))? {
+        keep_the_newer(tx, here, &id)?;
+    }
     let sql = "INSERT OR IGNORE INTO records_before (node, kind, id, fields)
                SELECT node, records.kind, records.id, iif(same, fields, records.told) AS had
                FROM records JOIN nodes ON nodes.id = records.node
@@ -516,6 +521,44 @@ fn take_records(tx: &Tx<'_>, node: &NodeId) -> Result<Vec<Had>> {
     Ok(had)
 }
 
+/// The server was put back once more, and records from before the last time were not
+/// compared yet. What it told us of them since is newer, and may be only here now. So
+/// that is kept, and what was different before is in the list of notes.
+fn keep_the_newer(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
+    let Some(node) = find(tx, id)? else {
+        return Ok(());
+    };
+    let kind = records::kind_of(tx, &node)?;
+    let mut different = Vec::new();
+    for (of, record, had) in take_records(tx, id)? {
+        if let Some(now) = records::told(tx, id, &of, &record)? {
+            different.extend(changed_since(kind.as_ref(), &of, &record, had, now));
+            continue;
+        }
+        let sql = "INSERT INTO records_before (node, kind, id, fields) VALUES (?1, ?2, ?3, ?4)";
+        let had = serde_json::to_string(&had)?;
+        run(tx, sql, &[&id.as_str(), &of, &record, &had])?;
+    }
+    note_records(tx, here, &node, different)
+}
+
+/// What a record had before and does not have now, as a change that would bring it back.
+fn changed_since(
+    shape: Option<&Kind>,
+    of: &str,
+    record: &str,
+    had: Fields,
+    now: Fields,
+) -> Option<Change> {
+    let now = settable(shape, of, now);
+    let fields: Fields = settable(shape, of, had)
+        .into_iter()
+        .filter(|(field, value)| now.get(field) != Some(value))
+        .collect();
+    let (kind, id) = (of.to_owned(), record.to_owned());
+    (!fields.is_empty()).then_some(Change::Patch(Record { kind, id, fields }))
+}
+
 /// Compares the records from before with what the server has, now that all of it
 /// is here. `removed` are the ones that somebody removed since.
 pub(crate) fn compare(
@@ -533,15 +576,7 @@ pub(crate) fn compare(
         let had = settable(kind.as_ref(), &of, had);
         match records::told(tx, id, &of, &record)? {
             Some(now) => {
-                let now = settable(kind.as_ref(), &of, now);
-                let fields: Fields = had
-                    .into_iter()
-                    .filter(|(field, value)| now.get(field) != Some(value))
-                    .collect();
-                if !fields.is_empty() {
-                    let (kind, id) = (of, record);
-                    different.push(Change::Patch(Record { kind, id, fields }));
-                }
+                different.extend(changed_since(kind.as_ref(), &of, &record, had, now));
             }
             // We do not know what the one was that somebody removed.
             None if removed.contains(&(of.clone(), record.clone())) => {

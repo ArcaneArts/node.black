@@ -684,6 +684,43 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }
 
+/// Sam renames a file on the phone, and the answer gets lost. By the time that it is sent
+/// again, the file is in a folder that is closed to Sam. The server only repeats what it
+/// said at first, and the phone does not go on showing the file because of that.
+#[test]
+fn an_answer_from_before_opens_nothing() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    assert_eq!(desk.names(PHONE, &id(TOP)), ["plan.md"]);
+    desk.settle();
+    desk.on(PHONE).line.plug(false);
+    let to = |to: Option<&NodeId>, name: Option<&str>| op::Move {
+        r#ref: plan.clone().into(),
+        to: to.map(|to| to.clone().into()),
+        name: name.map(Into::into),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(PHONE, to(None, Some("new.md"))).unwrap();
+    desk.on(PHONE).line.plug(true);
+    desk.device(PHONE).nudge();
+    // The phone hears that there is nothing new, and a moment later there is.
+    desk.on(PHONE).step().unwrap();
+    let work = desk.folder(MAC, &id(TOP), "work");
+    desk.do_it(MAC, to(Some(&work), None)).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(PHONE).line.breaks_in(0, true);
+    desk.on(PHONE).step().unwrap();
+    desk.world().limit(&work, true);
+    desk.on(PHONE).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    assert!(desk.text(PHONE, "/work/new.md").is_err());
+    let known = |c: &_| crate::nodes::find(c, &plan);
+    assert_eq!(desk.device(PHONE).it.db.read(known).unwrap(), None);
+}
+
 /// Somebody threw a folder away before their device had looked into it. That means
 /// everything in it, seen or not. Only after the server was put back is it different,
 /// see `what_is_new_in_a_folder_that_was_never_opened_is_not_thrown_away`.

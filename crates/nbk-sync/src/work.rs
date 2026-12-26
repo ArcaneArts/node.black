@@ -47,8 +47,9 @@ impl Inner {
             let page = ask(server, changes, None)?;
             if page.restored && !broken!("does not notice that the server was put back") {
                 let forgot = self.forgot_who_lost_access()?;
+                let here = self.here();
                 self.note(|tx| {
-                    older::start_over(tx, true, forgot)?;
+                    older::start_over(tx, &here, true, forgot)?;
                     about::set_started(tx, &page.started)?;
                     // Nobody tells us what happened up to here since it was put back.
                     if !broken!("takes it that nobody lost access since") {
@@ -69,7 +70,7 @@ impl Inner {
                     && !broken!("does not doubt what it heard a moment ago")
                 {
                     // It knows everything that it told us about access.
-                    older::start_over(tx, false, false)?;
+                    older::start_over(tx, &here, false, false)?;
                 }
                 about::set_started(tx, &page.started)?;
                 if !page.more {

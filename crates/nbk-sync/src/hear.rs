@@ -150,6 +150,13 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
         return Ok(());
     }
     break_circle(tx, here, &id)?;
+    if closed {
+        // The server never says that something we can open is in there. Whatever we take to
+        // be, we know from an answer that is older than this.
+        for child in nodes::told_children(tx, &id)? {
+            nodes::todo(tx, "check", &child)?;
+        }
+    }
     if trashed && !was_trashed && older::has_records(tx, &id)? {
         older::keep_records(tx, here, &id)?;
     }

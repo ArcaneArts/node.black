@@ -924,6 +924,52 @@ fn folders_that_changed_places_are_as_the_server_has_them() {
     });
 }
 
+/// The server is put back twice, and the Mac does not get to compare anything in
+/// between. An event that somebody changed after the first time is only on the Mac then.
+#[test]
+fn what_came_between_two_restores_is_kept() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let calendar = desk.calendar(MAC, "team.cal");
+        desk.merge(MAC, &calendar, vec![event("e1", "one")]);
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.file(MAC, &id(TOP), "later.md", "so there is a later change");
+        desk.settle();
+        desk.on(DANA).line.plug(false);
+        desk.on(PHONE).line.plug(false);
+        desk.world().put_back(backup.clone(), skips);
+        desk.web(op::Merge {
+            r#ref: calendar.clone().into(),
+            base: 0,
+            mine: None,
+            changes: vec![event("e1", "two")],
+            at: None,
+        });
+        // The Mac hears of the restore and of the change, and no more than that.
+        desk.device(MAC).nudge();
+        let title = |desk: &mut Desk| {
+            let read = |c: &_| crate::records::told(c, &calendar, "event", "e1");
+            let told = desk.device(MAC).it.db.read(read).unwrap().unwrap();
+            told["title"].as_str().unwrap().to_owned()
+        };
+        for _ in 0..30 {
+            if title(&mut desk) == "one" {
+                desk.on(MAC).step().unwrap();
+            }
+        }
+        assert_eq!(title(&mut desk), "two");
+        desk.world().put_back(backup, skips);
+        for who in [DANA, PHONE] {
+            desk.on(who).line.plug(true);
+        }
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "one");
+        let notes = format!("{:?}", desk.notes(MAC));
+        assert!(notes.contains("two"), "{notes}");
+    });
+}
+
 /// Dana gave an event another title. The server was put back and lost the event, and it
 /// was there again before Dana's device may send anything, with another place by Sam.
 /// Dana never touched the place.
