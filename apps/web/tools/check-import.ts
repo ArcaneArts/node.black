@@ -29,7 +29,9 @@ const page = await (await browser.newContext({ viewport: { width: 1300, height: 
 page.setDefaultTimeout(30_000);
 await comeInAs(page, links, 'dana');
 page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|^WebSocket connection/.test(m.text()) && wrong.push(m.text()));
-page.on('pageerror', (e) => wrong.push(e.message));
+// WebKit says these when a page is left while something loads, and when a letter
+// finds its height in two steps.
+page.on('pageerror', (e) => !/^Load failed|^ResizeObserver loop/.test(e.message) && wrong.push(e.message));
 
 /** What is on the screen now, on a computer and a phone, light and dark. */
 async function show(id: string): Promise<void> {
@@ -207,10 +209,9 @@ try {
   await step('IMP-75', async () => {
     await at(`${GOOGLE}/Google Photos`);
     await page.getByText(/^A week at the harbor/).first().dblclick();
-    await row('jetty.jpg').waitFor();
-    // As a picture, and with its day, although it is only a link.
-    await row('jetty.jpg').locator('img').waitFor();
-    await says('4 Jul 2024');
+    // As a picture, although it is only a link. So the folder opens as a gallery.
+    await page.locator('main img[src*="small.jpg"]').first().waitFor();
+    await says('jetty.jpg');
     await show('IMP-75');
   });
   await step('IMP-76', async () => {

@@ -321,14 +321,21 @@ async fn mailbox(
     let who = work.cx.caller.user.clone();
     let brought = message::id("b", &[who.as_deref().unwrap_or_default(), source]);
     let (mut added, mut known) = (0_i64, 0_i64);
-    for (mut message, bytes, was, thread) in found {
+    let (mut fresh, mut letters) = (Vec::with_capacity(found.len()), Vec::new());
+    let mut seen = BTreeSet::new();
+    for (message, bytes, was, thread) in found {
         // Also if it is in there twice.
-        if work.find("message", &message.id).await?.is_some() {
+        let there = work.find("message", &message.id).await?.is_some();
+        if there || !seen.insert(message.id.clone()) {
             known += 1;
             continue;
         }
-        let blob = work.cx.put_blob("messages", bytes).await?;
-        message.set("raw", Some(blob.id));
+        fresh.push((message, was, thread));
+        letters.push(bytes);
+    }
+    let blobs = save_all(work.cx, letters).await?;
+    for ((mut message, was, thread), blob) in fresh.into_iter().zip(blobs) {
+        message.set("raw", Some(blob));
         message.set("brought", Some(brought.as_str()));
         match google {
             true => message.set("folders", Some(json!(was.folders))),
@@ -365,6 +372,32 @@ async fn mailbox(
     }
     work.out.reply = json!({ "added": added, "known": known, "left_out": left_out });
     Ok(())
+}
+
+/// Saves many letters, and gives their blobs in the same order. Each has to wait until
+/// the disk says that it is safe, and a disk says that of many as quickly as of one.
+async fn save_all(cx: &Cx, letters: Vec<Vec<u8>>) -> Result<Vec<String>> {
+    const AT_ONCE: usize = 24;
+    let broken = |e: tokio::task::JoinError| Error::broken(e.to_string());
+    let mut out = vec![String::new(); letters.len()];
+    let mut going = tokio::task::JoinSet::new();
+    let mut letters = letters.into_iter().enumerate();
+    loop {
+        while going.len() < AT_ONCE
+            && let Some((n, bytes)) = letters.next()
+        {
+            let (cx, here) = (cx.clone(), tokio::runtime::Handle::current());
+            // Not on the threads that answer everybody else.
+            going.spawn_blocking(move || (n, here.block_on(cx.put_blob("messages", bytes))));
+        }
+        match going.join_next().await {
+            None => return Ok(out),
+            Some(done) => {
+                let (n, blob) = done.map_err(broken)?;
+                out[n] = blob?.id;
+            }
+        }
+    }
 }
 
 fn is_from_google(all: &[(Option<Letter>, Vec<u8>)]) -> bool {
