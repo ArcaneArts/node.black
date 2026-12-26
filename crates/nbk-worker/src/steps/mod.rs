@@ -411,7 +411,9 @@ impl Shop {
     /// Waits a moment. Only the one that has the pipe hears that all of it has to end,
     /// and tells the others.
     fn moment(&self, until: Option<&Until>) {
-        if let (Some(until), None) = (until, *hold(&self.stop)) {
+        // Asked first, because the lock must not be held in there.
+        let goes_on = self.stopped().is_none();
+        if let Some(until) = until.filter(|_| goes_on) {
             if let Some(why) = until.wait() {
                 let left = match why {
                     Stop::Now => Duration::ZERO,

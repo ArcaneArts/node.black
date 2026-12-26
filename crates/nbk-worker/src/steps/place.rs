@@ -116,6 +116,7 @@ impl Place {
     /// Writes files where steps find them. Everybody in there can change them.
     pub fn write(&self, all: &[(String, Vec<u8>)]) -> Result<()> {
         match self {
+            _ if all.is_empty() => Ok(()),
             Self::Here(here) => {
                 for (path, bytes) in all {
                     let mut file = std::fs::OpenOptions::new();
