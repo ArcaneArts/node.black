@@ -136,13 +136,16 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     }
     case 'customize': {
       const { ref, color, emoji, picture } = all.input;
+      // Until the server has it, nobody gets it from there. Whoever asked too early would
+      // take it for a picture that is gone.
+      if (picture) return undefined;
       const id = at(ref);
       return only((_, __, answer) => entries(answer, (entry) => {
         if (entry.ref !== `node:${id}` || entry.level === null) return entry;
         const look = { color: null, emoji: null, picture: null, ...entry.look };
         if (color) look.color = color.saturation > 0 ? color : null;
         if (typeof emoji === 'string') Object.assign(look, { emoji: emoji || null, ...(emoji && { picture: null }) });
-        if (typeof picture === 'string') Object.assign(look, { picture: picture || null, ...(picture && { emoji: null }) });
+        if (picture === '') look.picture = null;
         return { ...entry, look: look.color || look.emoji || look.picture ? look : null };
       }));
     }
