@@ -18,6 +18,7 @@ mod log;
 mod rules;
 mod run;
 mod settings;
+mod steps;
 
 pub use dial::address;
 pub use facts::facts;

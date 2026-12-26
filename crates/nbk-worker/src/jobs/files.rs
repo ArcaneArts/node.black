@@ -40,6 +40,27 @@ pub(crate) fn open(folder: &Path, path: &str) -> io::Result<File> {
     }
 }
 
+/// Every ordinary file below a folder, by its path from there. No link is followed.
+pub(crate) fn all_below(folder: &Path) -> Vec<String> {
+    let (mut out, mut left) = (Vec::new(), vec![PathBuf::new()]);
+    while let Some(next) = left.pop() {
+        let inside = std::fs::read_dir(folder.join(&next));
+        for one in inside.into_iter().flatten().flatten() {
+            let path = next.join(one.file_name());
+            match one.file_type() {
+                Ok(kind) if kind.is_dir() => left.push(path),
+                Ok(kind) if kind.is_file() => {
+                    let name = path.to_str().map(str::to_owned);
+                    out.extend(name.map(|name| name.replace(std::path::MAIN_SEPARATOR, "/")));
+                }
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Every ordinary file at a path or below it, sorted. Links are left out.
 pub(crate) fn below(folder: &Path, path: &str) -> Vec<String> {
     let (mut out, mut left) = (Vec::new(), vec![PathBuf::from(path)]);

@@ -73,6 +73,9 @@ pub(crate) struct Wanted {
     /// What its secrets are called, whichever sort they are.
     #[serde(default)]
     pub secrets: Vec<String>,
+    /// Its way back to the node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub door: Option<nbk_driver::JobDoor>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,8 +120,8 @@ pub(crate) struct How {
 }
 
 pub(crate) struct Store {
-    conn: Mutex<Connection>,
-    folder: PathBuf,
+    pub(crate) conn: Mutex<Connection>,
+    pub(crate) folder: PathBuf,
 }
 
 fn json(value: &impl Serialize) -> Result<String> {
@@ -188,6 +191,7 @@ impl Store {
              CREATE INDEX IF NOT EXISTS turns_open ON turns (job) WHERE ended IS NULL;",
         )
         .map_err(wrong)?;
+        conn.execute_batch(crate::kept::TABLE).map_err(wrong)?;
         Ok(Self {
             conn: Mutex::new(conn),
             folder: folder.to_owned(),
@@ -202,6 +206,11 @@ impl Store {
     /// A file that goes in.
     pub fn file(&self, id: &str, number: usize) -> PathBuf {
         self.folder(id).join(format!("in-{number}"))
+    }
+
+    /// What one try said about its steps.
+    pub fn report(&self, id: &str, turn: u32) -> PathBuf {
+        self.folder(id).join(format!("report-{turn}"))
     }
 
     /// What one try printed.

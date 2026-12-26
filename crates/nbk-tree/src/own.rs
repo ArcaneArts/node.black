@@ -411,6 +411,16 @@ impl Inner {
         Ok(())
     }
 
+    /// Removes secrets that a driver has no use for any more.
+    pub fn forget_secrets(&self, by: &By, node: &NodeId, names: &[String]) -> Result<()> {
+        let by = By {
+            request: None,
+            ..by.clone()
+        };
+        let mut names = names.iter();
+        names.try_for_each(|name| self.set_secret(&by, node, name, &New::Forget))
+    }
+
     pub fn set_secret(&self, by: &By, node: &NodeId, name: &str, new: &New) -> Result<()> {
         for _ in 0..TRIES {
             let _along = self.along();

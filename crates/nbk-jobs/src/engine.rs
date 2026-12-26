@@ -442,7 +442,12 @@ impl Inner {
                 continue;
             };
             let turns = self.store.turns(&job.id)?;
+            let last = turns.last().map_or(0, |turn| turn.turn);
+            let report = std::fs::read(self.store.report(&job.id, last)).ok();
+            let (left, files) = self.left_by(&job.id)?;
             let over = nbk_driver::JobOver {
+                report: report.and_then(|text| serde_json::from_slice(&text).ok()),
+                left,
                 id: job.id.clone(),
                 state: match job.state {
                     State::Done => nbk_driver::JobState::Done,
@@ -455,7 +460,10 @@ impl Inner {
                 began: turns.first().map(|turn| turn.began),
                 ended: job.ended.unwrap_or(job.asked),
             };
-            match self.tree().job_over(&job.node, &runner, &over).await {
+            let told = self
+                .tree()
+                .job_over(&job.node, &runner, &over, &job.wanted.who, files);
+            match told.await {
                 // It is gone, or it has no such runner any more.
                 Ok(()) | Err(Error::NotFound { .. } | Error::Unsupported { .. }) => {
                     self.store.told(&job.id)?;
@@ -493,6 +501,8 @@ impl Inner {
 
     /// Removes what is old, and what belonged to a node that is gone.
     async fn tidy(&self) -> Result<()> {
+        self.drop_old_files()?;
+        self.drop_files_of_nobody().await?;
         for id in self.store.old_ones(self.now() - KEPT, MOST)? {
             self.store.forget(&id)?;
         }

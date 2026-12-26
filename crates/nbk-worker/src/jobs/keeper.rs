@@ -79,6 +79,33 @@ pub(crate) enum How {
         /// Who to run it as, if this program is root.
         user: Option<(u32, u32)>,
     },
+    /// Steps, one after the other. What they are is among the files of the job.
+    Steps(Box<Steps>),
+}
+
+/// What steps need to know about this computer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Steps {
+    /// `docker` or `podman`, if they may use one. Empty otherwise.
+    pub program: String,
+    /// What the containers of this job are called.
+    pub name: String,
+    /// Whose they are.
+    pub label: String,
+    pub cores: u32,
+    pub memory: Option<u64>,
+    /// Whether whoever started this may run something on the computer itself.
+    pub commands: bool,
+    /// The folder nobody gets to see.
+    pub hide: Option<PathBuf>,
+    pub user: Option<(u32, u32)>,
+    pub secrets: BTreeMap<String, String>,
+    /// The way back to the server: the port, and the key.
+    pub door: Option<(u16, String)>,
+    /// The address of this computer from inside a container.
+    pub gateway: String,
+    /// What this computer is called.
+    pub computer: String,
 }
 
 fn never(why: impl Into<String>) -> Ended {
@@ -102,8 +129,8 @@ fn with(status: ExitStatus) -> Ended {
 }
 
 /// Why something has to end before it is done.
-#[derive(PartialEq)]
-enum Stop {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Stop {
     /// Whoever started the keeper let go of it.
     LetGo,
     /// They said that there is no time to lose.
@@ -112,14 +139,14 @@ enum Stop {
 }
 
 /// The pipe to whoever started this, and the clock.
-struct Until {
+pub(crate) struct Until {
     pipe: Receiver<()>,
-    end: Instant,
+    pub(crate) end: Instant,
 }
 
 impl Until {
     /// Waits a moment. An answer if it has to end.
-    fn wait(&self) -> Option<Stop> {
+    pub(crate) fn wait(&self) -> Option<Stop> {
         if Instant::now() >= self.end {
             return Some(Stop::TooLong);
         }
@@ -230,6 +257,7 @@ fn keep() -> Result<()> {
     let ended = match &task.how {
         How::Command { args, hide, user } => command(&task, args, hide.as_deref(), *user, &until),
         How::Container { .. } => container(&task, &until),
+        How::Steps(steps) => crate::steps::run(&task, steps, &until),
     };
     let text = serde_json::to_vec(&ended).map_err(|e| e.to_string())?;
     // Whole or not at all, because whoever reads it believes it.
@@ -256,7 +284,7 @@ fn start_with(command: &mut Command, stdin: Stdio) -> std::io::Result<Child> {
 
 /// Ends everything in the group of a process.
 #[cfg(unix)]
-fn end_group(child: &Child, gently: bool) {
+pub(crate) fn end_group(child: &Child, gently: bool) {
     use rustix::process::{Pid, Signal, kill_process_group};
     let signal = if gently { Signal::TERM } else { Signal::KILL };
     if let Some(pid) = Pid::from_raw(child.id() as i32) {
@@ -265,7 +293,7 @@ fn end_group(child: &Child, gently: bool) {
 }
 
 #[cfg(not(unix))]
-fn end_group(child: &Child, _gently: bool) {
+pub(crate) fn end_group(child: &Child, _gently: bool) {
     let mut kill = Command::new("taskkill");
     kill.args(["/T", "/F", "/PID", &child.id().to_string()]);
     let _ = kill.stdout(Stdio::null()).stderr(Stdio::null()).status();
@@ -334,6 +362,43 @@ fn command(
     until: &Until,
 ) -> Ended {
     let work = task.folder.join(WORK);
+    let Prepared { mut command, says } = match prepared(args, &task.env, hide, user, &work) {
+        Ok(ready) => ready,
+        Err(why) => return never(why),
+    };
+    command.current_dir(&work);
+    let mut child = match start_with(&mut command, Stdio::piped()) {
+        Ok(child) => child,
+        Err(e) => return never(format!("a command cannot be started: {e}")),
+    };
+    if let Some(mut pipe) = child.stdin.take() {
+        // If it is gone already, it says why at its end.
+        let _ = pipe.write_all(&says);
+    }
+    let _ = std::fs::write(task.folder.join(GROUP), child.id().to_string());
+    match follow(&mut child, until) {
+        Ok(status) => with(status),
+        Err(stop) => stopped(&stop, task.limit),
+    }
+}
+
+/// A command that is ready to start, and what it has to be told first.
+pub(crate) struct Prepared {
+    pub command: Command,
+    pub says: Vec<u8>,
+}
+
+/// Gets a command ready that cannot see the folder `hide`. Nothing that somebody chose,
+/// neither its environment nor its arguments, reaches anything before it is the command.
+/// `home` is where it is at home if it runs as somebody else.
+pub(crate) fn prepared(
+    args: &[String],
+    env: &BTreeMap<String, String>,
+    hide: Option<&Path>,
+    user: Option<(u32, u32)>,
+    home: &Path,
+) -> Result<Prepared> {
+    let more = env;
     let ours: BTreeMap<String, String> = PASSED
         .iter()
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
@@ -346,25 +411,20 @@ fn command(
         }
         // Whoever that is has no home here, and is not us.
         Some(_) => {
-            env.insert("HOME".to_owned(), work.display().to_string());
+            env.insert("HOME".to_owned(), home.display().to_string());
             env.retain(|name, _| name != "USER" && name != "LOGNAME");
         }
     }
-    env.extend(task.env.clone());
+    env.extend(more.clone());
     // This program once more, which becomes the command at the very end.
-    let program = match std::env::current_exe() {
-        Ok(program) => program.display().to_string(),
-        Err(e) => return never(format!("this program: {e}")),
-    };
+    let program = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
+    let program = program.display().to_string();
     let launcher = [program, LAUNCH.to_owned()];
     let (mut command, hide) = match hide {
         None => (plain(&launcher), None),
-        Some(hide) => match hiding(hide, &launcher) {
-            Ok(command) => command,
-            Err(why) => return never(why),
-        },
+        Some(hide) => hiding(hide, &launcher)?,
     };
-    command.current_dir(&work).env_clear().envs(ours);
+    command.env_clear().envs(ours);
     #[cfg(unix)]
     if let Some((user, group)) = user {
         use std::os::unix::process::CommandExt;
@@ -375,23 +435,8 @@ fn command(
         env,
         hide,
     };
-    let text = match serde_json::to_vec(&launch) {
-        Ok(text) => text,
-        Err(e) => return never(e.to_string()),
-    };
-    let mut child = match start_with(&mut command, Stdio::piped()) {
-        Ok(child) => child,
-        Err(e) => return never(format!("a command cannot be started: {e}")),
-    };
-    if let Some(mut pipe) = child.stdin.take() {
-        // If it is gone already, it says why at its end.
-        let _ = pipe.write_all(&text);
-    }
-    let _ = std::fs::write(task.folder.join(GROUP), child.id().to_string());
-    match follow(&mut child, until) {
-        Ok(status) => with(status),
-        Err(stop) => stopped(&stop, task.limit),
-    }
+    let says = serde_json::to_vec(&launch).map_err(|e| e.to_string())?;
+    Ok(Prepared { command, says })
 }
 
 fn plain(args: &[String]) -> Command {
