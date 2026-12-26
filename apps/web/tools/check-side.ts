@@ -354,7 +354,7 @@ export const SIDE: Check[] = [
     async run(page) {
       await app(page, 'Calendar').click();
       await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'open');
-      same(await page.evaluate(() => document.getAnimations().length), 0, 'moving');
+      same(await page.evaluate(() => document.getAnimations().map((one) => `${one instanceof CSSTransition ? one.transitionProperty : one.id || one.constructor.name} of ${((one.effect as KeyframeEffect).target as HTMLElement).className}`)), [], 'moving');
       await app(page, 'Mail').click();
       await opens(page, 'Mail', ['mail', 'support'], 'the next one');
       same(await page.locator('.nb-fold[aria-label="Calendar"] .nb-place').count(), 0, 'closed at once');
