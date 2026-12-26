@@ -95,8 +95,9 @@ pub trait Bar: Send {
 pub trait Screens: Send + Sync {
     /// Opens all of them.
     fn open(&self) -> Result<Box<dyn Screen>>;
-    /// Shows whoever sits there a line, and a way to end it.
-    fn bar(&self, text: &str) -> Result<Box<dyn Bar>>;
+    /// Shows whoever sits there a line, and a way to end it. The row is how many are
+    /// above it, one for each person who looks.
+    fn bar(&self, text: &str, row: usize) -> Result<Box<dyn Bar>>;
 }
 
 /// The ones of this computer.
@@ -109,8 +110,8 @@ impl Screens for Own {
     }
 
     #[cfg(target_os = "linux")]
-    fn bar(&self, text: &str) -> Result<Box<dyn Bar>> {
-        Ok(Box::new(x11::Line::show(text)?))
+    fn bar(&self, text: &str, row: usize) -> Result<Box<dyn Bar>> {
+        Ok(Box::new(x11::Line::show(text, row)?))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -119,8 +120,8 @@ impl Screens for Own {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn bar(&self, text: &str) -> Result<Box<dyn Bar>> {
-        Ok(Box::new(apart::Line::show(text)?))
+    fn bar(&self, text: &str, row: usize) -> Result<Box<dyn Bar>> {
+        Ok(Box::new(apart::Line::show(text, row)?))
     }
 }
 
@@ -129,6 +130,26 @@ pub struct Desktop {
     place: Place,
     /// When whoever sits there last ended it.
     ended: Arc<Mutex<Option<Instant>>>,
+    rows: Arc<Mutex<BTreeSet<usize>>>,
+}
+
+/// The place of somebody's bar, so that none is behind another.
+struct Row(Arc<Mutex<BTreeSet<usize>>>, usize);
+
+impl Row {
+    fn free(rows: &Arc<Mutex<BTreeSet<usize>>>) -> Self {
+        let mut all = rows.lock().unwrap_or_else(PoisonError::into_inner);
+        let row = (0..).find(|row| !all.contains(row)).unwrap_or_default();
+        all.insert(row);
+        Self(rows.clone(), row)
+    }
+}
+
+impl Drop for Row {
+    fn drop(&mut self) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(&self.1);
+    }
 }
 
 /// Where somebody's look happens.
@@ -143,8 +164,9 @@ enum Place {
 /// What a look begins with.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Begin {
-    /// What the bar says.
+    /// What the bar says, and how many are above it.
     line: String,
+    row: usize,
     control: bool,
     clipboard: bool,
     still: bool,
@@ -158,6 +180,7 @@ impl Desktop {
         Self {
             place: Place::Alone(program),
             ended: Arc::default(),
+            rows: Arc::default(),
         }
     }
 
@@ -166,6 +189,7 @@ impl Desktop {
         Self {
             place: Place::Here(screens),
             ended: Arc::default(),
+            rows: Arc::default(),
         }
     }
 }
@@ -179,7 +203,7 @@ fn look(
 ) -> Option<String> {
     let open = || {
         // First, so that there is no moment in which nobody knows.
-        let bar = screens.bar(&begin.line)?;
+        let bar = screens.bar(&begin.line, begin.row)?;
         let mut screen = screens.open()?;
         let monitors = screen.monitors()?;
         if monitors.is_empty() {
@@ -503,7 +527,9 @@ impl Gives for Desktop {
             name => name.chars().take(40).collect(),
         };
         let does = if control { "controls" } else { "sees" };
+        let row = Row::free(&self.rows);
         let begin = Begin {
+            row: row.1,
             line: format!("{who} {does} this screen, over node.black"),
             control,
             clipboard,
@@ -515,16 +541,26 @@ impl Gives for Desktop {
         let (out, mut from) = mpsc::channel(1);
         let (place, ended) = (self.place.clone(), self.ended.clone());
         std::thread::spawn(move || {
+            let _row = row;
             let why = match place {
                 Place::Alone(program) => alone::look_alone(&program, &begin, told, &out),
                 Place::Here(screens) => look(&*screens, begin, &told, &out),
             };
-            if why.is_some_and(|why| why == ENDED_IT) {
-                let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
-                *ended = Some(Instant::now());
-            }
+            // Also if they hung up in the same moment.
+            note(&ended, why.as_deref());
         });
-        pass_on(stream, to, &mut from).await
+        let done = pass_on(stream, to, &mut from).await;
+        // Before they hear of it, because an app that tries again at once is quick.
+        note(&self.ended, done.as_ref().err().map(String::as_str));
+        done
+    }
+}
+
+/// From now on nobody gets the screen for a while, if whoever sits there ended it.
+fn note(ended: &Mutex<Option<Instant>>, why: Option<&str>) {
+    if why == Some(ENDED_IT) {
+        let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
+        *ended = Some(Instant::now());
     }
 }
 

@@ -20,6 +20,8 @@ pub struct State {
     pub ended: bool,
     /// What each bar that is there right now says.
     pub bars: Vec<String>,
+    /// How far down each bar was that there ever was.
+    pub rows: Vec<usize>,
     pointer: (i32, i32),
     scrolled: i32,
 }
@@ -44,8 +46,11 @@ impl Screens for StandIn {
         Ok(Box::new(self.clone()))
     }
 
-    fn bar(&self, text: &str) -> Result<Box<dyn Bar>> {
-        self.state().bars.push(text.to_owned());
+    fn bar(&self, text: &str, row: usize) -> Result<Box<dyn Bar>> {
+        let mut state = self.state();
+        state.bars.push(text.to_owned());
+        state.rows.push(row);
+        drop(state);
         Ok(Box::new(Shown(self.clone(), text.to_owned())))
     }
 }

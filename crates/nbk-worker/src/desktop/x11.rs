@@ -465,7 +465,7 @@ fn letters(text: &str, ink: u32, ground: u32) -> Picture {
 }
 
 impl Line {
-    pub(super) fn show(text: &str) -> Result<Self> {
+    pub(super) fn show(text: &str, row: usize) -> Result<Self> {
         let (line, root) = connect()?;
         let screen = line.setup().roots.iter().find(|one| one.root == root);
         let screen = screen.ok_or("this computer has no screen")?;
@@ -484,7 +484,7 @@ impl Line {
             window,
             root,
             ((all - width) / 2) as i16,
-            0,
+            (row * usize::from(HIGH + 2)).min(usize::from(screen.height_in_pixels - HIGH)) as i16,
             width,
             HIGH,
             0,
@@ -701,7 +701,20 @@ mod tests {
         soon(|| desk.copied().as_deref() == Some("from here"));
 
         // The bar is above everything, and its button ends it.
-        let mut bar = Line::show("Sam controls this screen, over node.black").unwrap();
+        let mut bar = Line::show("Sam controls this screen, over node.black", 0).unwrap();
+        // Somebody else who looks has one below it, and neither is ever empty.
+        let other = Line::show("Lee sees this screen, over node.black", 1).unwrap();
+        std::thread::sleep(ON_TOP * 2);
+        for _ in 0..20 {
+            let now = desk.picture(0).unwrap();
+            for top in [0, usize::from(HIGH) + 2] {
+                let row = |y: usize| &now.dots[(top + y) * 1280..][..1280];
+                let ink = (9..25).flat_map(row).filter(|dot| **dot == 0xff_ffff);
+                assert!(ink.count() > 500, "the bar at {top} says nothing");
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        drop(other);
         let red = |desk: &mut Desk| desk.picture(0).unwrap().dots[640 + 3 * 1280] == 0xb4_2318;
         soon(|| red(&mut desk));
         let _cover = Runs(

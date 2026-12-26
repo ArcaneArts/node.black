@@ -421,3 +421,17 @@ async fn it_ends_with_the_settings_and_with_nonsense() {
     assert!(why.contains("settings"), "{why}");
     soon(|| rig.screen.state().bars.is_empty()).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_who_looks_has_a_bar_of_their_own() {
+    let rig = Rig::new("").await;
+    let one = rig.looks(json!({})).await.unwrap();
+    let _two = rig.looks(json!({})).await.unwrap();
+    assert_eq!(rig.screen.state().rows, [0, 1]);
+    drop(one);
+    soon(|| rig.screen.state().bars.len() == 1).await;
+    // The place of the first one is free a moment after its bar is gone.
+    sleep(Duration::from_millis(200)).await;
+    let _three = rig.looks(json!({})).await.unwrap();
+    assert_eq!(rig.screen.state().rows, [0, 1, 0]);
+}

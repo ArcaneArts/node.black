@@ -277,7 +277,7 @@ function run(argv) {
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
   const [wide, high] = [Math.min(760, 190 + argv[0].length * 8), 34];
   const screen = $.NSScreen.mainScreen.visibleFrame;
-  const at = $.NSMakeRect(screen.origin.x + (screen.size.width - wide) / 2, screen.origin.y + screen.size.height - high, wide, high);
+  const at = $.NSMakeRect(screen.origin.x + (screen.size.width - wide) / 2, screen.origin.y + screen.size.height - high - Number(argv[1]) * (high + 2), wide, high);
   const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(at, $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
   panel.level = $.NSScreenSaverWindowLevel;
   panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces | $.NSWindowCollectionBehaviorFullScreenAuxiliary | $.NSWindowCollectionBehaviorStationary;
@@ -308,12 +308,13 @@ const SHOWS: &str = r#"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $line = [Console]::In.ReadLine()
 $from = [int][Console]::In.ReadLine()
+$row = [int][Console]::In.ReadLine()
 $form = New-Object Windows.Forms.Form
 $form.FormBorderStyle = 'None'; $form.TopMost = $true; $form.ShowInTaskbar = $false
 $form.StartPosition = 'Manual'; $form.BackColor = [Drawing.Color]::FromArgb(180, 35, 24)
 $wide = [Math]::Min(760, 190 + $line.Length * 8)
 $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form.SetBounds($area.X + ($area.Width - $wide) / 2, $area.Y, $wide, 34)
+$form.SetBounds($area.X + ($area.Width - $wide) / 2, $area.Y + $row * 36, $wide, 34)
 $label = New-Object Windows.Forms.Label
 $label.Text = $line; $label.UseMnemonic = $false; $label.ForeColor = 'White'
 $label.SetBounds(16, 9, $wide - 120, 18)
@@ -334,11 +335,12 @@ $form.Add_FormClosing({ [Environment]::Exit(7) })
 pub(super) struct Line(Child);
 
 impl Line {
-    pub(super) fn show(text: &str) -> Result<Self> {
+    pub(super) fn show(text: &str, row: usize) -> Result<Self> {
+        let row = row.to_string();
         let mut command;
         if cfg!(target_os = "macos") {
             command = Command::new("/usr/bin/osascript");
-            command.args(["-l", "JavaScript", "-e", SHOWS, text]);
+            command.args(["-l", "JavaScript", "-e", SHOWS, text, &row]);
         } else {
             command = Command::new("powershell");
             command.args(["-NoProfile", "-STA", "-Command", SHOWS]);
@@ -350,7 +352,7 @@ impl Line {
         let mut child = command.spawn().map_err(words)?;
         if let Some(stdin) = &mut child.stdin {
             // As text it reads, and never as a part of the script.
-            let lines = format!("{text}\n{}\n", std::process::id());
+            let lines = format!("{text}\n{}\n{row}\n", std::process::id());
             let _ = std::io::Write::write_all(stdin, lines.as_bytes());
         }
         let mut it = Self(child);
