@@ -424,18 +424,18 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A289 | What a job pushes with its key starts no other run, as at GitHub. |
 | A290 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
 | A291 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
-| A292 | An organization from before files were encrypted is switched over by the server itself, at its first start and without asking. S6 settled that everything is encrypted, and nobody would type a command they never heard of. `nbk seal` is for one whose server does not run. |
-| A293 | The key of an organization is in its own folder unless somebody moves it. That does not help against a stolen computer, and we say so where the key is shown. Asking for a key or a password at every start would mean that a server does not come back by itself after losing power. |
-| A294 | The key is only shown in a terminal on the server, never in the app, over the API or to an AI. The app says where it is and what to type. |
-| A295 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
-| A296 | A server that was put back from a backup is right about names, places and access. What devices know better about contents goes beside it as `plan (before the restore).md`, and what it lacks is made again with the same ID. Nobody is asked. |
-| A297 | The one exception: if somebody may have lost access to something since the backup, what only a device has stays there until a person says that it may go back. One yes for all of it, on that device. |
 | A292 | What somebody types to start a workflow by hand is a text of somebody else, like a title. Everybody with Write can press that button for the main branch, whose secrets a pull request never gets. At GitHub it becomes a part of the script. |
 | A293 | A schedule belongs to whoever last changed the file that it is in, and not only its times. It would otherwise run for one person what another one wrote. |
 | A294 | Something ready-made for a step cannot ask for secrets. It gets those that the step hands to it. |
 | A295 | A check that somebody reported by hand does not count while a job of that name waits to begin for the same commit. |
 | A296 | The bar on a screen has the handle behind the name, unless they are the same, because everybody chooses their own name. |
 | A297 | Variables for workflows are set by an Admin, like secrets. They can say on which computer a job of the main branch runs. |
+| A298 | An organization from before files were encrypted is switched over by the server itself, at its first start and without asking. S6 settled that everything is encrypted, and nobody would type a command they never heard of. `nbk seal` is for one whose server does not run. |
+| A299 | The key of an organization is in its own folder unless somebody moves it. That does not help against a stolen computer, and we say so where the key is shown. Asking for a key or a password at every start would mean that a server does not come back by itself after losing power. |
+| A300 | The key is only shown in a terminal on the server, never in the app, over the API or to an AI. The app says where it is and what to type. |
+| A301 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
+| A302 | A server that was put back from a backup is right about names, places and access. What devices know better about contents goes beside it as `plan (before the restore).md`, and what it lacks is made again with the same ID. Nobody is asked. |
+| A303 | The one exception: if somebody may have lost access to something since the backup, what only a device has stays there until a person says that it may go back. One yes for all of it, on that device. |
 
 ## Open questions
 
