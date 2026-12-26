@@ -5,7 +5,7 @@ import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, no
 import { writing } from '@node-black/editor/small';
 import { Broken, Caught, type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
 import { isNotThere, useClosed } from './closed.ts';
 import { useOwnColors } from './colors.tsx';
@@ -168,12 +168,15 @@ function Window({ titlebar, onWaiting }: Around) {
   const kept = useKept();
   // An app for one job is about that, and a phone has no sidebar.
   const beside = usePlacesBeside(useWidth() !== 'phone' && only === undefined);
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
-    { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
+  const groups: PlaceGroup[] = only ? [{ places: [TRASH] }] : [
+    { places: [shared, TRASH] },
     { name: 'Apps', places: appPlaces },
     ...beside.groups,
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
+  // The strip on a page says it too, and scrolls away with the page.
+  const online = useSyncExternalStore(client.wire.online.subscribe, client.wire.online.get);
+  const you = { person: mine, bell: notices, note: online ? undefined : 'Offline' };
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
   const at = beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
 
@@ -192,7 +195,7 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
+    <Shell top={only ? appPlaces.find((one) => one.id === `app-${only}`) : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />

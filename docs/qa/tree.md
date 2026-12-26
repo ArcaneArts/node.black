@@ -12,7 +12,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | --- | --- | --- |
 | TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
 | TREE-2 | Type the code of Jo, which is the end of Jo's link in the terminal | You are in, and on that page, not at the top |
-| TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
+| TREE-3 | Sign out: press your name at the bottom left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
 
 ## Moving around
 
@@ -26,6 +26,10 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
 | TREE-10 | In "workshop", in a wide window, press the word "Changed" above the list. In a narrow one the column is not there | The latest change is on top |
 | TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
+| TREE-43 * | On a Mac with a trackpad, scroll past the beginning and the end of a long folder, a note, a calendar and a table | The bar with the name stands still, and what is below it bounces. In the calendar and the table nothing bounces |
+| TREE-44 | Rest with the mouse on links in the sidebar, in a list and in the path. Press one and leave the mouse there. Then rest on a link in a note | No address in the corner of the browser, except for the one in the note |
+| TREE-45 | Right-click a place in the sidebar that has no menu of ours, such as Mail, and choose "Copy link address". Press Calendar with ⌘ | The address is the one of Mail. Calendar opens in a tab of its own |
+| TREE-46 | Make the window low, press "Show more" at the left, and scroll there | Search and Tidewater stay at the top, your name and the bell at the bottom, and the list goes under both |
 
 ## Adding and naming
 

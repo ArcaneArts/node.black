@@ -254,8 +254,8 @@ export const ALONE: Check[] = [
   {
     name: 'alone: on a computer it keeps its sidebar, and the bell and the search are its own', at: '/?only=calendar&told', on: desktop,
     async run(page) {
-      const side = page.locator('.nb-side');
-      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'Notices', 'Sam', 'Trash'], 'the sidebar');
+      const side = page.locator('.nb-left');
+      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'Trash', 'Sam'], 'the sidebar');
       same(await side.getByRole('link', { name: /^Notices/ }).locator('.nb-count').innerText(), '1', 'its count');
       same(await page.locator('.nb-corner').count(), 0, 'the corner of a phone');
       await page.keyboard.press('ControlOrMeta+k');

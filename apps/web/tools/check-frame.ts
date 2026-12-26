@@ -204,4 +204,110 @@ export const FRAME: Check[] = [
       same(await page.locator('#out').getAttribute('href'), 'https://harbor.example/tide', 'the address of a link that leaves');
     },
   },
+  ...([['a window', { width: 1100, height: 520 }], ['a narrow window', { width: 760, height: 420 }]] as const).map(([what, viewport]): Check => ({
+    name: `sidebar: in ${what} its top and bottom stay while the list scrolls under them`, at: '/at/projects/api', on: { ...desktop, viewport },
+    async run(page) {
+      const side = page.locator('.nb-left');
+      await side.getByRole('button', { name: 'Show more' }).click();
+      await page.locator('.nb-side-list').evaluate((el) => { el.scrollTop = 0; });
+      await page.waitForTimeout(200);
+      const stay = async () => {
+        const at = async (one: ReturnType<typeof side.getByRole>) => { const box = await one.boundingBox(); must(box !== null, 'something is gone'); return [box.x, box.y, box.width, box.height]; };
+        return { search: await at(side.getByRole('button', { name: /^Search/ })), top: await at(side.getByRole('link', { name: 'Tidewater', exact: true })), me: await at(side.locator('.nb-you').getByRole('link', { name: 'Sam' })), bell: await at(side.getByRole('link', { name: /^Notices/ })) };
+      };
+      const before = await stay();
+      const blurs = () => page.locator('.nb-left .nb-feather').evaluateAll((all) => all.map((one) => getComputedStyle(one).visibility === 'visible'));
+      same(await blurs(), [false, true], 'what is blurred at the top of the list');
+      must(before.bell[1]! + before.bell[3]! <= viewport.height, 'the bell is out of sight');
+      must(before.me[0]! + before.me[2]! <= before.bell[0]!, 'the name lies under the bell');
+      // Also with the mouse on what stands still.
+      await page.mouse.move(before.top[0]! + 40, before.top[1]! + 10);
+      await page.mouse.wheel(0, 200);
+      await page.waitForFunction(() => document.querySelector('.nb-side-list')!.scrollTop > 60);
+      same(await stay(), before, 'where they stand');
+      same(await blurs(), [true, true], 'what is blurred in the middle');
+      // Nothing of the list ends up under them for good.
+      await page.locator('.nb-side-list').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await page.waitForTimeout(100);
+      same(await stay(), before, 'where they stand at the end');
+      same(await blurs(), [true, false], 'what is blurred at the end');
+      const last = await page.locator('.nb-side-list .nb-place').last().boundingBox();
+      must(last !== null && last.y + last.height <= before.me[1]!, `the last place ends at ${last && last.y + last.height}, and the bottom begins at ${before.me[1]}`);
+      must(await page.locator('.nb-left').evaluate((el) => el.querySelector('.nb-side-list')!.querySelector('.nb-you, .nb-place-find') === null), 'they are inside of what scrolls');
+    },
+  })),
+  {
+    name: 'sidebar: the keyboard goes from the top through the list to the bottom, and sees where it is', at: '/at/projects/api', on: small,
+    async run(page) {
+      await page.locator('.nb-side').getByRole('button', { name: /^Search/ }).focus();
+      const seen: string[] = [];
+      for (let i = 0; i < 40; i++) {
+        const now = await page.evaluate(() => {
+          const el = document.activeElement!;
+          const at = el.getBoundingClientRect();
+          const list = el.closest('.nb-side-list');
+          const [top, foot] = [document.querySelector('.nb-side-top')!.getBoundingClientRect().bottom, document.querySelector('.nb-side-foot')!.getBoundingClientRect().top];
+          return { name: el.getAttribute('aria-label') ?? el.querySelector('span:not(.nb-face)')?.textContent ?? '', side: el.closest('.nb-left') !== null, hidden: list !== null && (at.top < top - 1 || at.bottom > foot + 1) };
+        });
+        if (!now.side) break;
+        must(!now.hidden, `${now.name} has the focus and is covered`);
+        seen.push(now.name);
+        await page.keyboard.press(process.env['BROWSER'] === 'webkit' ? 'Alt+Tab' : 'Tab');
+      }
+      same(seen.slice(0, 5), ['Search', 'Tidewater', 'Shared with me', 'Trash', 'Notes'], 'the first ones');
+      same(seen.slice(-2), ['Sam', 'Notices, 3 new'], 'the last ones');
+      same(await page.locator('.nb-left').getByRole('navigation').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Places', 'You'], 'what a screen reader calls them');
+    },
+  },
+  {
+    name: 'sidebar: a call stands above the bottom, and the list ends above the call', at: '/at/projects/harbor%20news', on: { ...desktop, viewport: { width: 1100, height: 640 } },
+    async run(page) {
+      const list = () => page.locator('.nb-side-list').evaluate((el) => { el.scrollTop = el.scrollHeight; const at = [...el.querySelectorAll('.nb-place')].at(-1)!.getBoundingClientRect(); return at.bottom; });
+      await page.getByRole('button', { name: 'Start a call' }).first().click();
+      const call = page.locator('.nb-during').getByRole('region', { name: /^Call in/ });
+      await call.waitFor();
+      await page.waitForTimeout(400);
+      const [bar, you] = [await call.boundingBox(), await page.locator('.nb-you').boundingBox()];
+      must(bar !== null && you !== null && bar.y + bar.height <= you.y, 'the call lies over the bottom');
+      must((await list()) <= bar.y, 'the list ends under the call');
+      // It goes with its bar, and leaves the room to the list.
+      await call.getByRole('button', { name: 'Leave the call' }).click();
+      await call.waitFor({ state: 'detached' });
+      await page.waitForTimeout(100);
+      must((await list()) > bar.y, 'the room of the call stayed empty');
+    },
+  },
+  {
+    name: 'sidebar: a long name leaves the bell alone, and it says that nothing gets through', at: '/at/projects/api', on: { ...desktop, viewport: { width: 760, height: 600 } },
+    async run(page) {
+      const wire = (op: string, input: unknown) => page.evaluate(([what, sent]) => (window as unknown as { wire: { run: (...all: unknown[]) => Promise<unknown> } }).wire.run(what, sent), [op, input] as const);
+      await wire('set_avatar', { ref: 'node:sam', name: 'Maximiliane Oberhuber von Hohenfels' });
+      const me = page.locator('.nb-you').getByRole('link', { name: /^. ?Maximiliane/ });
+      await me.waitFor();
+      await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+      await me.getByText('Offline').waitFor();
+      const [name, bell, side] = [await me.boundingBox(), await page.locator('.nb-you-bell').boundingBox(), await page.locator('.nb-left').boundingBox()];
+      must(name !== null && bell !== null && side !== null && name.x + name.width <= bell.x && bell.x + bell.width <= side.x + side.width - 9, `the name ends at ${name && name.x + name.width}, the bell is from ${bell?.x} to ${bell && bell.x + bell.width}`);
+      await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(true));
+      await me.getByText('Offline').waitFor({ state: 'detached' });
+      await me.click();
+      await page.waitForURL(/\/avatars\/sam/);
+      same(await me.getAttribute('aria-current'), 'page', 'where somebody is');
+      await page.locator('.nb-you-bell').click();
+      await page.waitForURL(/\/notices$/);
+      same(await page.locator('.nb-you-bell').getAttribute('aria-current'), 'page', 'where somebody is then');
+    },
+  },
+  {
+    name: 'sidebar: the buttons of a window on a Mac have their place, also while the list scrolls', at: '/at/projects/api?mac', on: small,
+    async run(page) {
+      const search = page.locator('.nb-side').getByRole('button', { name: /^Search/ });
+      await search.waitFor();
+      const at = async () => { const [bar, first] = [await page.locator('.nb-titlebar').boundingBox(), await search.boundingBox()]; must(bar !== null && first !== null, 'something is gone'); return [bar.y, bar.height, first.y]; };
+      same(await at(), [0, 52, 52], 'where they are');
+      await page.locator('.nb-side-list').evaluate((el) => { el.scrollTop = 150; });
+      same(await at(), [0, 52, 52], 'where they are after scrolling');
+      must((await page.locator('.nb-titlebar').boundingBox())!.width > 150, 'there is little to hold the window by');
+    },
+  },
 ];

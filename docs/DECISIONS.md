@@ -468,6 +468,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A334 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
 | A335 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
 | A336 | Backups do not go to WebDAV or FTP. |
+| A337 | The bar of a page is over what scrolls and not in it, so only the contents bounce, on phones too. Nothing bounces where names of columns, hours or days have to stay in sight, and on the first page of an app for one job, where pulling looks again. |
+| A338 | The browser does not show the address of a link that leads to a place in the app. It does for links in notes, messages, comments, mail and embeds, and for all that leave the app, because there somebody has to see where they would end up. |
+| A339 | At the bottom of the sidebar stands who is signed in, which leads to their page, and the bell with its number. Search and the organization stay at the top. Without a connection it says "Offline" under the name. An app for one job has itself at the top. |
 
 ## Open questions
 

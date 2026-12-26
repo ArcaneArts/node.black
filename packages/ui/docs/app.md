@@ -20,18 +20,24 @@ A page that is opened puts them on before it draws: add `early()` from `@node-bl
 
 The window: places on the left, and tabs at the bottom where it is narrow. Not for tabs inside a page, which are `Tabs`.
 
+The places scroll, and go under what stands at both ends: Search and `top`, and `you`.
+
+- `top` is where everything begins, such as the organization. An app about one thing puts itself there.
+- `you` is about whoever is signed in, and not about a place: the `person`, their `bell`, and a `note` of one or two words for what they should know wherever they are, such as "Offline". A phone has them in `tabs`.
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.
 - A group can have `acts` for each of its places. With `onMove` people put them in order themselves, by dragging one or with Alt and an arrow. Put "Move up" and "Move down" in `acts` too, for a finger. `more` ends the group with "Show more".
 - `titlebar="mac"` leaves room for the three buttons of a Mac window.
 - `one` is for an app about one thing. On a phone it then has no tabs. The first page, which is any `Screen` or `Split` without a way back, has the `places` and the `person` at the top right, and its `main` floats at the bottom. A page that is not its `own`, such as the trash, gets an arrow.
 - `onFind` puts "Search" with its key above the places. For a phone, put a place for it in `tabs`.
-- `during` is for something that goes on while somebody looks around, such as a `CallBar`. It stands under the places, or above the tabs, and stays the same one on every page.
+- `during` is for something that goes on while somebody looks around, such as a `CallBar`. It stands above `you`, or above the tabs, and stays the same one on every page.
 
 ```tsx
 <Shell
   at="mail"
-  groups={[{ places: [home] }, { name: 'Apps', places: [mail] }]}
+  top={home}
+  groups={[{ name: 'Apps', places: [mail] }]}
+  you={{ person: { id: 'me', name: 'Sam', face: 'sam', to: '/me' }, bell: { id: 'bell', name: 'Notices', icon: Pencil, to: '/notices', count: 3, loud: true } }}
   tabs={[home, mail]}
 >
   <Screen title="Inbox"><Text>Messages</Text></Screen>

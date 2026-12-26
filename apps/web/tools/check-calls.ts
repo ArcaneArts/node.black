@@ -44,7 +44,7 @@ export const CALLS: Check[] = [
       same(await page.getByText('Dana is in a call here').count(), 0, 'lines about a call somebody is in');
       await button(page, 'Turn off the microphone').click();
       await until(page, async () => String((await wire<Call[]>(page, 'calls', {}))[0]?.who[1]?.sound), 'false');
-      await page.locator('.nb-side').getByRole('link', { name: /^Notices/ }).click();
+      await page.locator('.nb-you').getByRole('link', { name: /^Notices/ }).click();
       await page.getByRole('heading', { name: 'Notices', level: 1 }).waitFor();
       must(await button(page, 'Turn on the microphone').isVisible(), 'the bar is gone on another page');
       // Its own page has everybody, and the same buttons only once.
