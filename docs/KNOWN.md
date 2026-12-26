@@ -22,7 +22,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For as long as a backup is sent, files that nothing needs any more stay on the disk of the server, and older files are not encrypted. For the first backup over a slow line that can be hours.
 - What nothing needs any more stays in a bucket or on an SFTP server for one more day than in a folder.
 - If the first file of a backup, `backup.json`, is lost or replaced, that backup cannot be opened, even with the key. In a bucket with versions, bring back the older one.
-- Two servers with the same organization, such as an old one and a restored one, can use the same place, and both make states in one list.
+- Two servers with the same organization, such as an old one and a restored one, can use the same place, and both make states in one list. If one removes old things in the very moment in which the other writes a state, that state can lack something. The next one has it again.
 - Whoever adds or removes a place for backups is not in the activity of the organization.
 - Backups to WebDAV and FTP are not offered. A share that the computer mounts itself works as a folder.
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.

@@ -777,7 +777,7 @@ Every file has a name that nothing else ever gets, and none is ever changed. So 
 
 - Nothing counts as gone because a list leaves it out. What we wrote is asked for by its name, and only a clear no counts.
 - A file on the list that is not there was removed. It is not damaged, and nobody is told.
-- What nothing needs any more is only noted at first, on our side. From then on no new state relies on it. A day later, if still no state needs it, it is removed. So a state that a list left out, or that another server with the same organization wrote, never loses anything.
+- What nothing needs any more is only noted at first, on our side. From then on no new state relies on it. A day later, if still no state needs it, it is removed. So a state that a list left out never loses anything.
 
 **What a provider has to promise:**
 
