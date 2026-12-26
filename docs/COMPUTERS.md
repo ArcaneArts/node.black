@@ -6,8 +6,9 @@ A computer is a node, like a folder or a calendar. A program on it, `nbk worker`
 | --- | --- |
 | Joining, the connection, the settings, who may do what, the log | Built |
 | Jobs, the page of a computer, the Computers app | Built |
+| [Workflows](#workflows) written for GitHub Actions, for repositories here | Built. Steps on Windows itself were never tried |
+| [Repositories at GitHub](#for-a-repository-at-github) | Built, with GitHub's own program |
 | Terminal, files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
-| Workflows written for GitHub Actions | Not begun. They run as jobs, see [Starting one from a driver](#starting-one-from-a-driver) |
 
 ## Trying it
 
@@ -187,9 +188,11 @@ Ok(Outcome::default().put(run_record).job(job))
 - It runs for the caller. A runner has none. If somebody stands behind the node, as with an automation, it runs for them: only on computers in the places they gave the node, and only for as long as they stand behind it. Otherwise the runner asks for a run as somebody first (`Wake::mine`).
 - `secrets` take stand-ins from `Cx::secret`. The driver never sees the real one.
 - `files` are blobs of the node. What the job leaves goes in a folder, `into`.
-- The runner gets a `JobOver` with the ID, and perhaps twice.
+- The runner gets a `JobOver` with the ID, and perhaps twice. It runs as whoever the job ran for, so it can start the next one. If they have no Write any more, it runs as nobody.
 
-To run something that is neither a container nor a command, such as a whole workflow with its steps, add a `How` in [`keeper.rs`](../crates/nbk-worker/src/jobs/keeper.rs) and what it needs to `Spec`. Everything around it stays: the queue, trying again, the keeper, output and secrets.
+A job with `steps` is one of a [workflow](#workflows). What it does is among its files. `door` lets it back to the node, and `stop` ends one that is out there.
+
+To run something that is none of these, add a `How` in [`keeper.rs`](../crates/nbk-worker/src/jobs/keeper.rs) and what it needs to `Spec`. Everything around it stays: the queue, trying again, the keeper, output and secrets.
 
 ### Where it is
 
@@ -285,7 +288,50 @@ So whoever may only run containers gets nearly every workflow of a normal projec
 
 **What is left afterwards**: nothing, from a job in a container. The containers, the folder and the network are removed, also after a crash, at the next start of the worker. The images stay, and so do those that were built for Docker actions. On the computer itself, the folder of the job goes, and what a command put anywhere else stays, as [for any command](#without-one).
 
-**Caches** are kept on the server and belong to a branch. A run reads those of its own branch, of the one a pull request goes into, and of the main one. It only writes its own. Otherwise a pull request could leave something in the cache that the main branch builds into the next release.
+### What of a workflow runs here
+
+Everything in this table was tried with files of real projects: [Express](https://github.com/expressjs/express), [Requests](https://github.com/psf/requests), [Gin](https://github.com/gin-gonic/gin), [ripgrep](https://github.com/BurntSushi/ripgrep) and this one.
+
+| | |
+| --- | --- |
+| Starts | `push`, `pull_request`, `pull_request_target`, `workflow_dispatch` with inputs, `schedule` in UTC, `workflow_call`, `workflow_run`. With branches, tags, paths and types |
+| Jobs | `needs`, `if`, `matrix` with `include` and `exclude`, `fail-fast`, `max-parallel`, outputs, `concurrency` with `queue`, `timeout-minutes`, `continue-on-error`, `container`, `services`, `defaults`, `cache-mode` |
+| Steps | `run` in any shell, `uses` with JavaScript, with more steps and with containers, from a project at GitHub, from this repository (`./` and `$/`) and `docker://`. `background`, `parallel`, `wait` and `cancel` |
+| Expressions | All of them, `hashFiles` as well. Its value is another one than at GitHub |
+| Around it | The files `GITHUB_ENV` and its like, commands such as `::error`, caches and artifacts with the actions that GitHub has for them, reading the repository and pull requests through its API |
+
+**What does not** is said on the page of the workflows, with the line, before anything runs, and again on each run. Some of it stops the workflow, because leaving it out would do something nobody wants. The rest only makes a difference. The list of what we know of is in [KNOWN.md](KNOWN.md#workflows).
+
+**A machine of GitHub is a container here.** `ubuntu-latest` becomes an image that somebody made to look like it ([catthehacker/ubuntu](https://github.com/catthehacker/docker_images)). It has Node.js, Python, Git and compilers, and not everything GitHub has. It has no Docker, no `systemd`, and the processor of the computer it is on. An Admin can name another image for each label.
+
+### For a repository at GitHub
+
+```sh
+nbk worker github https://github.com/owner/name
+```
+
+on a computer with Docker. It asks for a token, which whoever looks after that repository makes on its page and which is good for an hour. Then `runs-on: self-hosted` of that repository leads to this computer. This is GitHub's own program in a container, and it talks to GitHub by itself. We have no account there and never see the workflows. Without an address the command lists what there is, and `--leave` ends one.
+
+It gets the cores and memory from `settings.toml`, no folder of the computer and no way to Docker. Unlike everything above, the container stays from one job to the next. GitHub itself advises never to do this for a public repository, because anybody can open a pull request there.
+
+### Where it is
+
+| | |
+| --- | --- |
+| [`nbk-workflow`](../crates/nbk-workflow/src/lib.rs) | Reads files and expressions. It does nothing outside |
+| [`drivers/repository/src/driver/runs`](../drivers/repository/src/driver/runs/mod.rs) | What starts a run, for whom, and which job is next |
+| [`nbk-worker/src/steps`](../crates/nbk-worker/src/steps/mod.rs) | Runs the steps |
+| [`nbk-jobs/src/door.rs`](../crates/nbk-jobs/src/door.rs) | The way of a job back to its repository, with caches and artifacts |
+
+`cargo run -p nbk-workflow --example notes -- .github/workflows/*.yml` says what of some files would not run here.
+
+**The way back.** The programs of GitHub ask at an address, `http://nbk.localhost:<port>`. The worker listens there, for this one job, and carries each connection through its line to the server. So a job needs no way to the server itself. The name ends in `localhost` because GitHub's own actions refuse to keep artifacts anywhere but at GitHub or there.
+
+### Caches
+
+**Caches** are kept on the server and belong to a branch. A run reads those of its own branch, of the one a pull request goes into, and of the main one. It only writes its own. Otherwise a pull request could leave something in the cache that the main branch builds into the next release. All caches of a repository together have 10 GB. The one that was not used for the longest time goes first, and after a week without use each of them does. They are not in the backups.
+
+**What a run leaves** with `actions/upload-artifact` is kept in the repository, for 90 days or as long as the file says, and whoever can open the repository can download it.
 
 ## Adding something a computer can give
 

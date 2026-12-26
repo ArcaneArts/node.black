@@ -40,6 +40,18 @@ enum What {
     Show,
     /// Forgets the organization. The settings stay
     Leave,
+    /// Works for a repository at GitHub, with GitHub's own program in a container.
+    /// Without an address, says for which it does
+    Github {
+        /// Its address: https://github.com/owner/name
+        address: Option<String>,
+        /// More labels for `runs-on`, next to self-hosted and node.black
+        #[arg(long = "label")]
+        labels: Vec<String>,
+        /// Stops working for it
+        #[arg(long)]
+        leave: bool,
+    },
 }
 
 impl Work {
@@ -72,6 +84,14 @@ impl Work {
             What::Run => runtime.block_on(stay(&home, say)),
             What::Show => runtime.block_on(about(&home)),
             What::Leave => home.leave(),
+            What::Github {
+                address,
+                labels,
+                leave,
+            } => {
+                let facts = runtime.block_on(nbk_worker::facts());
+                github(&home, &facts, address, &labels, leave)
+            }
         }
     }
 }
@@ -86,6 +106,46 @@ async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
         done = worker.run() => done,
         () = serve::end() => Ok(()),
     }
+}
+
+fn github(
+    home: &Home,
+    facts: &nbk_link::words::Facts,
+    address: Option<String>,
+    labels: &[String],
+    leave: bool,
+) -> Result<()> {
+    let program = facts.containers.split(' ').next().unwrap_or("");
+    if program.is_empty() {
+        return Err("this needs Docker or Podman, and neither is running here".into());
+    }
+    let Some(address) = address else {
+        let all = nbk_worker::github::all(program)?;
+        for one in &all {
+            println!("{}  {}", show::plain(&one.address), show::plain(&one.state));
+        }
+        if all.is_empty() {
+            println!("This computer works for no repository at GitHub.");
+        }
+        return Ok(());
+    };
+    if leave {
+        nbk_worker::github::leave(program, &address)?;
+        println!("It does not work for {address} any more. GitHub still lists it, under Settings, Actions, Runners.");
+        return Ok(());
+    }
+    // Read and never an argument, or everybody here could see it in the list of programs.
+    eprintln!("Whoever looks after {address} makes a token at");
+    eprintln!("  {}/settings/actions/runners/new", address.trim_end_matches('/'));
+    eprintln!("It is the word after --token there. Type it in here, and nobody else needs it:");
+    let mut token = String::new();
+    std::io::stdin().read_line(&mut token).map_err(|e| e.to_string())?;
+    // A file with a mistake in it closes everything, this as well.
+    let settings = nbk_worker::Settings::read(&home.settings())?;
+    nbk_worker::github::join(program, &settings, &address, &token, &facts.host, labels)?;
+    println!("It works for {address} now, also after a restart. `runs-on: self-hosted` leads here.");
+    println!("Let nobody else's pull requests run there: a job can find what the one before it left.");
+    Ok(())
 }
 
 async fn about(home: &Home) -> Result<()> {

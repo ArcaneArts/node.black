@@ -39,6 +39,18 @@ Begin with a domain that does not matter, and leave your old address running bes
 
 Begin with a domain that does not matter.
 
+## A repository at GitHub that uses your computer
+
+*Ready:* `nbk worker github` starts GitHub's own program in a container and lets it in with a token. It was tried up to the point where GitHub looks at the token, because nobody here has one.
+
+1. Choose a **private** repository. In a public one, anybody can open a pull request that runs code on your computer. GitHub advises against it as well.
+2. In that repository, press Settings, Actions, Runners, "New self-hosted runner". The page shows a line with `--token` and a word behind it. The word is good for an hour.
+3. On the computer, with Docker running: `nbk worker github https://github.com/owner/name`, and type in the word.
+4. The page of GitHub lists the computer as "Idle". Write `runs-on: self-hosted` in a workflow there, and push.
+5. To end it, `nbk worker github https://github.com/owner/name --leave`, and remove it on the page of GitHub.
+
+*From you:* nothing else. No account of ours is in it, and the token stays on your computer.
+
 ## Passkeys from a vault
 
 *Ready:* a vault keeps passkeys, brings them in from Bitwarden with everything in them, and gives them out again. Nothing can sign in with one yet, because a site asks the browser or the phone, and those only ask programs they know. The same way would fill in passwords. What each takes:

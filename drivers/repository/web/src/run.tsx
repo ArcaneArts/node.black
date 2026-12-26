@@ -1,7 +1,7 @@
 // One run of a workflow: its jobs, what each step printed, and what it left.
 
 import { NodeScreen, toApp, useLinks, usePrinted } from '@node-black/app';
-import { type Entry, refToRecord, useAsk, useClient, useRecords } from '@node-black/client';
+import { type Entry, refToRecord, useAsk, useAskAll, useClient, useRecords } from '@node-black/client';
 import { Act, ActRow, type Acts, acts, Ago, Code, Face, Facts, Go, Headline, List, Loading, Mark, Nothing, type Panel, Printed, Prose, type Row, Section, say, Status, Strip, Strong, Text, usePerson, useWords } from '@node-black/ui';
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, Download, Info, Link2, LoaderCircle, RotateCcw, Square } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -47,6 +47,10 @@ export function RunPage({ node, id }: { node: Entry; id: string }) {
   const jobs = useMemo(() => inOrder(records.map(jobOf)), [records]);
   const { records: left } = useRecords(node.ref, { kind: 'run_file', only: [{ field: 'run', is: 'equal', value: id }], limit: 200 });
   const its = useRunActs(node);
+  // A job that was given out waits until a computer is free, which only it knows.
+  const out = useMemo(() => jobs.filter((one) => one.state === 'running' && one.job).map((one) => one.job as string), [jobs]);
+  const answers = useAskAll('get_job', useMemo(() => out.map((id) => ({ id })), [out]));
+  const waits = useMemo(() => new Set(out.filter((_, i) => answers[i]?.data?.state === 'waiting')), [out, answers]);
   const back = { to: places.home('runs'), name: 'Runs' };
   if (error) return <NodeScreen node={node} title="Run" back={back} panel={null}><Nothing title="There is no such run here">Only the newest thousand are kept.</Nothing></NodeScreen>;
   if (!run) return <NodeScreen node={node} title="Run" back={back} panel={null}><Loading /></NodeScreen>;
@@ -71,7 +75,7 @@ export function RunPage({ node, id }: { node: Entry; id: string }) {
         <>
           {real.length > 1 && (
             <Section title="Jobs">
-              <List label="Jobs" few={30} chosen={open?.id ?? null} rows={real.map((one): Row => ({ id: one.id, name: one.name, icon: ICONS[one.state], note: one.state === 'skipped' || one.state === 'stopped' ? sentence(one.why) : undefined, end: endOfJob(one), to: places.toRun(id, one.id) }))} />
+              <List label="Jobs" few={30} chosen={open?.id ?? null} rows={real.map((one): Row => ({ id: one.id, name: one.name, icon: ICONS[one.state], note: one.state === 'skipped' || one.state === 'stopped' ? sentence(one.why) : undefined, end: endOfJob(one, one.job !== null && waits.has(one.job)), to: places.toRun(id, one.id) }))} />
             </Section>
           )}
           {open && <JobSteps key={`${open.id} ${open.job}`} job={open} alone={real.length === 1} />}
@@ -87,7 +91,8 @@ export function RunPage({ node, id }: { node: Entry; id: string }) {
 
 const sentence = (text: string): string => (text === '' ? '' : `${text.slice(0, 1).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`);
 
-function endOfJob(job: RunJob) {
+function endOfJob(job: RunJob, waits: boolean) {
+  if (waits) return 'Waits for a computer';
   if (job.state === 'failed') return <Status live={liveOf('failed')} />;
   if (job.state === 'running') return <Status live={liveOf('running')} />;
   if (job.state === 'passed' && job.began !== null && job.ended !== null) return took(job.began, job.ended);

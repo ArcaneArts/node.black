@@ -12,6 +12,7 @@
 
 mod dial;
 mod facts;
+pub mod github;
 mod home;
 pub mod jobs;
 mod log;

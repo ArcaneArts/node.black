@@ -163,7 +163,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A12 | One server holds one organization, and the first version is one server. |
 | A13 | Radix sits underneath the components, decided at the break-apart step. |
 | A14 | Syncing needs an account in the organization. A link can open and download in a browser. |
-| A15 | The Git host starts with push, pull, browsing and pull requests. CI stays on GitHub through a mirror. |
+| A15 | The Git host starts with push, pull, browsing and pull requests. CI stays on GitHub through a mirror. *Workflows run here as well since round 6, see [COMPUTERS.md](COMPUTERS.md#workflows).* |
 | A16 | Mac first, then Windows, then Linux. |
 | A17 | The first server is one rented machine, with encrypted backups in a bucket from another company. |
 | A18 | Driver actions that touch the outside world, such as restarting a server, need Admin. |
@@ -370,6 +370,17 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A225 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
 | A226 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
 | A227 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
+| A228 | Nothing in the workflows of a repository runs until an Admin of it turns them on. A project from GitHub may publish something, and must not do that twice. |
+| A229 | A run belongs to whoever caused it, and runs with their access. Read starts nothing. Pressing "Run again" makes it yours, and that is how somebody approves one. |
+| A230 | A secret for workflows says which branches it is for. Left out, that is the main one, so a pull request gets none. GitHub gives every secret to every branch. |
+| A231 | `pull_request_target` gets no secrets and a key that only reads, whatever its file says. At GitHub it gets both. |
+| A232 | Text that somebody else wrote, such as the title of a pull request, never becomes a part of a script. In `bash` and `sh` it is put in a variable. In other shells the step stops if there are signs in it that could be obeyed. |
+| A233 | Steps from GitHub are pinned to a commit the first time, and stay there until an Admin presses "Update". The server gets them, and only if an Admin allowed it for the repository. Checking out works without that. |
+| A234 | `ubuntu-latest` is a container here, in an image that imitates the machines of GitHub, made by catthehacker. An Admin can name another one. |
+| A235 | The checks of a pull request run on its newest commit, and not on what merging it would give. A job that was left out because one before it failed counts as failed, where GitHub counts it as passed. |
+| A236 | What a job pushes with its key starts no other run, as at GitHub. |
+| A237 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
+| A238 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
 
 ## Open questions
 
