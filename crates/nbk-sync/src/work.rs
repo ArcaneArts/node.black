@@ -312,7 +312,11 @@ impl Inner {
             let Some(node) = find(tx, folder)? else {
                 return Ok(());
             };
-            let from = match node.listed {
+            // Whoever threw a folder away never saw what we only find in it now. So that
+            // is news even if nobody ever opened the folder here, and stays.
+            let thrown_away = !nodes::is_live(tx, folder)?
+                && !broken!("throws away what it does not know any more");
+            let from = match node.listed || thrown_away {
                 true => From::Others,
                 false => From::FirstLook,
             };

@@ -585,6 +585,36 @@ fn what_others_put_in_a_folder_is_not_thrown_away() {
     });
 }
 
+/// Sam threw a folder away on the phone without ever opening it there, and was not
+/// online yet. After the restore Dana put something in it. Nobody threw that away.
+#[test]
+pub(super) fn what_is_new_in_a_folder_that_was_never_opened_is_not_thrown_away() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        desk.settle();
+        assert_eq!(desk.names(PHONE, &id(TOP)), ["docs"]);
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.file(MAC, &id(TOP), "later.md", "so there is a later change");
+        desk.settle();
+        desk.on(PHONE).line.plug(false);
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(PHONE, trash).unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(DANA).settle().unwrap();
+        desk.file(DANA, &docs, "new.md", "Dana's");
+        desk.on(DANA).settle().unwrap();
+        desk.on(PHONE).line.plug(true);
+        desk.settle();
+        assert_eq!(desk.says("/docs/new.md"), "Dana's");
+        desk.all_is_well();
+    });
+}
+
 /// Somebody threw a folder away after the restore, and never saw what was lost
 /// with it. Files come back, as they do whenever somebody changed them, and
 /// records stay in the notes.

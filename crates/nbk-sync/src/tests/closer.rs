@@ -966,7 +966,7 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 17] = [
+    let tests: [(&'static str, fn()); 18] = [
         (
             "lets two things have one name after sparing one",
             what_is_spared_shares_its_name_with_nothing,
@@ -990,6 +990,10 @@ fn flaws_are_noticed_one_by_one() {
         (
             "throws away what it does not know any more",
             a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it,
+        ),
+        (
+            "throws away what it does not know any more",
+            super::older::what_is_new_in_a_folder_that_was_never_opened_is_not_thrown_away,
         ),
         (
             "throws away what could not be moved out",

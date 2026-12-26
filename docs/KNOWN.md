@@ -687,6 +687,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- Very rarely, after several devices moved and threw away the same things without a connection, one of them still shows something that is in the trash on the server. One of a few thousand random plays ends like that, seed 320655.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
@@ -698,6 +699,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - After that, a file that somebody changed before a device came back gets a second copy from that device, also if the server still has that version in its history.
 - After that, a device that could only read something keeps it in the list of notes, although somebody else's device may have brought it back.
 - A phone clears what it only opened to make room. It may do that before it hears that the server was put back.
+- After that, a folder that somebody threw away on a device that had never opened it, and that had not told the server yet, is there again with everything in it. The device cannot know what others put in it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
 - `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.
