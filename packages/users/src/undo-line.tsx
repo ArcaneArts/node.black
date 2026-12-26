@@ -60,7 +60,7 @@ export function UndoLine({ times, all, from, many, stays, end, undone, not, onPi
               const isChosen = heap.some((one) => one >= from);
               return <i key={at} data-chosen={isChosen || undefined} style={{ left: `${place(Math.min(at + STEP / 2, end))}%`, height: `${30 + (heap.length / tallest) * 70}%` }} />;
             })}
-            {!undone && <span aria-hidden><b>{clock(from)}</b></span>}
+            {!undone && <span aria-hidden data-late={place(from) > 85 || undefined}><b>{clock(from)}</b></span>}
           </div>
           {!undone && <input type="range" aria-label="Undo back to" aria-valuetext={`${clock(from)}, ${count(many, 'change')}`} min={start} max={end} step={MINUTE} value={from} onChange={(e) => onPick(Number(e.target.value))} />}
         </div>
