@@ -115,7 +115,7 @@ try {
   await step('tags are changed', sam, async () => {
     await sam.keyboard.press('ControlOrMeta+K').catch(() => {});
     await sam.keyboard.press('Escape');
-    await sam.getByRole('button', { name: /^More/ }).first().click();
+    await sam.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
     await sam.getByRole('menuitem', { name: 'Change tags' }).click();
     await sam.getByRole('textbox', { name: 'Tags' }).fill('Bench, office');
     await sam.getByRole('button', { name: 'Save' }).click();
