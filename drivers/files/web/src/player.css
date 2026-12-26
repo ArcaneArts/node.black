@@ -5,3 +5,6 @@
 @media (max-width: 699px) {
   .ply video { width: min(100cqw, (100cqh - 14px) * var(--ratio)); border-radius: 0; }
 }
+/* A sound has nothing to see, so its mark stands above it. */
+.ply-hear { display: grid; place-content: center; justify-items: center; gap: 30px; min-height: calc(100dvh - 300px); color: var(--muted); }
+.ply-hear > .nb-canvas { width: min(560px, 80vw); }

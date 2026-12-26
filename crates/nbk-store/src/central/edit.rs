@@ -2,20 +2,21 @@
 //! trash.
 
 use super::common::{
-    Happened, answer, changed_by, first_answer, first_answers, list, row, say, word, write_json,
+    Counted, Happened, answer, changed_by, first_answer, first_answers, list, read_json, row, say,
+    set_usage, word, write_json,
 };
 use super::node::{exists, free};
 use super::point::{Found, point};
 use super::read::node_mentions;
 use super::tell::{blobs_are_known, tell};
-use super::total::{carry, throw};
+use super::total::{carry, keep_up, throw};
 use crate::seal::{Seal, Secret};
-use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
-use crate::{Error, Result};
+use crate::types::{Account, By, Edit, Rev, Saved, Share, To, Usage};
+use crate::{Error, Held, Result};
 use nbk_core::name_key;
 use nbk_driver::{Time, Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) fn edit(conn: &Connection, edit: Edit, seal: &Seal) -> Result<Saved> {
     if let Some(before) = first_answer(conn, &edit.by)? {
@@ -142,6 +143,14 @@ pub(super) fn apply(
             point(conn, &format!("node:{node}"), Found::Link, &to)?;
             ("link", (was != new).then(|| json!({ "link": was })))
         }
+        To::Look {
+            look: new,
+            picture,
+            held,
+        } => {
+            let was = look(conn, node, &new, picture.as_deref(), held.as_ref())?;
+            ("look", (was != new).then(|| json!({ "look": was })))
+        }
         To::Secret { name, secret: new } => {
             let had = secret(conn, node, &name, new.as_ref(), seal)?;
             // Not what it was. Only that there was one.
@@ -214,6 +223,52 @@ fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Opti
     conn.prepare_cached(sql)?
         .execute([node, parent, name, &name_key(name)])?;
     Ok(Some(json!({ "parent": old_parent, "name": old_name })))
+}
+
+/// What the pictures of a node are counted under.
+const PICTURE: &str = "picture";
+
+/// Changes how a node looks, and gives what that was.
+fn look(
+    conn: &Connection,
+    node: &str,
+    new: &Value,
+    picture: Option<&str>,
+    held: Option<&Held>,
+) -> Result<Value> {
+    let sql = "SELECT look FROM nodes WHERE id = ?1";
+    let was: Option<String> = conn.prepare_cached(sql)?.query_row([node], |r| r.get(0))?;
+    let was = was.map_or(Ok(Value::Null), |text| read_json(&text))?;
+    if was == *new {
+        return Ok(was);
+    }
+    let picture = picture.map(super::named).transpose()?;
+    if let Some(held) = held {
+        let sql = "INSERT INTO pictured VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING";
+        conn.prepare_cached(sql)?
+            .execute(params![node, held.hash(), held.blob().bytes as i64])?;
+    }
+    let mut find = conn.prepare_cached("SELECT blob, bytes FROM pictured WHERE node = ?1")?;
+    let all = find.query_map([node], |r| Ok((r.get(0)?, r.get::<_, i64>(1)?)))?;
+    let all = all.collect::<rusqlite::Result<Vec<(crate::Hash, i64)>>>()?;
+    // Never just a name that somebody made up. It could be of another node.
+    if let Some(missing) = picture.filter(|hash| !all.iter().any(|(had, _)| had == hash)) {
+        let hash = missing.to_string();
+        return Err(Error::NoBlob { hash });
+    }
+    let mut usage = Usage::default();
+    for (blob, bytes) in all {
+        match Some(blob) == picture {
+            true => usage.now += bytes as u64,
+            false => usage.old += bytes as u64,
+        }
+    }
+    let usage = BTreeMap::from([(PICTURE.to_owned(), usage)]);
+    keep_up(conn, node, || set_usage(conn, node, Counted::Look, &usage))?;
+    let text = (!new.is_null()).then(|| write_json(new)).transpose()?;
+    let sql = "UPDATE nodes SET look = ?2 WHERE id = ?1";
+    conn.prepare_cached(sql)?.execute(params![node, text])?;
+    Ok(was)
 }
 
 fn settings(conn: &Connection, node: &str, new: &Value) -> Result<Value> {

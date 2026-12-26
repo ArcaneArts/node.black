@@ -9,6 +9,7 @@ export default driver({
     automation: {
       icon: Workflow,
       screen: () => import('./src/screen.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       adds: { label: 'Automation', name: 'new automation' },
       // The page has better buttons for all of them.
       menu: [],

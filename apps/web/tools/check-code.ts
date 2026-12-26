@@ -146,7 +146,13 @@ export const CODE_CHECKS: readonly Check[] = [
     async run(page) {
       await page.locator(row('code')).dblclick();
       await page.locator(row('Cargo.toml')).waitFor();
-      same(await where(page), CODE, 'address');
+      same(await where(page), '/apps/code?open=node:code', 'address');
+      await page.locator(row('src')).dblclick();
+      await page.locator(row('main.rs')).waitFor();
+      must((await where(page)).startsWith('/apps/code?open=node:code/main/src'), 'a folder in it left the app');
+      await page.locator('.nb-side').getByRole('link', { name: 'Code', exact: true }).click();
+      await page.locator(row('code')).waitFor();
+      same(await where(page), '/apps/code', 'back in the list');
     },
   },
   {

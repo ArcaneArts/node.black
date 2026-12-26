@@ -1,7 +1,7 @@
 // What is in an archive. It is listed like a folder, and a file in it opens
 // like any other, without unpacking anything.
 
-import { type AddressOf, go, useAddress, useKinds } from '@node-black/app';
+import { type AddressOf, go, quickNode, useAddress, useKinds } from '@node-black/app';
 import { type Entry, partOf, useAsk, useClient, useInside } from '@node-black/client';
 import { Ago, Browse, type Column, Loading, Nothing, size, type Sort, Strip, type Thing, useWords } from '@node-black/ui';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -64,7 +64,7 @@ export function Inside({ holder, folder, not }: {
   return (
     <>
       {cut && <Strip>Not everything in this archive is listed here. Download it to get the rest.</Strip>}
-      <Browse label="In this archive" things={things} draw={draw} columns={COLUMNS} sort={sort} onSort={setSort} onOpen={(one) => go(address(holder, { at: partOf(one.ref) }))} {...(more && { onEnd: bringMore })} />
+      <Browse label="In this archive" quick={quickNode} things={things} draw={draw} columns={COLUMNS} sort={sort} onSort={setSort} onOpen={(one) => go(address(holder, { at: partOf(one.ref) }))} {...(more && { onEnd: bringMore })} />
     </>
   );
 }

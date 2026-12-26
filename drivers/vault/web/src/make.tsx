@@ -1,7 +1,7 @@
 // A new vault. Two things are decided here for good: whether it is encrypted end
 // to end, and that one which asks goes on asking.
 
-import { type Auth, go, toRef, useSetup } from '@node-black/app';
+import { type Auth, go, useAddress, useSetup } from '@node-black/app';
 import { type Client, type Entry, newId, type PasskeySecret, Problem, useClient } from '@node-black/client';
 import { Dialog, type Field, Form, say, show, Text } from '@node-black/ui';
 import { ASKS_PASSKEY, canEncrypt } from './keys.ts';
@@ -53,6 +53,7 @@ async function make(client: Client, auth: Auth | undefined, folder: string, valu
 function NewVault({ folder, onClose }: { folder: Pick<Entry, 'ref' | 'name'>; onClose: () => void }) {
   const client = useClient();
   const { auth } = useSetup();
+  const address = useAddress();
   const can = canEncrypt();
   return (
     <Dialog title="New vault" stays onClose={onClose}>
@@ -62,7 +63,7 @@ function NewVault({ folder, onClose }: { folder: Pick<Entry, 'ref' | 'name'>; on
           try {
             const { entry, undo } = await make(client, auth, folder.ref, values);
             onClose();
-            go(`${toRef(entry.ref)}${values.sealed === true ? '?new' : ''}`);
+            go(address(entry, { query: values.sealed === true ? 'new' : '' }));
             say(`${entry.name} is in ${folder.name}`, undo);
             return undefined;
           } catch (e) {

@@ -122,7 +122,7 @@ function JobSteps({ job, alone }: { job: RunJob; alone: boolean }) {
   const now = all.findLastIndex((one) => one.end === null);
   const failed = all.findIndex((one) => one.end === 'failure' && !one.forgiven);
   const opens = now >= 0 ? now : failed;
-  const where = known?.turns.at(-1)?.computer?.name;
+  const where = known?.turns.findLast((one) => !one.refused)?.computer?.name;
   const title = alone ? 'Steps' : job.name;
   return (
     <Section title={title} act={job.job ? <Go quiet to={toApp('computers', `job/${job.job}`)}>{where ? `On ${where}` : 'The job'}</Go> : undefined}>

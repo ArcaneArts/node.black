@@ -14,6 +14,7 @@ use super::names::{beside, can_be_reached};
 use super::rules::Unwanted;
 use super::{IS_HEAVY, Known, KnownFile, Lane, READ_TO, THERE, WAITS, Waits, Way, join};
 use crate::drivers::Work;
+use crate::live::Bell;
 use crate::place::Place;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{Error, NodeId, NoticeKind, Result, Time};
@@ -356,7 +357,16 @@ impl Inner {
         let now = (self.clock)();
         let went_later = matches!(went, Ok(Went::Later));
         let (why, wait) = match went {
-            Ok(Went::Well) => return self.is_done(id),
+            Ok(Went::Well) => {
+                self.is_done(id)?;
+                // Whoever has it open reads that it is only here so far, and why.
+                if before.why.is_some()
+                    && let Some((root, _)) = self.way_there(id)?
+                {
+                    self.live.ring(Bell::Away(root));
+                }
+                return Ok(());
+            }
             Ok(Went::Again) => (None, 1000),
             // Others go first, and that may take a while.
             Ok(Went::Later) => (None, 1000 << before.later.min(6)),

@@ -219,7 +219,7 @@
 .ed-talk { width: 26px; }
 .ed-face { display: grid; place-items: center; width: 18px; height: 18px; margin: 1.5px 0 0 6px; padding: 0; border: 0; border-radius: 9px 9px 9px 3px; font: 600 10px/1 system-ui, sans-serif; color: var(--text); background: var(--fill-3); cursor: default; }
 .ed-offer { opacity: 0; font-size: 14px; font-weight: 400; background: var(--strong); color: var(--on-strong); }
-.ed-talk .cm-gutterElement:hover .ed-offer { opacity: 1; }
+.ed-talk .cm-gutterElement:is(:hover, [data-near]) .ed-offer { opacity: 1; }
 
 /* Find */
 .ed-editor .cm-panels { color: var(--text); background: var(--ground); border: 0; z-index: 30; }

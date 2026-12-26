@@ -45,7 +45,7 @@ export function SignHost() {
   );
 }
 
-function Signs({ onPick }: { onPick: (sign: string) => void }) {
+export function Signs({ onPick }: { onPick: (sign: string) => void }) {
   const [text, setText] = useState('');
   const like = text.trim().toLowerCase();
   const found = useMemo(() => {

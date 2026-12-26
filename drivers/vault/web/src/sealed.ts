@@ -37,10 +37,10 @@ export class Odd extends Error {
 }
 
 /** This device has seen a later key. Either the server lies, or it was brought back
- * from a backup, and only a person knows which. */
+ * from a backup, or somebody took the later key back. Only a person knows which. */
 export class Older extends Odd {
   constructor(message: string) {
-    super(`${message} That is right if the server was brought back from a backup, and only then.`);
+    super(`${message} That is right if the server was brought back from a backup, or if somebody took a new key of this vault back, and only then.`);
     this.name = 'Older';
   }
 }
@@ -99,7 +99,7 @@ export class Sealed {
     await remember(client, vault, gen, keys);
     return new Sealed({ vault, me, identity, said, keys, people: peopleIn(keys, vault, said, { users: { [me]: mine } }), client, does });
   }
-  /** A person says that the server was brought back from a backup. */
+  /** A person says that the older key is right. */
   static async believe(client: Client, vault: string): Promise<void> { await client.place('vault').remove(`seen ${vault}`); }
 
   private get key(): Uint8Array {

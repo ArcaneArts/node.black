@@ -54,7 +54,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   const width = useWidth();
   const offline = useOfflineStrip();
   const { ago } = useWords();
-  const { leadOf } = useKinds();
+  const { leadOf, lookOf } = useKinds();
   const { only } = useSetup();
   const top = useMe()?.top.ref;
   const { talks, nameOf, users, loading, error } = useTalks();
@@ -111,7 +111,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
-  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
+  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock, ...lookOf(one.node) } : leadOf(one.node)), [leadOf, lookOf, me]);
   // `?new` is what a phone offers when somebody holds the icon of the app.
   const { query } = useRoute();
   const begins = query.has('new') && !loading;
@@ -200,7 +200,7 @@ function useRowActs(talks: readonly Talk[]): Acts<Listed> {
       ...one, keys: undefined,
       label: ({ talk }: Listed) => (typeof one.label === 'function' ? one.label(talk.node) : one.label),
       command: one.command && (({ talk }: Listed) => (typeof one.command === 'function' ? one.command(talk.node) : (one.command ?? ''))),
-      fits: ({ talk }: Listed) => fits(talk) && (one.fits?.(talk.node) ?? true), not: ({ talk }: Listed) => one.not?.(talk.node), on: undefined, does: ({ talk }: Listed) => one.does(talk.node),
+      fits: ({ talk }: Listed) => fits(talk) && (one.fits?.(talk.node) ?? true), not: ({ talk }: Listed) => one.not?.(talk.node), on: undefined, more: one.more && (({ talk }: Listed) => one.more?.(talk.node) ?? { acts: [] }), does: ({ talk }: Listed) => one.does(talk.node),
     }]));
     const channels = (talk: Talk) => !talk.direct;
     return [of.read, of.quiet, '-', ...node('node.share', channels), ...node('node.copy'), of.folder, '-', of.up, of.down, of.section, ...node('node.rename', channels), '-', ...node('node.trash', channels)];

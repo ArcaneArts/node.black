@@ -172,7 +172,7 @@ An app is a folder with three files, one of them a picture:
    `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute. An app with [calls](CALLS.md) says `"calls": true`: only then may it ask for the microphone and the camera, and sound goes on in the background on an iPhone.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
-3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one spot in the color of the app. The spot means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in.
+3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one spot in the color of the app. The spot means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in, the wheel of the door.
 
 Then add `"notes"` to `members` in `apps/Cargo.toml`, and to `apps` in `.github/workflows/apps.yml`. There is no page, Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
 
@@ -199,7 +199,7 @@ An app belongs to one server. The first screen asks for its address, or takes an
 
 - **The page never talks to the server and never sees the key.** It asks Rust, in `src/line`. For the page it is the same line as in a browser, with another `fetch` and another socket under it. The key is in the keychain of the iPhone or computer, or encrypted with a key that Android's hardware holds.
 - **Live changes** come over one lasting connection, which Rust opens and passes on.
-- **An app where nobody is signed in begins at the address**, with the last one filled in. So a wrong one is never for good.
+- **An app where nobody is signed in begins at the address**, with the last one filled in, and its page for signing in has "Use another address". Signing out works without a connection. So a wrong address is never for good, and neither is a server that moved.
 - **Signing in.** The code of an authenticator app or one that somebody kept is typed into the app. Rust passes it on and keeps the key that comes back. Passkeys belong to a web address, so an app cannot use them itself. For those it asks the server for a code, opens the browser of the device at `/let-in?code=…`, and waits. Somebody signs in there and says yes, and the app goes on when they come back to it. Rust only opens that page of our own server, and an authenticator app.
 - **Large files go in parts of 8 MB.** A break costs one part.
 - **Pictures and films** come from `nbk://localhost/read?ref=…`, which Rust answers in pieces.
@@ -228,6 +228,7 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Notes | Every note you can open | Text and pictures | New note |
 | Mail | Your inboxes | Anything | New mail |
 | Code | Repositories, changes and issues | Not offered | Nothing |
+| Vaults | Every vault, and what is in those that are open | Not offered | New sign-in |
 
 ### The phone plugin
 

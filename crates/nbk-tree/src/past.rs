@@ -610,8 +610,12 @@ impl Inner {
         let above = place.above.as_ref().and_then(|above| me.level(above));
         Ok(match &*changed.what {
             "limited" => within || above.is_some(),
-            // Whoever can open the folder hears that it was thrown away.
-            "trashed" => within && level.is_none(),
+            // Whoever can open the folder hears that it was thrown away. That says nothing
+            // about what is further in, behind something they cannot open.
+            "trashed" => shared.iter().any(|one| {
+                let mut way = one.up().take_while(|up| up.id != place.id);
+                one.is_in(&place.id) && (level.is_none() || way.any(|up| me.level(up).is_none()))
+            }),
             _ => {
                 let from = was("parent").map(str::parse::<NodeId>);
                 let from = match from {
@@ -1034,6 +1038,13 @@ pub(crate) fn words(to: &nbk_store::To, was: &Place) -> Option<Line> {
         To::Trashed(false) => ("_restored", "took it out of the trash"),
         To::Limited(true) => ("_limited", "limited it to its own list of people"),
         To::Limited(false) => ("_opened", "opened it to everybody who can open the folder"),
+        To::Look { look, .. } => {
+            let now = crate::look::read(look);
+            if let Some(emoji) = &now.emoji {
+                values.insert("emoji".into(), emoji.as_str().into());
+            }
+            ("_look", crate::look::words(&was.look, &now))
+        }
         To::Secret { .. } => ("_secret", "changed a password"),
         // What is kept about an account is between them and the core.
         To::Settings(_) if was.bag.user.is_some() => return None,

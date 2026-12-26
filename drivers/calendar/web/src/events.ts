@@ -2,7 +2,7 @@
 // a date, such as rows of a table.
 
 import type { Entry, NodeRecord } from '@node-black/client';
-import type { Tint } from '@node-black/ui';
+import type { Shade, Tint } from '@node-black/ui';
 import { DAY, type DayNumber, fromDate, type ZoneClock } from './days.ts';
 
 export type Which = 'one' | 'later' | 'all';
@@ -45,7 +45,7 @@ export interface Placed {
   to: number;
   /** Whether it takes whole days. */
   days: boolean;
-  tint: Tint;
+  tint: Tint | Shade;
   /** A task or a row is drawn lightly, and cannot be stretched. */
   light: boolean;
   done?: boolean;
@@ -92,7 +92,7 @@ export function colored<C>(all: readonly Pick<Entry, 'ref' | 'made'>[], colors: 
 }
 
 /** Puts an event on the clock of whoever looks. */
-export function place(seen: Seen, calendar: Entry, tint: Tint, zone: ZoneClock, moves: boolean): Placed {
+export function place(seen: Seen, calendar: Entry, tint: Tint | Shade, zone: ZoneClock, moves: boolean): Placed {
   const days = typeof seen.start === 'string';
   const from = typeof seen.start === 'string' ? fromDate(seen.start) * DAY : zone.toClock(seen.start);
   const to = typeof seen.end === 'string' ? (fromDate(seen.end) + 1) * DAY : zone.toClock(seen.end);
@@ -104,7 +104,7 @@ export function place(seen: Seen, calendar: Entry, tint: Tint, zone: ZoneClock, 
 }
 
 /** A row or a task, drawn lightly. It is changed where it lives. */
-export function row(record: NodeRecord, home: string, fields: Record<string, string>, node: Entry, tint: Tint, zone: ZoneClock): Placed | null {
+export function row(record: NodeRecord, home: string, fields: Record<string, string>, node: Entry, tint: Tint | Shade, zone: ZoneClock): Placed | null {
   const get = (name: string) => record.fields[fields[name] ?? ''];
   const start = get('start') ?? get('due');
   if (typeof start !== 'number' && typeof start !== 'string') return null;

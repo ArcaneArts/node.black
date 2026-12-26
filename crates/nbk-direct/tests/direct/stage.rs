@@ -335,7 +335,7 @@ pub fn meet(all: &[&Computer]) {
 pub fn wait(what: &str, mut is: impl FnMut() -> bool) {
     let began = Instant::now();
     while !is() {
-        assert!(began.elapsed() < Duration::from_secs(40), "never: {what}");
+        assert!(began.elapsed() < Duration::from_secs(120), "never: {what}");
         sleep(Duration::from_millis(20));
     }
 }

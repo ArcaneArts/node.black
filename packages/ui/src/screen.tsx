@@ -149,7 +149,7 @@ export function Screen<T = void>(props: {
   useUnder(scroller, room);
   const pulled = usePull(scroller, bar, first && room !== 'full' ? (pull ?? alone.again) : undefined);
   useAside(scroller, bar, first ? aside : undefined);
-  const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
+  const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined, { page: true });
   const showsPanel = panel && isOpen && roomy;
   const PanelIcon = panel?.icon ?? PanelRight;
   const inFoot = narrow === 'foot' && width === 'phone' && foot !== undefined && foot !== null && foot !== false;

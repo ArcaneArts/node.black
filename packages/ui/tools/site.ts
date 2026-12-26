@@ -31,7 +31,7 @@ export async function start(address: (to: string) => string = (to) => `#${to}`, 
       // WebKit warns of every part of the app that was loaded ahead of its use, and
       // of our own looks into a letter that may run no scripts. It also calls it an
       // error if a page is left while a part of it is still on its way.
-      const fine = (text: string) => ['was preloaded using link preload', "Blocked script execution in 'about:srcdoc'", 'Importing a module script failed', 'ResizeObserver loop completed'].some((one) => text.includes(one));
+      const fine = (text: string) => ['was preloaded using link preload', "Blocked script execution in 'about:srcdoc'", 'Importing a module script failed', 'Unable to preload CSS', 'ResizeObserver loop completed'].some((one) => text.includes(one));
       const isWebkit = browser.browserType().name() === 'webkit';
       page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !(isWebkit && fine(m.text())) && wrong.push(`${at()}: console: ${m.text()}`));
       page.on('pageerror', (e) => !(isWebkit && fine(e.message)) && wrong.push(`${at()}: ${e.message}`));

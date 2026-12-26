@@ -216,6 +216,8 @@ impl State {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -753,7 +755,11 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
     };
     let parent = node.parent.clone();
     let it = Box::new(it);
-    Event::Changed { it, parent }
+    Event::Changed {
+        it,
+        parent,
+        from: None,
+    }
 }
 
 #[async_trait]
@@ -854,7 +860,11 @@ impl Accounts for StandIn {
     async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()> {
         let mut state = self.state();
         let mut way = state.ways.get(user).cloned().unwrap_or_default();
+        let before = way.opens();
         change(&mut way)?;
+        if before && !way.opens() && *user == id("u-sam") {
+            return Err(Error::refused("Tidewater needs at least one Admin"));
+        }
         state.ways.insert(user.clone(), way);
         Ok(())
     }

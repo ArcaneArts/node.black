@@ -4,7 +4,7 @@ use nbk_calendar::Calendars;
 use nbk_calendar::dav::{Calendar, Dav, Shelf, Someone};
 use nbk_driver::*;
 use nbk_driver_test::Rig;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// One calendar, for one person.
 struct Room {
@@ -12,6 +12,7 @@ struct Room {
     driver: Calendars,
     user: &'static str,
     level: Level,
+    color: Mutex<Option<(u16, u8)>>,
 }
 
 #[async_trait]
@@ -38,6 +39,7 @@ impl Shelf for Room {
             name: "Work & <play>".into(),
             level: self.level,
             revision,
+            color: *self.color.lock().unwrap(),
         }])
     }
     async fn ask(&self, id: &str, ask: Ask) -> Result<Answer> {
@@ -72,6 +74,10 @@ impl Shelf for Room {
             Ok(())
         }
     }
+    async fn paint(&self, _: &str, hue: u16, saturation: u8) -> Result<()> {
+        *self.color.lock().unwrap() = Some((hue, saturation));
+        Ok(())
+    }
     async fn remove(&self, _: &str) -> Result<()> {
         Ok(())
     }
@@ -87,6 +93,7 @@ async fn room(user: &'static str, level: Level) -> Room {
         driver: Calendars::default(),
         user,
         level,
+        color: Mutex::default(),
     }
 }
 
@@ -233,7 +240,7 @@ async fn a_mac_finds_its_way() {
     )
     .await;
     assert!(got.text.contains("200 OK"), "{}", got.text);
-    assert_eq!(room.rig.records("mine")[0].text("color"), "purple");
+    assert_eq!(*room.color.lock().unwrap(), Some((292, 78)));
     let got = ask(
         &dav,
         &room,

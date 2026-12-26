@@ -3,6 +3,7 @@
 
 export { App, type AppProps } from './app.tsx';
 export { type AddressOf, type AppBeside, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody, type These } from './driver.ts';
+export { byName } from './apps-side.tsx';
 export { OwnColors, useOwnColors } from './colors.tsx';
 export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
@@ -16,6 +17,7 @@ export { ahead } from './find/lines.ts';
 export { type FoundAt, placeOf, useFoundAt } from './find/place.ts';
 export { partFor, readTyped, type Typed, writeTyped } from './find/typed.ts';
 export { download, actsOn, useNodeActs } from './node-acts.tsx';
+export { useCustomizeMany } from './customize.tsx';
 export { CallButton, CallStrip, useCallAt, useCalls } from './call/call.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
@@ -32,6 +34,7 @@ export { Sharing } from './sharing/sharing.tsx';
 export { OpenedText } from './open/opened.tsx';
 export type { KindEmbed, KindQuick } from './driver.ts';
 export { NodeQuick, quickNode, quickRef } from './quick/node-quick.tsx';
+export { FolderQuick } from './quick/folder-quick.tsx';
 export { useLooked } from './quick/looked.ts';
 export { readLines } from './embed/address.ts';
 export { EmbedCode, sayLines } from './embed/embed-code.tsx';

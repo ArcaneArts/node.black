@@ -119,8 +119,8 @@ export function useTalks(ref: string): readonly Talk[] {
   return useMemo(() => items.flatMap((one): Talk[] => {
     const [first, ...rest] = one.remarks.map(remarkOf);
     const place = one.place as { quote?: unknown } | null;
-    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined }] : [];
-  }), [items]);
+    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined, to: one.ref === ref || place?.quote ? undefined : toRef(one.ref) }] : [];
+  }), [items, ref]);
 }
 
 /** The panel every node can have. */
@@ -230,10 +230,13 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   children: ReactNode;
 }) {
   const client = useClient();
-  const path = usePath(node, at);
+  const way = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf, web, offersOf } = useKinds();
+  const { nameOf, web, offersOf, leadOf } = useKinds();
+  // What somebody gave a color or a sign has it here too. Not a record or a file in it.
+  const looks = node.look !== null && node.level !== null && (at === undefined || at.kind === 'node');
+  const path = useMemo(() => (looks ? way.map((one, i) => (i === way.length - 1 ? { ...one, lead: leadOf(node) } : one)) : way), [way, looks, leadOf, node]);
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();

@@ -183,12 +183,13 @@ pub(super) fn say(conn: &Connection, node: &str, by: &By, lines: Vec<Line>) -> R
     Ok(())
 }
 
-/// Who counted: the central database for contents, or the node's own file for
-/// what is inside.
+/// Who counted: the central database for contents, the node's own file for what is
+/// inside, or the central database for the pictures that a node looks like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Counted {
-    Here,
-    Inside,
+    Here = 0,
+    Inside = 1,
+    Look = 2,
 }
 
 /// Replaces what a node uses, under every label, as far as this one counts.
@@ -198,7 +199,7 @@ pub(super) fn set_usage(
     by: Counted,
     usage: &BTreeMap<String, Usage>,
 ) -> Result<()> {
-    let inside = by == Counted::Inside;
+    let inside = by as i64;
     conn.prepare_cached("DELETE FROM usage WHERE node = ?1 AND inside = ?2")?
         .execute(params![node, inside])?;
     let mut add = conn.prepare_cached("INSERT INTO usage VALUES (?1, ?2, ?3, ?4, ?5)")?;

@@ -1,4 +1,5 @@
 use crate::client::{Client, Got, Keeps, Server, come_in};
+use nbk_core::Accounts as _;
 use nbk_server::Web;
 use serde_json::{Value, json};
 
@@ -295,6 +296,28 @@ async fn a_code_that_was_used_opens_nothing() {
     assert_eq!(server.browser().post("/auth/code", code).await.status, 401);
 }
 
+/// Such as in a demo that was brought back from a backup. The code is right, and
+/// whoever has it must not hear that it is wrong.
+#[tokio::test]
+async fn the_last_way_in_of_the_only_admin_is_not_used_up() {
+    let server = Server::start().await;
+    let (_, keeps) = Client::sam(&server).await;
+    let only_one = Box::new(|way: &mut nbk_core::WayIn| {
+        way.authenticator = None;
+        way.codes.truncate(1);
+        Ok(())
+    });
+    let sam = "u-sam".parse().unwrap();
+    server.core.change_way_in(&sam, only_one).await.unwrap();
+    let code = json!({"code": keeps.codes[0]});
+    for _ in 0..2 {
+        let got = server.browser().post("/auth/code", code.clone()).await;
+        assert_eq!(got.error(), "refused");
+        let why = got.json()["message"].to_string();
+        assert!(why.contains("--let-in sam"), "{why}");
+    }
+}
+
 #[tokio::test]
 async fn an_app_gets_a_key_and_no_cookie() {
     let server = Server::start().await;
@@ -308,13 +331,16 @@ async fn an_app_gets_a_key_and_no_cookie() {
     assert_eq!(got["connection"]["name"], "Notes on a phone");
     let key = got["key"].as_str().unwrap();
     holds(&server, key).get("/v1/me").await.ok();
-    // One that does not say its name gets nothing.
-    let nameless = json!({"code": keeps.code()});
-    let got = phone.post("/auth/code", nameless).await;
+    // One that does not say its name gets nothing, and has not used up the code.
+    let mut asks = json!({"code": keeps.code()});
+    let got = phone.post("/auth/code", asks.clone()).await;
     assert_eq!(
         (got.error(), &got.json()["field"]),
         ("bad_input".into(), &json!("app"))
     );
+    asks["app"] = "A phone".into();
+    phone.post("/auth/code", asks.clone()).await.ok();
+    assert_eq!(phone.post("/auth/code", asks).await.status, 401, "once");
 }
 
 #[tokio::test]
@@ -422,6 +448,27 @@ async fn a_key_cannot_change_how_its_owner_signs_in() {
     assert_eq!((&ways["passkeys"], &ways["codes"]), (&json!([]), &json!(9)));
     assert!(ways["authenticator"]["made"].is_i64(), "{ways}");
     assert!(!ways.to_string().contains(&keeps.secret));
+}
+
+/// Whoever locks a vault and walks away left nothing behind for the next one who
+/// sits down there.
+#[tokio::test]
+async fn forgetting_asks_again() {
+    let server = Server::start().await;
+    let (sam, mut keeps) = Client::sam(&server).await;
+    let (other, _) = another(&server, &mut keeps).await;
+    sam.post("/auth/new_codes", json!({})).await.ok();
+    sam.post("/auth/forget", json!({})).await.ok();
+    let asked = sam.post("/auth/new_codes", json!({})).await;
+    assert_eq!(asked.error(), "prove");
+    // Only there, and they are still signed in.
+    other.post("/auth/new_codes", json!({})).await.ok();
+    sam.get("/v1/me").await.ok();
+    let digits = json!({"digits": keeps.digits().await});
+    sam.post("/auth/prove", digits).await.ok();
+    sam.post("/auth/new_codes", json!({})).await.ok();
+    let nobody = server.browser().post("/auth/forget", json!({})).await;
+    assert_eq!(nobody.status, 401);
 }
 
 /// Codes run out, so they do not count as a way in that lasts.

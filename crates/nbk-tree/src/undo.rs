@@ -865,7 +865,7 @@ impl Inner {
             again => again?,
         };
         let needs = match &*oldest.what {
-            "place" | "trashed" => Level::Write,
+            "place" | "trashed" | "look" => Level::Write,
             _ => Level::Admin,
         };
         if at.level < Some(needs) {
@@ -936,6 +936,8 @@ impl Inner {
                 To::Share { user, share }
             }
             "limited" => To::Limited(was("limited") == Value::Bool(true)),
+            // Every picture it ever had is still there.
+            "look" => crate::look::to(&crate::look::read(&was("look")), None)?,
             "trashed" => {
                 let thrown = !was("trashed").is_null();
                 let may = match thrown {

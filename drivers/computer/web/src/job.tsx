@@ -1,7 +1,7 @@
 // One job: where it is, what it prints, and what it was asked to do.
 
 import { toApp, toRef, useOfflineStrip, usePrinted } from '@node-black/app';
-import { type Job, useAsk, useClient } from '@node-black/client';
+import { type Job, useAsk, useClient, useNode } from '@node-black/client';
 import { Act, Ago, Code, Face, Facts, Go, List, Loading, Nothing, OneOf, Printed, type Row, Screen, Section, Status, Strip, Tag, Text, useWords } from '@node-black/ui';
 import { CircleHelp, Info, SquareTerminal } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
@@ -83,6 +83,7 @@ function Left({ job }: { job: Job }) {
 }
 
 function About({ job }: { job: Job }) {
+  const home = useNode(job.ref).data?.name;
   const turns = job.turns.map((one, i): Row => ({
     id: String(one.turn), name: one.computer?.name ?? 'A computer you cannot see', note: howOf(one), dim: one.refused,
     end: one.ended === null ? undefined : long(one.began, one.ended), aside: i === job.turns.length - 1 && job.turns.length > 1 ? 'Last' : undefined,
@@ -97,7 +98,7 @@ function About({ job }: { job: Job }) {
         ...(job.who.through ? [{ name: 'Through', value: job.who.through.name }] : []),
         { name: 'Started', value: <><Ago at={job.asked} />{job.automatic && ', by itself'}</> },
         ...(job.ended !== null ? [{ name: 'Over', value: <Ago at={job.ended} /> }] : []),
-        { name: 'Belongs to', value: <Go to={toRef(job.ref)}>Open</Go> },
+        { name: 'Belongs to', value: <Go to={toRef(job.ref)}>{home ?? 'Open'}</Go> },
         { name: 'Runs in', value: job.image ? <Code>{job.image}</Code> : 'The computer itself' },
         { name: 'Needs', value: [cores(job.cores), job.memory !== null && memory(job.memory)].filter(Boolean).join(', ') },
         ...(job.tags.length > 0 ? [{ name: 'Tags', value: job.tags.flatMap((one) => [<Tag key={one}>{one}</Tag>, ' ']) }] : []),

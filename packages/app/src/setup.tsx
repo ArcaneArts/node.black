@@ -1,8 +1,8 @@
 // What every screen may ask about the app it is in: the kinds there are, how
 // they look, and where things are.
 
-import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
-import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
+import { type Client, type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
+import { type Icon, copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
 import { File, FileSymlink, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
@@ -10,7 +10,7 @@ import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { goWith, type Leads } from './elsewhere.ts';
 import { type Later, later } from './later.tsx';
-import { go, toApp, toPath, toRef, toSearch, useRoute } from './route.ts';
+import { go, toApp, toPath, toRef, toSearch, useInApp, useRoute } from './route.ts';
 import { TextPage } from './text/lazy.tsx';
 
 /** The phone's own sheet, for sending something to anybody. */
@@ -90,6 +90,9 @@ export interface Kinds {
   nameOf: (node: Pick<Entry, 'kind' | 'name' | 'link'>) => string;
   web: (id: string) => KindWeb | undefined;
   leadOf: (node: Entry) => Lead;
+  /** Only what somebody chose for it: a color, an emoji or a picture. For whoever draws
+   * another icon than `leadOf`. */
+  lookOf: (node: Entry) => Pick<Lead, 'shade' | 'sign'>;
   coverOf: (node: Entry) => string | undefined;
   /** What is going on with it, from what its driver reports. */
   nowOf: (node: Entry, status: Status | undefined) => Live | undefined;
@@ -113,6 +116,16 @@ const ENDINGS: Readonly<Record<string, string>> = {
 };
 export const endingOf = (name: string): string => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
 
+/** What somebody chose for a node. */
+function lookOf(client: Client, { ref, look }: Entry): Pick<Lead, 'shade' | 'sign'> {
+  const { color, emoji, picture } = look ?? {};
+  const sign = emoji ? { emoji } : picture ? { picture: client.wire.address({ ref, blob: picture }) } : undefined;
+  return { ...(color && { shade: color }), ...(sign && { sign }) };
+}
+/** The icon of its kind, with that. A folder is full or empty. Of some nobody knows, and
+ * hardly any are empty. */
+export const iconOf = (client: Client, node: Entry, icon: Icon): Lead => ({ icon, ...(icon === Folder && { folder: node.filled === false ? 'empty' : 'filled' }), ...lookOf(client, node) });
+
 /** How every kind of node looks. */
 export function useKinds(): Kinds {
   const { drivers, only } = useSetup();
@@ -131,8 +144,10 @@ export function useKinds(): Kinds {
       const there = { ...node, kind: 'file', ref: node.link, link: null };
       return draw?.(there, addressOf(there));
     };
+    const chosen = (node: Entry) => lookOf(client, node);
     return {
       kind,
+      lookOf: chosen,
       apps,
       own: only === undefined ? undefined : Object.keys(drivers.find((one) => one.apps?.some((app) => app.id === only))?.kinds ?? {}),
       web: (id) => webs.get(id),
@@ -150,14 +165,17 @@ export function useKinds(): Kinds {
       leadOf: (node) => {
         const web = webs.get(node.kind);
         if (node.level === null && !web?.open) return { icon: FolderLock };
+        const own = chosen(node);
         const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
-        if (lead) return lead;
+        if (lead) return { ...lead, ...own };
         const there = ofLink(node, webs.get('file')?.lead);
         // If it cannot be opened or is no picture, the sign of a link takes its place.
-        if (there) return { ...there, icon: FileSymlink };
-        return { icon: node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File)) };
+        if (there) return { ...there, icon: FileSymlink, ...own };
+        const icon = node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File));
+        return iconOf(client, node, icon);
       },
-      coverOf: (node) => (node.level === null || !isMade(node) ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),
+      // Whoever gave it a sign wants to see that.
+      coverOf: (node) => (node.level === null || !isMade(node) || node.look?.emoji || node.look?.picture ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;
@@ -180,18 +198,21 @@ const WHOLE: Part = { kind: 'node' };
 export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'> & { link?: string | null }, more?: { query?: string | undefined; at?: Part | undefined }) => string {
   const { appOf, web } = useKinds();
   const { only } = useSetup();
+  const inApp = useInApp();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
     // A link is the way to something else, and not a place.
     if (node.link && at.kind === 'node') return toRef(node.link);
-    // In an app for one job, what it is about opens in it and not by itself.
-    const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
-    if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
+    // In an app, what it is about opens in it and not by itself. The sidebar shows
+    // each of them below the app, so going to one must not leave that.
+    const app = appOf(node.kind);
+    const own = only !== undefined ? app?.id === only : app?.beside && app.id === inApp;
+    if (app && (own || (only === undefined && !web(node.kind)?.screen))) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;
     if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
     const path = pathOf(node);
     if (at.kind === 'path') return toPath(`${path}/${at.path}`, query);
     const on = at.kind === 'record' ? `on=${encodeURIComponent(at.type)}/${encodeURIComponent(at.id)}` : '';
     return toPath(path, [on, query].filter(Boolean).join('&'));
-  }, [appOf, web, only]);
+  }, [appOf, web, only, inApp]);
 }
 
 /** Where a link to a node leads. An app shows what is of its own kind itself, so

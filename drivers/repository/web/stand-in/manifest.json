@@ -3919,7 +3919,7 @@
         },
         {
           "id": "failed",
-          "text": "{name} failed on {title}",
+          "text": "reported that {name} failed on {title}",
           "reaches": false
         },
         {
@@ -3929,7 +3929,7 @@
         },
         {
           "id": "run_failed",
-          "text": "{name} failed on {branch}",
+          "text": "ran {name} on {branch}, and it failed",
           "reaches": false
         }
       ],

@@ -40,7 +40,7 @@ interface Drag {
   step: number;
 }
 
-export function SideGroup({ group: { name, places, acts = [], onMove, more }, at }: { group: PlaceGroup; at: string }) {
+export function SideGroup({ group: { name, places, acts = [], onMove, more, few }, at }: { group: PlaceGroup; at: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [said, setSaid] = useState('');
@@ -73,7 +73,7 @@ export function SideGroup({ group: { name, places, acts = [], onMove, more }, at
   return (
     <div ref={box} className="nb-side-group" data-dragging={drag ? '' : undefined} onKeyDown={walk}>
       {name && <h2>{name}</h2>}
-      {places.map((one, i) => one.inside ? <Opens key={one.id} place={one} inside={one.inside} acts={acts} current={at === one.id} /> : (
+      {few ? <InsideOf inside={{ open: true, places, at, acts }} /> : places.map((one, i) => one.inside ? <Opens key={one.id} place={one} inside={one.inside} acts={acts} current={at === one.id} /> : (
         <PlaceRow
           key={one.id} place={one} acts={acts} current={at === one.id && 'page'} shift={shift(i)} held={drag?.id === one.id}
           onKeyDown={onMove && ((e) => byKey(e, one, i))}
@@ -119,24 +119,30 @@ function walk(e: KeyboardEvent<HTMLElement>): void {
 function Opens({ place, inside, acts, current }: { place: Place; inside: Inside; acts: NonNullable<PlaceGroup['acts']>; current: boolean }) {
   const id = useId();
   const within = inside.open && inside.at !== undefined;
+  // Each time it opens it begins anew, also while it was still closing.
+  const turn = useRef({ open: false, number: 0 });
+  if (inside.open && !turn.current.open) turn.current.number += 1;
+  turn.current.open = inside.open;
   return (
     <div className="nb-opens">
       <PlaceRow place={place} acts={acts} current={within ? 'true' : current && 'page'} opens={{ id, open: inside.open }} />
-      <Fold id={id} name={place.name} open={inside.open}><InsideOf inside={inside} /></Fold>
+      <Fold id={id} name={place.name} open={inside.open}><InsideOf key={turn.current.number} inside={inside} /></Fold>
     </div>
   );
 }
 
 function InsideOf({ inside: { places, at, acts = [] } }: { inside: Inside }) {
-  const [asked, setAsked] = useState<boolean | null>(null);
-  // Somebody who is at the seventh sees where they are.
-  const all = asked ?? places.findIndex((one) => one.id === at) >= FEW;
+  const [asked, setAsked] = useState<{ all: boolean; at: string | undefined } | null>(null);
+  // Somebody who is at the seventh sees where they are, unless they have just closed
+  // the rest there.
+  const isFar = places.findIndex((one) => one.id === at) >= FEW;
+  const all = asked?.all || (isFar && (asked === null || asked.at !== at));
   const row = (one: Place) => <PlaceRow key={one.id} place={one} acts={acts} current={one.id === at && 'page'} named />;
   return (
     <>
       {places.slice(0, FEW).map(row)}
       {places.length > FEW && <Fold open={all}>{places.slice(FEW).map(row)}</Fold>}
-      {places.length > FEW && <MoreOf less={all} does={() => setAsked(!all)} />}
+      {places.length > FEW && <MoreOf less={all} does={() => setAsked({ all: !all, at })} />}
     </>
   );
 }

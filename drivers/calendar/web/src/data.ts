@@ -4,7 +4,7 @@
 import type { Entry, Input } from '@node-black/client';
 import { refToRecord, useAskAll, useClient, useList } from '@node-black/client';
 import { shapeOf } from '@node-black/app';
-import { type Tint, TINTS } from '@node-black/ui';
+import { type Shade, type Tint, TINTS } from '@node-black/ui';
 import { useEffect, useMemo } from 'react';
 import { useAway } from './away.ts';
 import { sayColors } from './beside.ts';
@@ -14,7 +14,7 @@ import { colored, named, place, type Placed, row, type Seen } from './events.ts'
 /** A calendar on the list, with how whoever looks wants to see it. */
 export interface Listed {
   node: Entry;
-  tint: Tint;
+  tint: Tint | Shade;
   hidden: boolean;
   /** Whether new events can go in it. */
   writes: boolean;
@@ -25,7 +25,6 @@ export interface Listed {
 interface LookReply {
   events: Seen[];
   more: boolean;
-  color?: Tint;
   hidden?: boolean;
   follows?: boolean;
 }
@@ -79,7 +78,7 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock, only?
       const at = ours.findIndex((one) => one.ref === node.ref);
       const reply = at === -1 ? undefined : answers[at * months.length]?.data?.reply as LookReply | undefined;
       return {
-        node, tint: reply?.color ?? colors.get(node.ref) ?? 'blue', hidden: at === -1 ? away.has(node.ref) : reply?.hidden ?? false,
+        node, tint: node.look?.color ?? colors.get(node.ref) ?? 'blue', hidden: at === -1 ? away.has(node.ref) : reply?.hidden ?? false,
         writes: at !== -1 && node.level !== 'read' && !reply?.follows, other: at === -1,
       };
     });

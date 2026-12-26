@@ -15,13 +15,16 @@ import { type About, aboutOf, cores, forWhom, GIVES, inShort, isOver, memory, pr
 /** The sides of the page. Whoever takes up more room than a section has one. */
 type Side = 'about' | 'terminal' | 'files' | 'screen';
 
-export default function ComputerPage({ node, at }: KindScreen) {
+/** How the Computers app shows one: by its name, with the way back to all. */
+interface InApp { title?: string; back?: { to: string; name: string } }
+
+export default function ComputerPage({ node, at, title, back }: KindScreen & InApp) {
   const { query } = useRoute();
   const show = query.get('show');
   if (at.kind === 'path') return <FileSide node={node} at={at} />;
   if (show === 'files') return <FileSide node={node} at={at} />;
   if (show === 'screen') return <ScreenSide node={node} />;
-  return show === 'terminal' ? <TerminalSide node={node} /> : <Overview node={node} />;
+  return show === 'terminal' ? <TerminalSide node={node} /> : <Overview node={node} own={{ ...(title !== undefined && { title }), ...(back && { back }) }} />;
 }
 
 /** The ways from one side to the other. A phone has no room for them beside a
@@ -31,7 +34,7 @@ export function Sides({ node, at }: { node: Entry; at: Side }) {
   return <Tabs<Side> label="Computer" at={at} onGo={(to) => go(address(node, { query: to === 'about' ? '' : `show=${to}` }))} tabs={[{ id: 'about', name: 'Overview' }, { id: 'terminal', name: 'Terminal' }, { id: 'files', name: 'Files' }, { id: 'screen', name: 'Screen' }]} />;
 }
 
-function Overview({ node }: { node: Entry }) {
+function Overview({ node, own }: { node: Entry; own: InApp }) {
   const client = useClient();
   const words = useWords();
   const { records, loading } = useRecords(node.ref, { kind: 'about', limit: 1 });
@@ -52,7 +55,7 @@ function Overview({ node }: { node: Entry }) {
   ];
   const run = <Act main do={{ label: 'Run something', icon: Play, not: () => needs, does: () => askWhatToRun(client, node) }} />;
   const live = thereOf(program, words.ago);
-  const page = (children: ReactNode, main?: ReactNode) => <NodeScreen node={node} acts={all} {...(main !== undefined && { main })}>{children}</NodeScreen>;
+  const page = (children: ReactNode, main?: ReactNode) => <NodeScreen node={node} {...own} acts={all} {...(main !== undefined && { main })}>{children}</NodeScreen>;
   if (error) return page(<Nothing title="We cannot say whether it is there">{error.message}</Nothing>);
   if (!program || loading) return page(<Loading as="page" />);
   if (!program.joined) return page(writes ? <Invite node={node} /> : <Nothing title="No computer has joined yet">Whoever has Write here can let one in.</Nothing>);

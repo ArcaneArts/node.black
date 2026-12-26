@@ -3,6 +3,7 @@
 import { Check } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId } from 'react';
 import './choose.css';
+import { type Shade, tintColor } from './colors.ts';
 import type { Icon, Tint } from './types.ts';
 
 /** Something that is on or off, and changes the moment it is pressed. */
@@ -30,7 +31,7 @@ export interface Option<Id extends string = string> {
   /** What choosing it means, in plain words. */
   note?: string | undefined;
   icon?: Icon | undefined;
-  tint?: Tint | undefined;
+  tint?: Tint | Shade | undefined;
   /** Why it cannot be chosen. It stays, dimmed. */
   not?: string | undefined;
 }
@@ -91,7 +92,7 @@ export function SomeOf<Id extends string>({ label, options, value, onPick }: {
         return (
           <button
             key={one.id} id={`${id}-${one.id}`} type="button" aria-pressed={on} disabled={one.not !== undefined} title={one.not ?? one.note}
-            style={one.tint && { '--tint': `var(--tint-${one.tint})` }}
+            style={one.tint && { '--tint': tintColor(one.tint) }}
             onClick={() => onPick(on ? value.filter((other) => other !== one.id) : options.filter((other) => other.id === one.id || value.includes(other.id)).map((other) => other.id))}
           >
             {one.tint && <i aria-hidden />}{one.name}

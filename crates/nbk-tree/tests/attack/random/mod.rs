@@ -150,6 +150,7 @@ fn entry(model: &Model, seat: &Seat, id: &str) -> Value {
         json!({
             "above": [], "limited": false, "link": null, "total": null, "bytes": null, "rev": null,
             "inside": null, "made": null, "changed": null, "changed_by": null, "trashed": null,
+            "look": null, "filled": null,
         })
     } else {
         let above = model.up(id).into_iter().skip(1);
@@ -159,7 +160,7 @@ fn entry(model: &Model, seat: &Seat, id: &str) -> Value {
         above.reverse();
         let mut more = json!({
             "above": above, "limited": node.limited, "link": node.link,
-            "total": model.total(seat, id),
+            "total": model.total(seat, id), "filled": model.filled(seat, id),
         });
         // Storage counts drafts as well, see docs/KNOWN.md.
         let drafts = |id: &Id| !model.nodes[id].drafts.is_empty();

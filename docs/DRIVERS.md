@@ -39,6 +39,8 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 
 Then it answers questions. Only the manifest is required.
 
+A color, an emoji and a picture are not among them. [Every node can have those](DESIGN.md#how-a-node-looks), and the core keeps them. Do not add a setting for a color to a kind: there would be two. On a screen, use `leadOf(node)`, or `node.look.color` with `tintColor` for what else has that color, as the events of a calendar do.
+
 | The core asks | When |
 | --- | --- |
 | `create` | Someone makes a node of this kind |
@@ -176,6 +178,27 @@ On the other side, `Caller::by_itself` says that such a node is calling. Nobody 
 
 **Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
 
+## What is below an app in the sidebar
+
+This is in `web/index.ts` and not in the manifest, because only the screen has a sidebar. An app that says nothing does not open up.
+
+```ts
+apps: [{
+  id: 'computers', name: 'Computers', icon: Cpu, finds: { shape: 'machines' },
+  screen: () => import('./src/app.tsx'),
+  beside: { which: 'all' },
+}]
+```
+
+| | |
+| --- | --- |
+| `which` | `all` for everything the app finds, `lately` for those this person was at lately |
+| `useThese` | A hook with their names, colors and order, if those are not the usual ones. Leave out what should not be there. Take what your app has already and ask for nothing: it runs while the app is closed as well. |
+| `stays` | What of the address stays from one to the next, such as the week |
+| `at` | Which one somebody is at, if that is not the one in `open` |
+
+Your app has to show one alone at `?open=` with its ref. In the app, `useAddress` leads there as well, so whatever is in it keeps somebody in the app. The number at each one is what `count` says of it alone. The sidebar asks what your app `finds` with the same words as `finds`, so ask with those too, and it is one question. Names of what is in a node do not belong here, only the names of nodes.
+
 ## Asking for records
 
 A query has tests that must all hold, fields to sort by, and a limit. Tests can be put together with all, any and none. A test on an indexed field is fast. `tally` counts instead, for each value of a field, and can add up others.
@@ -259,6 +282,7 @@ The contract stays at version 0 until files, a records driver, repositories and 
 ## Working on drivers in parallel
 
 - One driver is one folder in `drivers/`, screens included. Work on a driver stays in that folder.
+- What Space shows of a node of yours in a list is `quick` in `web/index.ts`. It begins with the small view that a note shows (`embed`), and a driver can say more. [How](../packages/app/README.md#looking-without-going-there).
 - It is in the program, `nbk`, once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
 - Drivers never use each other. If two need to meet, they do it through a shape such as `events`.
 - If the contract is missing something, that is a separate change to `nbk-driver`, reviewed by itself, before the driver that needs it.

@@ -10,6 +10,7 @@ export default driver({
     calendar: {
       icon: CalendarDays,
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       adds: { label: 'Calendar', name: 'new calendar' },
       menu: ['add', 'quick_add', 'look_like', 'remind_all', 'receive', 'subscribe', 'unsubscribe'],
       now: ({ stats }) => {

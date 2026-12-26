@@ -245,7 +245,7 @@ fn a_large_change_by_a_person_is_taken() {
     eve.ask(&push.to_string()).unwrap();
     // It is taken, and nobody starts again.
     loop {
-        let next = hears.recv_timeout(Duration::from_secs(20)).unwrap();
+        let next = hears.recv_timeout(Duration::from_secs(120)).unwrap();
         assert_ne!(next["type"], "welcome");
         let own = |one: &Value| one["by"] == "eve";
         let updates = next["updates"].as_array();

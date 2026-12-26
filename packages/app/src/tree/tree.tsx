@@ -1,11 +1,13 @@
 // A folder: everything in it, and a look at whatever is chosen.
 
 import { type Entry, newId, useAskAll, useClient, useGoing, useInside } from '@node-black/client';
-import { Act, ActMenu, acts, Browse, type Column, DropArea, Loading, type Live, NotHere, Nothing, rename, say, size, type Sort, Status, Steady, type Thing, useWidth, useWords } from '@node-black/ui';
-import { FilePlus2, FolderPlus, LayoutGrid, Plus, Rows3, Upload } from 'lucide-react';
+import { Act, ActMenu, acts, Browse, type Column, DropArea, type Live, Loading, NotHere, Nothing, rename, size, type Sort, Status, Steady, type Thing, useWidth, useWords } from '@node-black/ui';
+import { FilePlus2, FolderPlus, LayoutGrid, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NodeScreen } from '../node-screen.tsx';
 import { useNodeActs } from '../node-acts.tsx';
+import { sayDone } from '../did.ts';
+import { useCustomizeMany } from '../customize.tsx';
 import { go, useRoute, withQuery } from '../route.ts';
 import { isMade, useAddress, useDevice, useKinds, useMe, useSetup } from '../setup.tsx';
 import { quickNode } from '../quick/node-quick.tsx';
@@ -36,6 +38,7 @@ export function Tree({ node }: { node: Entry }) {
   const { online, moving } = useGoing();
   const phone = useWidth() === 'phone';
   const nodeActs = useNodeActs();
+  const customizeMany = useCustomizeMany();
   const { items, more, bringMore, loading, error } = useInside(node.level === null ? null : node.ref);
 
   const [{ chosen, open, sort }, setHere] = useState<Left>(() => left.get(node.ref) ?? FRESH);
@@ -142,7 +145,7 @@ export function Tree({ node }: { node: Entry }) {
         const moved = ids.flatMap((id) => shown.find((each) => each.ref === id) ?? []);
         const to = shown.find((each) => each.ref === into);
         const all = moved.map((each) => client.do('move', { ref: each.ref, to: into }));
-        say(`${moved.length === 1 ? moved[0]?.name : `${moved.length} things`} moved to ${to?.name}`, () => { for (const it of all) it.undo(); });
+        sayDone(`${moved.length === 1 ? moved[0]?.name : `${moved.length} things`} moved to ${to?.name}`, all);
       }}
       may={(into) => { const to = shown.find((each) => each.ref === into); return to?.holds_nodes === true && (to.level === 'write' || to.level === 'admin'); }}
       says={(into, dragged) => { const to = into ? shown.find((each) => each.ref === into)?.name : node.name; return dragged > 0 ? `Move to ${to}` : `Drop to add to ${to}`; }}
@@ -159,7 +162,7 @@ export function Tree({ node }: { node: Entry }) {
         ) : (
           <Browse
             label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks quick={quickNode}
-            acts={nodeActs} many={[{ id: 'nodes.trash', label: 'Move to trash', keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); say(`${all.length} things are in the trash`, () => { for (const it of its) it.undo(); }); } }]}
+            acts={nodeActs} many={[customizeMany, '-', { id: 'nodes.trash', label: 'Move to trash', icon: Trash2, keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); sayDone(`${all.length} things are in the trash`, its); } }]}
             chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => { if (isMade(each)) go(address(each)); }}
             inside={inside} open={open} onOpenInside={(each, to) => { const next = new Set(open); if (to) next.add(each.ref); else next.delete(each.ref); set({ open: next }); }}
             {...(!more && { sort })} onSort={(to) => set({ sort: to })} onEnd={bringMore} swipe={{ left: 'node.trash', right: 'node.share' }}

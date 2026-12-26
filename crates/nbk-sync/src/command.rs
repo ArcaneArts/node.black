@@ -279,7 +279,11 @@ fn find_or_connect(device: &Device, what: &Sync) -> Result<i64> {
     };
     let (name, above) = place.names().split_last().ok_or_else(missing)?;
     let above: Target = format!("/{}", above.join("/")).parse()?;
-    device.bring(&path, &above, Some(name))
+    match device.bring(&path, &above, Some(name)) {
+        // Another computer made it a moment ago, so it is there after all.
+        Err(Error::Taken { .. }) => device.connect(&what.node, &path, Connect::Existing),
+        done => done,
+    }
 }
 
 fn canonical(path: &Path) -> Result<PathBuf> {
