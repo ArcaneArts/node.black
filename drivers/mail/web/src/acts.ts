@@ -2,7 +2,7 @@
 // swipes and the command bar.
 
 import type { Client } from '@node-black/client';
-import { type Acts, acts, type Action, quoted, say } from '@node-black/ui';
+import { type Acts, acts, type Action, say } from '@node-black/ui';
 import { Archive, BellOff, CalendarPlus, Clock, FolderInput, FolderSearch, Inbox, Link, ListPlus, Mail, MailOpen, Reply, ShieldAlert, Star, Tag, Trash2, UserPlus } from 'lucide-react';
 import { go, type Links, toRef } from '@node-black/app';
 import { type Sorting, sort } from './do.ts';
@@ -27,7 +27,7 @@ export interface Asks {
 
 const inside = (talk: Talk, folder: string): boolean => talk.folders.includes(folder);
 const needsWrite = (talk: Talk): string | undefined => (talk.inbox.level === 'read' ? 'Needs Write' : undefined);
-const command = (what: string, more = '') => (talk: Talk) => `nbk do ${quoted(talk.inbox.name)} ${what} --on ${talk.id}${more}`;
+const command = (what: string, more = '') => (talk: Talk) => `nbk do ${talk.inbox.ref} ${what} --on ${talk.id}${more}`;
 
 /** The same for one and for many. */
 export function talkActs(asks: Asks): { one: Acts<Talk>; many: Acts<readonly Talk[]> } {

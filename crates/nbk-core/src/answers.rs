@@ -113,6 +113,29 @@ answers! {
         /// What else its driver says about it. Only for something a driver
         /// lists.
         pub facts: Fields,
+        /// How it is doing over there, if it is in a folder that is on another
+        /// server, or is such a folder.
+        pub away: Option<Away>,
+    }
+
+    /// Something in a folder on another server, and how that and the tree are in
+    /// line.
+    #[derive(Eq, Default)]
+    struct Away {
+        /// When somebody last looked at what is in this folder over there. Null for
+        /// a file, and for a folder nobody has looked into.
+        pub looked: Option<Time>,
+        /// Whether something about it was changed here that is not over there yet.
+        pub waiting: bool,
+        /// What is in the way of that, or of looking there, if something is.
+        pub trouble: Option<String>,
+        /// For a file that nobody has read since it was found over there: a mark in
+        /// place of `hash`. With other contents it is another one.
+        pub mark: Option<String>,
+        /// Whether a file as it is now would be gone for good if somebody replaced it.
+        /// It is larger than what is kept of this folder. For the same reason it
+        /// cannot go to the trash, and only an Admin can delete it.
+        pub no_way_back: bool,
     }
 
     /// How something got into the trash.
@@ -245,6 +268,43 @@ answers! {
         pub own: Value,
     }
 
+    /// How the backups of an organization are doing.
+    #[derive(Eq)]
+    struct Backups {
+        /// Whether somebody said that the key is written down somewhere else.
+        /// Without it no backup can be opened.
+        pub key_saved: bool,
+        /// Where backups go.
+        pub places: Vec<BackupPlace>,
+        /// What is damaged in the organization itself, in words. The backups keep it
+        /// as it was before.
+        pub troubles: Vec<String>,
+    }
+
+    /// A place that backups go to.
+    #[derive(Eq)]
+    struct BackupPlace {
+        /// The folder, on the computer that runs the server.
+        pub path: String,
+        /// How many minutes there are between two backups.
+        pub every: u32,
+        /// Everything until then is safe. Null if there is no backup yet.
+        pub good: Option<Time>,
+        /// How many moments the organization can be brought back to.
+        pub states: u64,
+        /// Set if it does not work.
+        pub failing: Option<Failing>,
+    }
+
+    /// Something that does not work any more.
+    #[derive(Eq)]
+    struct Failing {
+        /// Since when.
+        pub since: Time,
+        /// Why, in words.
+        pub why: String,
+    }
+
     /// The contents of a node, or of something in one.
     struct Contents {
         /// A name for it as a file, with the ending.
@@ -320,6 +380,33 @@ answers! {
         pub change: Option<i64>,
     }
 
+    /// One of several actions in one step.
+    #[serde(deny_unknown_fields)]
+    struct OneCall {
+        /// The action.
+        pub action: String,
+        /// The ID of the record to use it on, if it works on records.
+        #[serde(default)]
+        pub on: Option<String>,
+        /// What the action asks for.
+        #[serde(default)]
+        pub input: Fields,
+        /// A name for what it answers, such as `list`. A later call can say
+        /// `@list` in place of a text, or `@list.id` for a part of the answer.
+        #[serde(default)]
+        pub name: Option<String>,
+    }
+
+    /// What several actions did in one step.
+    struct CalledAll {
+        /// What the driver answered to each.
+        pub replies: Vec<Value>,
+        /// The revision now.
+        pub rev: Rev,
+        /// The number of the change, for taking it back. Null if nothing changed.
+        pub change: Option<i64>,
+    }
+
     /// What came of changes that were made somewhere else.
     struct Merged {
         /// The revision now.
@@ -353,6 +440,104 @@ answers! {
         pub stats: Vec<Stat>,
     }
 
+    /// A file from another service, and what becomes of it here.
+    struct Import {
+        /// Its ID.
+        pub id: String,
+        /// The file.
+        pub file: Crumb,
+        /// The other files that belong to it, if it came in several.
+        #[serde(default)]
+        pub with: Vec<Crumb>,
+        /// The service it is from, such as `Slack`. Empty while that is not known.
+        pub service: String,
+        /// How far it is.
+        pub state: ImportState,
+        /// Why it stopped or cannot be read, in words. Null if nothing is wrong.
+        pub why: Option<String>,
+        /// What it will be called here, or is.
+        pub name: String,
+        /// What is in the file, all together.
+        pub holds: Vec<ImportCount>,
+        /// What each thing in it becomes.
+        pub parts: Vec<ImportPart>,
+        /// What does not come along, and why.
+        pub left: Vec<ImportLeft>,
+        /// How much is done, out of `total`.
+        pub done: u64,
+        /// How much there is to do.
+        pub total: u64,
+        /// The folder it goes into, once that is chosen.
+        pub to: Option<Ref>,
+        /// What was made. Everything else is in one of these.
+        pub made: Vec<Crumb>,
+        /// When somebody last looked into it, started it or went on with it.
+        pub began: Time,
+        /// When all of it was done.
+        pub ended: Option<Time>,
+    }
+
+    /// How far an import is.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum ImportState {
+        /// The file is being read. Nothing is made yet.
+        Reading,
+        /// It is known what is in the file. `run_import` starts it.
+        Ready,
+        /// It is under way.
+        Running,
+        /// It stopped halfway. `run_import` goes on.
+        Stopped,
+        /// All of it is here.
+        Done,
+        /// The file cannot be read.
+        Failed,
+    }
+
+    /// How many there are of something, in words: 4,310 `messages`.
+    #[derive(Eq)]
+    struct ImportCount {
+        /// What.
+        pub what: String,
+        /// How many.
+        pub count: u64,
+    }
+
+    /// One thing in a file from another service.
+    struct ImportPart {
+        /// Its ID, to leave it out.
+        pub id: String,
+        /// Its name.
+        pub name: String,
+        /// The kind of node it becomes.
+        pub kind: String,
+        /// Whether it was closed to others there. Then it only comes along if
+        /// somebody asks for it, and never where others can read it.
+        pub closed: bool,
+        /// Whether it comes along, by what was chosen so far.
+        pub on: bool,
+        /// What is in it.
+        pub holds: Vec<ImportCount>,
+        /// How much of it is done, out of `total`.
+        pub done: u64,
+        /// How much there is to do.
+        pub total: u64,
+        /// What it became.
+        pub made: Option<Ref>,
+    }
+
+    /// Something that is left out.
+    #[derive(Eq)]
+    struct ImportLeft {
+        /// What, in words.
+        pub what: String,
+        /// How many of them, if somebody counted.
+        pub count: Option<u64>,
+        /// Why, or what happens with it instead.
+        pub why: String,
+    }
+
     /// Who can open a node, and why.
     struct Access {
         /// The node.
@@ -367,6 +552,27 @@ answers! {
         pub kept_out: Vec<Has>,
         /// Who asked for access. Only told to Admins.
         pub asked: Vec<Asked>,
+        /// Links that show this to anybody who has them. Only told to Admins.
+        pub links: Vec<OpenLink>,
+    }
+
+    /// A link that shows something to anybody who has it.
+    struct OpenLink {
+        /// Its ID. The link itself was only shown once.
+        pub id: String,
+        /// The name it was given.
+        pub name: String,
+        /// What it leads to: this node, or a folder that this is in. Null for a
+        /// folder above that whoever asks cannot open.
+        pub to: Option<Crumb>,
+        /// Who made it. It ends when they are not an Admin there any more.
+        pub by: UserName,
+        /// When.
+        pub made: Time,
+        /// When somebody last used it.
+        pub used: Option<Time>,
+        /// When it ends by itself.
+        pub until: Option<Time>,
     }
 
     /// Someone who has access.
@@ -397,8 +603,6 @@ answers! {
     struct Asked {
         /// Who.
         pub user: UserName,
-        /// The connection that was refused, if an AI ran into it.
-        pub through: Option<Through>,
         /// The level that would be enough.
         pub level: Level,
         /// What they wrote, if they did.
@@ -421,10 +625,28 @@ answers! {
         pub avatar: bool,
         /// Whether they can use their account.
         pub state: UserState,
-        /// A picture, as a blob.
+        /// A picture, as a blob. Read it with `read`, the user as `ref` and this
+        /// as `blob`.
         pub picture: Option<String>,
+        /// What they say they are up to, until it ends.
+        pub status: Option<UserStatus>,
+        /// Whether they want to have quiet right now. Notices reach them without
+        /// a sound.
+        pub quiet: bool,
+        /// For an avatar, who can connect AIs to it and so sees what it sees.
+        pub connects: Vec<UserName>,
         /// When the account was made.
         pub made: Time,
+    }
+
+    /// What somebody says they are up to.
+    struct UserStatus {
+        /// A few words, or nothing.
+        pub text: String,
+        /// An emoji, or nothing.
+        pub emoji: String,
+        /// When it ends by itself.
+        pub until: Option<Time>,
     }
 
     /// Whether someone can use their account.
@@ -538,6 +760,9 @@ answers! {
         Device,
         /// Someone signed in with a browser.
         Browser,
+        /// A link that shows one thing to anybody who has it. Only `make_link`
+        /// makes one.
+        Link,
     }
 
     /// A new connection, with the key to use it.
@@ -697,6 +922,16 @@ answers! {
         pub times: u32,
     }
 
+    /// A folder in which somebody opened things.
+    struct OpenedIn {
+        /// The folder, or something else that holds more than one thing.
+        pub folder: Crumb,
+        /// How often they opened it, or anything in it.
+        pub times: u64,
+        /// When last.
+        pub last: Time,
+    }
+
     /// What a node takes up, with everything in it.
     struct Usage {
         /// The node.
@@ -827,6 +1062,10 @@ answers! {
         pub r#ref: Option<Ref>,
         /// What that is called.
         pub name: Option<String>,
+        /// The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
+        /// more. An app for one job shows those of its own kinds, and the app with
+        /// everything shows all.
+        pub kind: Option<String>,
         /// What happened.
         pub what: NoticeKind,
         /// The same in words.
@@ -840,26 +1079,57 @@ answers! {
         pub times: u32,
         /// Whether you have seen it.
         pub seen: bool,
+        /// It came while you wanted to have quiet. Show it, and make no sound.
+        pub quiet: bool,
     }
 
     /// What someone is told about, and when.
     struct NoticeSettings {
-        /// The hours that are quiet every day.
-        pub hours: Option<QuietHours>,
+        /// The hours that are quiet every week.
+        pub hours: Vec<QuietHours>,
+        /// The time zone they are in. `UTC` until an app has said another one.
+        pub zone: String,
         /// Quiet until then.
         pub until: Option<Time>,
         /// Nodes with a choice of their own.
         pub nodes: Vec<Silenced>,
     }
 
-    /// Hours that are quiet every day, by the clock of whichever device would
-    /// make the noise.
-    #[derive(Copy, Eq)]
+    /// What somebody chose for themselves.
+    struct Choices {
+        /// The values, by name. What was never chosen is not in here.
+        pub values: Fields,
+    }
+
+    /// Hours that are quiet every week.
+    #[derive(Eq)]
     struct QuietHours {
+        /// The days on which they start.
+        pub days: Vec<Day>,
         /// When they start, in minutes after midnight.
         pub from: u16,
         /// When they end. Earlier than `from` means the next morning.
         pub to: u16,
+    }
+
+    /// A day of the week.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum Day {
+        /// The first one.
+        Monday,
+        /// The second one.
+        Tuesday,
+        /// The third one.
+        Wednesday,
+        /// The fourth one.
+        Thursday,
+        /// The fifth one.
+        Friday,
+        /// The sixth one.
+        Saturday,
+        /// The last one.
+        Sunday,
     }
 
     /// A choice about one node and everything in it.
@@ -903,6 +1173,9 @@ answers! {
         Filling,
         /// A node does not work and needs somebody.
         Stuck,
+        /// Something you did in a folder on another server did not work out over
+        /// there.
+        Away,
         /// Its driver says so.
         Driver,
     }
@@ -981,6 +1254,51 @@ answers! {
         pub until: Time,
     }
 
+    /// A code that lets a program join.
+    struct CodeToJoin {
+        /// The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again.
+        pub code: String,
+        /// Until when it works.
+        pub until: Time,
+        /// Something short to know the server by. The program shows the same.
+        pub server: String,
+    }
+
+    /// A program that stands for a node.
+    struct Program {
+        /// The node.
+        pub r#ref: Ref,
+        /// Whether one has joined. Without that, it waits for a code to be used.
+        pub joined: bool,
+        /// Whether it is connected right now.
+        pub here: bool,
+        /// Since when it is connected, or when it was last heard of. Null if it
+        /// never was.
+        pub since: Option<Time>,
+        /// Why it is not there, if that is known.
+        pub why: Option<String>,
+        /// What people are doing with it right now. Empty without Write.
+        pub uses: Vec<UseOf>,
+    }
+
+    /// Something that somebody does or did with a program.
+    struct UseOf {
+        /// Its ID, for `end_use`.
+        pub id: String,
+        /// What for, such as `terminal`.
+        pub what: String,
+        /// Who.
+        pub who: Who,
+        /// When it began.
+        pub at: Time,
+        /// When it was over. Null while it goes on.
+        pub ended: Option<Time>,
+        /// How it ended, if there is something to say about that.
+        pub how: Option<String>,
+        /// What it was for, if that is something you can look at.
+        pub about: Option<String>,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -1019,6 +1337,13 @@ answers! {
             /// The call, or null if it is over.
             call: Option<CallNow>,
         },
+        /// A program that stands for a node came or left, or somebody began or
+        /// stopped using it. Ask again for `programs`. You hear this for everything
+        /// you can open, also without naming it.
+        Program {
+            /// The node.
+            r#ref: Ref,
+        },
         /// There is a new notice for you.
         Notice {
             /// The notice.
@@ -1026,6 +1351,12 @@ answers! {
         },
         /// What you can open has changed. Ask again for every list you show.
         Access,
+        /// A user has another name, picture or status, came or left. Ask again for
+        /// `users`.
+        People,
+        /// You chose something for yourself, on this device or another one. Ask
+        /// again for `get_choices`.
+        Choices,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.
         Behind,

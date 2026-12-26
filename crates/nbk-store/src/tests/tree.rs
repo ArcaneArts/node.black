@@ -261,6 +261,55 @@ fn what_moved_says_where_it_was() {
     assert_eq!(above, ["two", "two", "two", "one"]);
 }
 
+/// A list does not ask for the shares, the settings and the contents of each
+/// thing in it. So what it says about them has to be right at every revision.
+#[test]
+fn an_entry_says_whether_there_is_more_to_ask_for() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    make(&store, "it", "top", "It").unwrap();
+    make(&store, "next", "top", "Next").unwrap();
+    let account = To::Account(Some(Account::default()));
+    edit(&store, "next", 1, account).unwrap();
+    let share = |level: Option<Level>| To::Share {
+        user: "next".into(),
+        share: level.map(|level| Share {
+            level,
+            only_here: false,
+            until: None,
+        }),
+    };
+    let says = || {
+        let entry = store.entry("it").unwrap();
+        let listed = store.children("top", None, 9).unwrap();
+        let listed = listed.into_iter().find(|entry| entry.id == "it");
+        assert_eq!(listed.as_ref(), Some(&entry));
+        let hash = store.contents("it").unwrap().it.map(|blob| blob.id);
+        assert_eq!(entry.hash, hash);
+        assert_eq!(entry.shared, !store.shares("it").unwrap().is_empty());
+        let settings = store.settings("it").unwrap();
+        assert!(entry.has_settings || settings.is_null());
+        (entry.shared, entry.has_settings, entry.hash.is_some())
+    };
+    assert_eq!(says(), (false, false, false));
+    edit(&store, "it", 1, share(Some(Level::Read))).unwrap();
+    assert_eq!(says(), (true, false, false));
+    edit(&store, "it", 2, To::Settings(json!({ "a": 1 }))).unwrap();
+    assert_eq!(says(), (true, true, false));
+    edit(&store, "it", 3, share(None)).unwrap();
+    assert_eq!(says(), (false, true, false));
+    for text in ["one", "two"] {
+        let held = store.put_blob("text", &mut text.as_bytes()).unwrap();
+        let change = Change::Contents(held.blob().clone());
+        let mut save = save("it", page(), by(4, text), Base::Touched(99), vec![change]);
+        save.blobs = vec![held];
+        store.save(save).unwrap();
+        assert_eq!(says(), (false, true, true));
+    }
+    let next = store.entry("next").unwrap();
+    assert!(!next.shared && !next.has_settings && next.hash.is_none());
+}
+
 #[test]
 fn a_new_user_is_one_step() {
     let folder = tempfile::tempdir().unwrap();

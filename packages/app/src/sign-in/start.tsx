@@ -1,13 +1,17 @@
 // Finds out who is here before the app opens. Without a connection it opens for
 // whoever was here last, with what this device has.
 
-import { isOut, Unreachable, type Wire } from '@node-black/client';
+import { type AboutServer, isOut, Unreachable, type Wire } from '@node-black/client';
 import { type Host, Loading, type Theme, Ui } from '@node-black/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { App, type AppProps } from '../app.tsx';
 import { go, replace, toPath, useRoute } from '../route.ts';
+import { readOpen } from '../open/address.ts';
 import type { Auth } from './auth.ts';
-import { Accept, SignIn } from './pages.tsx';
+import { Accept, ComeIn, First, SignIn } from './pages.tsx';
+
+/** Whoever signs in has no use for it. */
+const Opened = lazy(() => import('../open/opened.tsx').then((all) => ({ default: all.Opened })));
 
 const LAST = 'last-here';
 const last = {
@@ -17,7 +21,31 @@ const last = {
 
 type Here = { is: 'asking' } | { is: 'out'; why?: string } | { is: 'in'; me: string };
 
-export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' | 'onSignedOut'> & { auth: Auth; wire: Wire; theme?: Theme }) {
+/** What goes on after signing in, for a page that somebody was sent to. */
+const WHY: Readonly<Record<string, string>> = {
+  connect: 'A program wants to use your account. Sign in to see which one, and to decide.',
+  'let-in': 'A device beside you wants to sign in. Sign in here first, and then decide.',
+};
+
+type StartProps = Omit<AppProps, 'me' | 'onSignedOut'> & {
+  auth: Auth;
+  wire: Wire;
+  theme?: Theme;
+  /** The line to what a link for anybody shows. Left out where nobody opens one,
+   * such as in an app for a phone. */
+  linkWire?: (link: string) => Wire;
+};
+
+export function Start({ linkWire, ...props }: StartProps) {
+  const open = readOpen(useRoute());
+  const link = open?.link;
+  const wire = useMemo(() => (link === undefined ? undefined : linkWire?.(link)), [link, linkWire]);
+  // Also for somebody who is signed in. They see what everybody sees who has it.
+  if (open && wire) return <Suspense fallback={null}><Opened open={open} wire={wire} drivers={props.drivers} {...(props.theme && { theme: props.theme })} /></Suspense>;
+  return <Account {...props} />;
+}
+
+function Account({ auth, theme = 'system', ...props }: Omit<StartProps, 'linkWire'>) {
   const { wire } = props;
   const route = useRoute();
   const [here, setHere] = useState<Here>({ is: 'asking' });
@@ -34,9 +62,22 @@ export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' 
   }, [wire]);
   useEffect(look, [look]);
 
-  const code = route.is === 'page' && route.page.startsWith('invite/') ? route.page.slice('invite/'.length) : null;
+  const page = route.is === 'page' ? route.page : '';
+  const inside = (start: string) => (page.startsWith(start) ? page.slice(start.length) : null);
+  const [code, own] = [inside('invite/'), inside('in/')];
+  // Asked only when nobody is in, or a link brought somebody here.
+  const [about, setAbout] = useState<AboutServer>();
+  const needs = here.is === 'out' || own !== null;
+  useEffect(() => {
+    if (!needs || about) return;
+    let wanted = true;
+    // Without an answer the usual ways are shown, and each says what is wrong.
+    auth.about().then((it) => { if (wanted) setAbout(it); }, () => { if (wanted) setAbout({ ways: [] }); });
+    return () => { wanted = false; };
+  }, [auth, needs, about]);
   const onIn = () => {
-    if (code) go(toPath('/'));
+    if (code || own) go(toPath('/'));
+    setAbout(undefined);
     look();
   };
   // Signing out, here or because somebody cut this browser off.
@@ -44,10 +85,14 @@ export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' 
     last.set(null);
     setHere({ is: 'out', ...(why && { why }) });
   }, []);
-  if (here.is === 'in' && !code) return <App key={here.me} {...props} theme={theme} me={here.me} auth={auth} onSignedOut={onOut} />;
+  if (here.is === 'in' && code === null && own === null) return <App key={here.me} {...props} theme={theme} me={here.me} auth={auth} onSignedOut={onOut} />;
   return (
     <Ui host={FRONT} theme={theme}>
-      {code ? <Accept auth={auth} code={code} onIn={onIn} /> : here.is === 'out' ? <SignIn auth={auth} onIn={onIn} why={here.why ?? (route.is === 'page' && route.page === 'connect' ? 'A program wants to use your account. Sign in to see which one, and to decide.' : undefined)} /> : <Loading />}
+      {code !== null ? <Accept key={code} auth={auth} code={code} place={props.origin ?? location.origin} onIn={onIn} onBack={() => go(toPath('/'))} />
+        : !about || here.is === 'asking' ? <Loading />
+        : own !== null ? <ComeIn key={own} auth={auth} about={about} code={own} onIn={onIn} />
+        : about.new ? <First onCode={(typed) => go(`/invite/${encodeURIComponent(typed)}`)} />
+        : <SignIn auth={auth} about={about} onIn={onIn} why={here.is === 'out' ? here.why ?? WHY[page] : undefined} inApp={page === 'let-in' && !auth.outside && matchMedia('(pointer: coarse)').matches ? `nbk-main:${location.pathname}${location.search}` : undefined} />}
     </Ui>
   );
 }

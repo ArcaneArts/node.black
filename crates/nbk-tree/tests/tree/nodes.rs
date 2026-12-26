@@ -31,6 +31,38 @@ async fn a_folder_is_listed_page_by_page() {
     assert_eq!(names, expected);
 }
 
+/// Something that is older than this place, such as a photo from another service.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_comes_from_elsewhere_keeps_its_day() {
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let long_ago = 1_200_000_000_000_i64;
+    let new =
+        |name: &str, dated: i64| json!({ "in": "/", "name": name, "text": "x", "dated": dated });
+    let made = stage.ok(dana, "create", new("old.txt", long_ago)).await;
+    let entry = &made["entry"];
+    assert_eq!(
+        (&entry["made"], &entry["changed"]),
+        (&json!(long_ago), &json!(long_ago))
+    );
+    // Its history does not pretend, and says who it was.
+    let history = json!({ "ref": "/old.txt" });
+    let history = stage.ok(dana, "history", history).await;
+    assert_eq!(history["items"][0]["at"], stage.now());
+    assert_eq!(history["items"][0]["who"]["user"]["name"], "Dana");
+    // A change is one of today.
+    let write = json!({ "ref": "/old.txt", "text": "y" });
+    let written = stage.ok(dana, "write", write).await;
+    assert_eq!(written["changed"], stage.now());
+    assert_eq!(written["made"], long_ago);
+    // Nothing is from a time to come, or from before there were days.
+    let ahead = new("ahead.txt", stage.now() + 1_000_000);
+    let ahead = stage.ok(dana, "create", ahead).await;
+    assert_eq!(ahead["entry"]["changed"], stage.now());
+    let before = stage.ok(dana, "create", new("before.txt", i64::MIN)).await;
+    assert_eq!(before["entry"]["changed"], 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_is_used_once_and_makes_sense() {
     let stage = Stage::new().await;
@@ -299,4 +331,41 @@ async fn everything_is_there_after_a_restart() {
         (&entry["limited"], &entry["level"]),
         (&json!(true), &json!("write"))
     );
+}
+
+/// The line of the history has a button for this.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_version_can_be_brought_back() {
+    let stage = Stage::new().await;
+    let (dana, sam) = (stage.dana.clone(), stage.person("Sam").await);
+    let make = |name: &str, text: &str| json!({ "in": "/", "name": name, "text": text });
+    let first = stage.ok(&dana, "create", make("prices", "first")).await;
+    let closed = stage
+        .ok(&dana, "create", make("closed", "nobody else"))
+        .await;
+    stage.share("/prices", "sam", "write").await;
+    let write = |text: &str| json!({ "ref": "/prices", "text": text });
+    stage.ok(&dana, "write", write("second")).await;
+    let blob_of = async |at: &str, rev: &Value| {
+        let read = json!({ "ref": at, "rev": rev });
+        stage.ok(&dana, "read", read).await["blob"]["id"].clone()
+    };
+    let old = blob_of("/prices", &first["entry"]["rev"]).await;
+    // Somebody else did not upload it, and may still take it back.
+    let back = stage
+        .ok(&sam, "write", json!({ "ref": "/prices", "blob": old }))
+        .await;
+    assert_ne!(back["rev"], first["entry"]["rev"]);
+    let now = stage.ok(&sam, "read", json!({ "ref": "/prices" })).await;
+    assert_eq!(now["text"], "first");
+    // What is not a version of this file has to be uploaded, whoever knows its
+    // hash.
+    let other = blob_of("/closed", &closed["entry"]["rev"]).await;
+    let no = stage
+        .run(&sam, "write", json!({ "ref": "/prices", "blob": other }))
+        .await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+    let new = json!({ "in": "/", "name": "copy", "blob": old });
+    let no = stage.run(&dana, "create", new).await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
 }

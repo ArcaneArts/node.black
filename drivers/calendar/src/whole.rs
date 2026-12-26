@@ -7,7 +7,7 @@
 use crate::book::{Book, Details};
 use crate::edit::{Which, Wish};
 use crate::ics::{Guest, Sheet, own_uid};
-use crate::manifest::HIDDEN;
+use crate::manifest::{GUESTS, HIDDEN};
 use crate::series::{Key, Occurrence, Own, PLAIN, Series, change_id, is_empty};
 use nbk_driver::*;
 use std::collections::BTreeSet;
@@ -41,7 +41,7 @@ impl Whole {
     pub async fn load(book: &Book<'_>, series: Series) -> Result<Self> {
         let cx = book.cx;
         let of = |kind: &str| Query::of(kind, 0).only("event", Is::Equal, series.line.clone());
-        let (guests, answers) = (cx.all(of("guest")).await?, cx.all(of("answer")).await?);
+        let (mut guests, answers) = (cx.all(of("guest")).await?, cx.all(of("answer")).await?);
         let me = cx.caller.user.clone();
         let private = series
             .parts
@@ -51,6 +51,7 @@ impl Whole {
             let mut all = book.details().await?;
             let mine = format!("{}_", series.line);
             all.retain(|id, _| *id == series.line || id.starts_with(&mine));
+            guests.extend(kept_guests(&mut all, &series.line));
             all
         } else {
             Details::new()
@@ -82,9 +83,16 @@ impl Whole {
     /// Everything as records.
     pub fn records(&self) -> Vec<Record> {
         let mut out = self.series.records();
-        out.extend(self.guests.iter().chain(&self.answers).cloned());
-        out.extend(self.details.iter().map(|(id, fields)| Record {
-            fields: fields.clone(),
+        let mut details = self.details.clone();
+        if !(self.is_private() && self.is_mine()) {
+            out.extend(self.guests.iter().cloned());
+        } else if !self.guests.is_empty() {
+            let detail = details.entry(self.series.line.clone()).or_default();
+            detail.insert(GUESTS.into(), keep_guests(&self.guests));
+        }
+        out.extend(self.answers.iter().cloned());
+        out.extend(details.into_iter().map(|(id, fields)| Record {
+            fields,
             ..Record::new("detail", id)
         }));
         out.extend(self.reminder.iter().map(|fields| Record {
@@ -110,7 +118,23 @@ impl Whole {
 
     /// Whether somebody else invited to it, and only they decide about it.
     pub fn is_theirs(&self) -> bool {
-        self.first("organizer").is_some() || self.first("organizer_user").is_some()
+        self.host("organizer").is_some() || self.host("organizer_user").is_some()
+    }
+
+    /// Something about who invited, as far as whoever asks may know it.
+    fn host(&self, field: &str) -> Option<&Value> {
+        let own = || self.details.get(&self.series.line)?.get(field);
+        self.first(field).or_else(own)
+    }
+
+    /// Notes which address was invited, so an answer comes from there.
+    pub fn set_invited(&mut self, address: &str) {
+        let line = self.series.line.clone();
+        let fields = match self.is_private() {
+            true => self.details.entry(line).or_default(),
+            false => &mut self.series.parts[0].fields,
+        };
+        fields.insert("me".into(), address.into());
     }
 
     /// What an occurrence says to whoever is asking.
@@ -216,19 +240,30 @@ impl Whole {
         self.series.parts.remove(part);
     }
 
-    /// Hides what it is about, so others see only that somebody is busy.
+    /// Hides what it is about and who comes, so others see only that somebody is
+    /// busy.
     pub fn hide(&mut self) {
         if self.is_private() {
             return;
         }
+        let nobody = |p: &crate::series::Part| !p.fields.contains_key("by");
+        if self.series.parts.iter().all(nobody)
+            && let Some(me) = &self.me
+        {
+            // Somebody has to keep what others do not see.
+            for part in &mut self.series.parts {
+                part.fields.insert("by".into(), me.clone().into());
+            }
+        }
+        // Whoever said yes is somebody who comes.
+        let me = self.me.as_deref();
+        self.answers.retain(|a| Some(a.text("user")) == me);
         let line = self.series.line.clone();
         let take = |fields: &mut Fields| {
             let mut out = Fields::new();
             for field in HIDDEN {
                 out.extend(fields.remove_entry(field));
             }
-            // A file can hold anything, and nobody checked what.
-            fields.remove("extra");
             out
         };
         let mut base = Fields::new();
@@ -257,6 +292,11 @@ impl Whole {
             }
         }
         self.series.own.retain(|_, own| !own.is_nothing());
+        // Without an owner nobody could keep the private side.
+        if self.me.is_none() {
+            self.details.clear();
+            self.guests.clear();
+        }
     }
 
     /// Lets everybody see again what it is about.
@@ -312,13 +352,18 @@ impl Whole {
             self.answers.iter().find(mine)
         };
         let answer = key.and_then(|key| said(Some(key))).or_else(|| said(None));
-        let from = answer.unwrap_or(record);
+        // An address has no answers of its own, so they are on the list. What the
+        // list says about somebody here did not come from them.
+        let listed = Some(record).filter(|_| user.is_none());
+        let from = answer.or(listed);
         let extra = record.fields.get("extra").cloned().unwrap_or(json!([]));
-        // An address has no answers of its own, so they are on the list.
-        let some = key.and_then(|key| record.fields.get("some")?.get(key.to_string())?.as_str());
+        let some = |key: Key| listed?.fields.get("some")?.get(key.to_string())?.as_str();
         Guest {
-            answer: some.map(str::to_owned).or_else(|| text(from, "answer")),
-            note: text(from, "note"),
+            answer: key
+                .and_then(some)
+                .map(str::to_owned)
+                .or_else(|| text(from?, "answer")),
+            note: from.and_then(|from| text(from, "note")),
             email: text(record, "email"),
             name: text(record, "name"),
             optional: record.yes("optional"),
@@ -329,7 +374,7 @@ impl Whole {
 
     /// Who invites to it: the one it says, or whoever made it here.
     pub fn organizer(&self) -> Option<Guest> {
-        let text = |field: &str| self.first(field).and_then(Value::as_str).map(str::to_owned);
+        let text = |field: &str| self.host(field).and_then(Value::as_str).map(str::to_owned);
         if self.is_theirs() {
             return Some(Guest {
                 user: text("organizer_user"),
@@ -343,12 +388,13 @@ impl Whole {
 
     /// Puts somebody on the list, or changes how they are on it.
     pub fn add_guest(&mut self, guest: &Guest) {
-        let who = guest
-            .user
-            .clone()
-            .or_else(|| guest.email.as_ref().map(|e| e.to_lowercase()));
-        let Some(who) = who else { return };
-        let mut record = Record::new("guest", format!("{}_{who}", self.series.line));
+        let id = guest_id(
+            &self.series.line,
+            guest.user.as_deref(),
+            guest.email.as_deref(),
+        );
+        let Some(id) = id else { return };
+        let mut record = Record::new("guest", id);
         let mut set = |field: &str, value: Value| {
             if !is_empty(&value) && value != json!(false) {
                 record.fields.insert(field.into(), value);
@@ -367,12 +413,10 @@ impl Whole {
             set("answer", guest.answer.clone().into());
             set("note", guest.note.clone().into());
         }
-        if let Some(some) = self
-            .guests
-            .iter()
-            .find(|g| g.id == format!("{}_{who}", self.series.line))
-        {
-            set("some", some.fields.get("some").cloned().unwrap_or_default());
+        let id = record.id.clone();
+        if let Some(some) = self.guests.iter().find(|g| g.id == id) {
+            let some = some.fields.get("some").cloned();
+            record.fields.extend(some.map(|some| ("some".into(), some)));
         }
         self.guests.retain(|g| g.id != record.id);
         self.guests.push(record);
@@ -584,24 +628,44 @@ impl Whole {
             }
         }
         for guest in &sheet.guests {
-            out.add_guest(guest);
+            out.add_guest(&out.believed(guest.clone()));
         }
         for (key, guest) in &sheet.answers {
-            let (answer, note) = (guest.answer.as_deref(), guest.note.as_deref());
-            match &guest.user {
-                Some(user) => out.set_answer(user, Some(*key), answer, note, None),
-                None => out.set_answer_from(guest, *key, answer),
-            }
+            out.take_answer(*key, guest);
         }
         out.set_reminders(&sheet.reminders);
         if sheet.private {
             out.hide();
-            // Without an owner nobody could keep the private side.
-            if me.is_none() {
-                out.details.clear();
-            }
         }
         out
+    }
+
+    /// A guest as a file has them, without an answer that is not theirs to give.
+    /// Somebody here answers for themselves, whoever writes the file. For an
+    /// address the file is all there is.
+    fn believed(&self, guest: Guest) -> Guest {
+        match guest.user.is_none() || guest.user == self.me {
+            true => guest,
+            false => Guest {
+                answer: None,
+                note: None,
+                ..guest
+            },
+        }
+    }
+
+    /// Takes what a guest said about one time from a file, if it counts.
+    fn take_answer(&mut self, key: Key, guest: &Guest) {
+        let known = self.guests.iter().map(|r| self.guest(r, None));
+        let known = known.into_iter().find(|g| g.is(guest));
+        let (answer, note) = (guest.answer.as_deref(), guest.note.as_deref());
+        match guest.user.clone().or_else(|| known.and_then(|k| k.user)) {
+            Some(user) if self.me.as_ref() == Some(&user) => {
+                self.set_answer(&user, Some(key), answer, note, None);
+            }
+            Some(_) => {}
+            None => self.set_answer_from(guest, key, answer),
+        }
     }
 
     /// When to remind whoever is asking, or as for everything else.
@@ -637,11 +701,22 @@ impl Whole {
                 false => self.show(),
             }
         }
+        let people = old.guests != new.guests || old.answers != new.answers;
+        if people && self.is_private() && !self.is_mine() {
+            return Err(Error::bad_input(
+                "guests",
+                "of a private event are up to whoever made it",
+            ));
+        }
         let mut wish = Wish {
             fields: changed(&before.fields, &after.fields),
             timing: (before.timing != after.timing).then(|| after.timing.clone()),
             rule: (before.rule != after.rule).then(|| after.rule.clone()),
         };
+        // Every program adds lines of its own, also to what says only "Busy".
+        if self.is_private() && !self.is_mine() {
+            wish.fields.remove("extra");
+        }
         // Everything else says the same as before, so this alone is no change.
         wish.fields.remove("touched");
         wish.fields.remove("uid");
@@ -747,7 +822,6 @@ impl Whole {
                 }
                 match private && HIDDEN.contains(field) {
                     true => drop(hidden.insert((*field).to_owned(), is)),
-                    false if private && *field == "extra" => {}
                     false => own.set(field, &is, all.get(*field)),
                 }
             }
@@ -783,13 +857,14 @@ impl Whole {
                     .or_else(|| before.and_then(|b| b.user.clone()));
                 let taken_back =
                     guest.answer.is_none() && before.is_some_and(|b| b.answer.is_some());
-                if let (true, Some(user)) = (taken_back, &user) {
+                if let (true, Some(user)) = (taken_back, user.as_ref().filter(|_| user == self.me))
+                {
                     self.set_answer(user, None, None, None, None);
                 }
-                self.add_guest(&Guest {
+                self.add_guest(&self.believed(Guest {
                     user,
                     ..guest.clone()
-                });
+                }));
             }
         }
         for (key, guest) in new
@@ -797,18 +872,55 @@ impl Whole {
             .iter()
             .filter(|said| !old.answers.contains(said))
         {
-            let known = self
-                .guests
-                .iter()
-                .map(|r| self.guest(r, None))
-                .find(|g| g.is(guest));
-            let (answer, note) = (guest.answer.as_deref(), guest.note.as_deref());
-            match guest.user.clone().or_else(|| known.and_then(|k| k.user)) {
-                Some(user) => self.set_answer(&user, Some(*key), answer, note, None),
-                None => self.set_answer_from(guest, *key, answer),
-            }
+            self.take_answer(*key, guest);
         }
     }
+}
+
+/// The record of somebody on the list.
+fn guest_id(line: &str, user: Option<&str>, email: Option<&str>) -> Option<String> {
+    let who = user.map(str::to_owned);
+    let who = who.or_else(|| email.map(str::to_lowercase))?;
+    Some(format!("{line}_{who}"))
+}
+
+/// The list of a private event, as whoever made it keeps it.
+fn keep_guests(guests: &[Record]) -> Value {
+    let all = guests.iter().map(|record| {
+        let mut fields = record.fields.clone();
+        fields.remove("event");
+        Value::Object(fields)
+    });
+    all.collect()
+}
+
+/// Takes that list out of the details again. Its owner can write anything there,
+/// so somebody here is only a name on it.
+pub fn kept_guests(details: &mut Details, line: &str) -> Vec<Record> {
+    let kept = details.get_mut(line).and_then(|own| own.remove(GUESTS));
+    let Some(Value::Array(all)) = kept else {
+        return Vec::new();
+    };
+    let record = |one: Value| {
+        let Value::Object(fields) = one else {
+            return None;
+        };
+        let record = Record {
+            fields,
+            ..Record::new("guest", "")
+        };
+        let text = |field: &str| Some(record.text(field)).filter(|t| !t.is_empty());
+        let id = guest_id(line, text("user"), text("email"))?;
+        let here = text("user").is_some();
+        let mut record = Record { id, ..record }.with("event", line);
+        if here {
+            for field in ["answer", "note", "some"] {
+                record.fields.remove(field);
+            }
+        }
+        Some(record)
+    };
+    all.into_iter().filter_map(record).collect()
 }
 
 /// What is different, with null for what is gone.

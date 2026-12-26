@@ -13,7 +13,7 @@ pub use held::Held;
 
 use crate::disk::{Disk, NewFile};
 use crate::hold;
-use crate::types::Cleaned;
+use crate::types::{Cleaned, Lies};
 use crate::{Error, Result};
 use held::Holds;
 use nbk_driver::Blob;
@@ -86,6 +86,20 @@ impl Blobs {
             let _ = self.disk.remove(&file);
         }
         put
+    }
+
+    /// A mark for bytes that are somewhere else and that nobody has read. The
+    /// same `what` always gets the same one, and no real blob ever has it.
+    pub fn mark(&self, label: &str, what: &str, bytes: u64) -> Held {
+        let mut hasher = Sha256::new();
+        // Whoever has a file with these very words in it does not have this mark,
+        // because the length goes in as well.
+        hasher.update(b"node.black: contents that are somewhere else\0");
+        hasher.update(bytes.to_le_bytes());
+        hasher.update(what.as_bytes());
+        let hash = Hash::from(hasher);
+        let id = hash.to_string();
+        Held::new(Blob { id, bytes }, label, self.holds.take(hash)).lying(Lies::Unread)
     }
 
     fn put_through(&self, file: &Path, label: &str, from: &mut dyn Read) -> Result<Held> {
@@ -215,6 +229,18 @@ impl Blobs {
 
     fn unfinished(&self) -> PathBuf {
         self.folder.join("new")
+    }
+
+    /// Every blob whose name begins with this byte, in any order.
+    pub fn starting_with(&self, start: u8) -> Result<Vec<Hash>> {
+        let start = format!("{start:02x}");
+        if !hold(&self.folders).contains(&start) {
+            return Ok(Vec::new());
+        }
+        let names = self.list(&self.folder.join(&start))?;
+        let blobs = names.iter().map(|rest| format!("{start}{rest}").parse());
+        // Anything else in there is not ours.
+        Ok(blobs.flatten().collect())
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>> {

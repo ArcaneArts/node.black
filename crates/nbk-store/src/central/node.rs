@@ -3,7 +3,7 @@
 use super::common::{Happened, answer, changed_by, first_answer, list, row, say};
 use super::edit::apply;
 use super::tell::{blobs_are_known, forget, tell};
-use super::total::{add, total};
+use super::total::leave;
 use super::{mark_of, save, take};
 use crate::note::Note;
 use crate::seal::Seal;
@@ -79,6 +79,7 @@ pub(crate) fn create(
         was: &Value::Null,
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     };
     let change = list(conn, &happened)?;
     for to in new.also {
@@ -100,12 +101,24 @@ pub(crate) fn create(
                 runner: None,
                 blobs: &new.blobs,
                 undo: Undo::Automatic,
+                needs: None,
             };
             save::outcome(conn, doing, new.outcome)?;
         }
     }
     changed_by(conn, &new.id, &new.by)?;
+    if let Some(dated) = new.dated {
+        let sql = "UPDATE nodes SET made_at = ?2, changed_at = ?2 WHERE id = ?1";
+        conn.prepare_cached(sql)?.execute(params![new.id, dated])?;
+    }
     answer(conn, &new.by, &new.id, (1, Some(change)), reply)
+}
+
+/// Makes several nodes without a file of their own, in the order they come. An
+/// error about one of them means that none is made.
+pub(crate) fn create_all(conn: &Connection, all: Vec<Create>, seal: &Seal) -> Result<Vec<Saved>> {
+    let one = |new| create(conn, new, None, seal);
+    all.into_iter().map(one).collect()
 }
 
 fn check_place(conn: &Connection, new: &Create) -> Result<()> {
@@ -175,8 +188,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
     // While it is still known where it was.
     say(conn, node, &gone.by, gone.said)?;
     if let Some(parent) = &parent {
-        let total = total(conn, node)?;
-        add(conn, parent, (-(total.now as i64), -(total.old as i64)))?;
+        leave(conn, node, parent)?;
     }
     if on_disk {
         let sql = "INSERT INTO marks (node, gone) VALUES (?1, 1)
@@ -211,6 +223,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         was: &was,
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     };
     let change = list(conn, &happened)?;
     answer(conn, &gone.by, node, (after, Some(change)), Value::Null)

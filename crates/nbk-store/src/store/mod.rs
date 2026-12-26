@@ -3,6 +3,7 @@
 mod fill;
 mod folders;
 mod handoff;
+mod moment;
 mod nodes;
 mod reached;
 mod unfinished;
@@ -20,8 +21,11 @@ use crate::logs::Logs;
 use crate::seal::Seal;
 use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
+use moment::Looks;
+pub use moment::{Database, Moment};
 use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
+pub use reached::say_restored;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::{ErrorKind, Read};
@@ -51,6 +55,8 @@ pub struct Store {
     /// Node files whose blobs the central database is known to have heard of,
     /// since the store was opened.
     met: Mutex<HashSet<String>>,
+    /// Who looks at everything, and what has to wait for them.
+    looks: Looks,
     /// A change that the central database is known to have had, on disk outside
     /// of it.
     reached: Mutex<i64>,
@@ -143,11 +149,13 @@ impl Store {
         if let Some(above) = folder.parent() {
             flush.folder(above)?;
         }
+        let looks = Looks::default();
         let store = Self {
             folder: folder.clone(),
             flush,
             central,
-            files: Files::new(nodes, limits.node_files, flush),
+            files: Files::new(nodes, limits.node_files, flush, looks.count.clone()),
+            looks,
             folders,
             seal: Arc::new(Seal::new(key.to_owned(), flush)),
             blobs: Blobs::open(flush.disk(), &folder.join("blobs"))?,
@@ -161,6 +169,7 @@ impl Store {
             in_doubt: Mutex::default(),
             _lock: lock,
         };
+        store.look_for_restored()?;
         store.look_for_older()?;
         store.pick_up()?;
         // If this does not work now, the lines wait where they are.
@@ -346,6 +355,26 @@ impl Storage for Store {
         Ok(saved)
     }
 
+    fn create_all(&self, all: Vec<Create>) -> Result<Vec<Saved>> {
+        for create in &all {
+            check_id(&create.id)?;
+            if has_file(&create.kind) {
+                let why = format!("a {} is made by itself", create.kind.id);
+                return Err(Error::refused(why));
+            }
+            self.clear_leftovers(&create.id)?;
+        }
+        let held: Vec<_> = all.iter().flat_map(|it| it.blobs.clone()).collect();
+        let seal = self.seal.clone();
+        let made = self
+            .central
+            .write(move |conn| central::create_all(conn, all, &seal));
+        let_go(held, made.as_ref().err());
+        let made = made?;
+        self.after_a_change();
+        Ok(made)
+    }
+
     fn delete(&self, delete: Delete) -> Result<Saved> {
         let saved = self.delete_all(delete)?;
         self.after_a_change();
@@ -354,6 +383,23 @@ impl Storage for Store {
 
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held> {
         self.blobs.put(label, from)
+    }
+
+    fn mark(&self, label: &str, what: &str, bytes: u64) -> Held {
+        self.blobs.mark(label, what, bytes)
+    }
+
+    fn settle(&self, node: &str, rev: Rev, to: Settled) -> Result<()> {
+        let held = match &to {
+            Settled::Here(held) => vec![held.clone()],
+            Settled::There => vec![],
+        };
+        let node = node.to_owned();
+        let settled = self
+            .central
+            .write(move |conn| central::settle(conn, &node, rev, &to));
+        let_go(held, settled.as_ref().err());
+        settled
     }
 
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
@@ -502,11 +548,12 @@ impl Storage for Store {
         &self,
         user: &str,
         unseen: bool,
+        kinds: Option<&[String]>,
         before: Option<i64>,
         limit: usize,
     ) -> Result<Vec<Notice>> {
         self.central
-            .read(|conn| central::notices(conn, user, unseen, before, limit))
+            .read(|conn| central::notices(conn, user, unseen, kinds, before, limit))
     }
 
     fn count_unseen(&self, user: &str) -> Result<u64> {

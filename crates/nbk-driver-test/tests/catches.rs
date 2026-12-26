@@ -14,7 +14,20 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 #[async_trait]
 impl Driver for List {
     fn manifest(&self) -> Manifest {
-        let name = FieldDef::new("name", "Name", Holds::Text).required();
+        let mut name = FieldDef::new("name", "Name", Holds::Text).required();
+        if self.0 == "looks past a name" {
+            name = name.keeps_count();
+        }
+        // One field that the driver counts in, and an action that takes
+        // anything at all, also that field.
+        let mut more = Vec::new();
+        let mut asked = Vec::new();
+        if self.0 == "takes a count from people" {
+            let any = FieldDef::new("more", "More", Holds::Any);
+            let count = FieldDef::new("at", "At", Holds::Number).keeps_count();
+            more = vec![any.clone(), count];
+            asked = vec![any];
+        }
         let field = if self.0 == "provides a missing field" {
             "nope"
         } else {
@@ -27,11 +40,11 @@ impl Driver for List {
             kinds: vec![Kind {
                 extensions: vec!["txt".into()],
                 records: vec![
-                    RecordDef::new("item", vec![name.clone()]).file("txt"),
+                    RecordDef::new("item", [vec![name.clone()], more].concat()).file("txt"),
                     RecordDef::new("seen", vec![]).personal(),
                 ],
                 actions: vec![
-                    ActionDef::new("add", "Add").input(vec![name]),
+                    ActionDef::new("add", "Add").input([vec![name], asked].concat()),
                     ActionDef::new("see", "Mark as seen")
                         .on("item")
                         .needs(Level::Read),
@@ -126,6 +139,14 @@ impl Driver for List {
         Ok(Body::of(at))
     }
 
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        let mut body = self.read(cx, at).await?;
+        if self.0 != "starts anywhere" {
+            body.skip(from).await?;
+        }
+        Ok(body)
+    }
+
     async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
         if let Some(item) = &call.on {
             let seen = Outcome::default().put(Record::new("seen", &item.id));
@@ -200,6 +221,9 @@ impl Driver for List {
 async fn found(flaw: &'static str) -> String {
     let steps = if flaw == "is not tried" {
         vec![]
+    } else if flaw == "takes a count from people" {
+        let input = json!({ "name": " Lee ", "more": [{ "at": 3 }] });
+        vec![("add", input), ("see", Value::Null)]
     } else {
         vec![("add", json!({ "name": " Lee " })), ("see", Value::Null)]
     };
@@ -243,6 +267,7 @@ async fn catches_each_flaw() {
         ("invents a shape", "not a shape anybody knows"),
         ("forgets the page", "is different when listed page by page"),
         ("reads anything", "read something at"),
+        ("starts anywhere", "is different when read from the middle"),
         (
             "tells everyone what you saw",
             "tells everyone about something personal",
@@ -257,6 +282,14 @@ async fn catches_each_flaw() {
         ("panics on a damaged file", "the driver panicked"),
         ("cannot be found", "scrape finds no text anywhere"),
         ("is not tried", "no sample uses action add"),
+        (
+            "looks past a name",
+            "item.name keeps count, and action add takes it from people",
+        ),
+        (
+            "takes a count from people",
+            "item.at keeps count, and action add takes it from people",
+        ),
     ] {
         let found = found(flaw).await;
         assert!(

@@ -12,7 +12,7 @@ const cases = CASES.filter((one) => one.is !== 'live' && (only.length === 0 || o
 const jobs = cases.flatMap((one) => [DESKTOP, PHONE].flatMap((size) => (['light', 'dark'] as const).map((colorScheme) => ({ one, size, colorScheme }))));
 const folder = new URL('../pictures/', import.meta.url).pathname;
 await mkdir(folder, { recursive: true });
-const site = await start(['chromium']);
+const site = await start(['chromium'], { blur: true });
 const wrong: string[] = [];
 await few(jobs, 8, async ({ one, size, colorScheme }) => {
   const name = `${one.id}-${size === PHONE ? 'phone' : 'desktop'}-${colorScheme}`;

@@ -115,6 +115,15 @@ fn records() -> Vec<RecordDef> {
             text("mid", "Message ID"),
             text("thread", "Conversation"),
             FieldDef::new("raw", "The message", Holds::Blob).required(),
+            // From an address of our own, where each of them gets it by itself: who
+            // has not got it yet, who did not take it and why, whom somebody is
+            // talking to right now, whether anybody has it, and since when.
+            texts("left", "Still to get it"),
+            any("refused", "Did not get it"),
+            texts("trying", "Being told"),
+            yes("some", "Reached somebody"),
+            time("since", "First tried"),
+            yes("late", "Takes long"),
         ],
     ]
     .concat();
@@ -127,6 +136,7 @@ fn records() -> Vec<RecordDef> {
                 text("name", "Name"),
                 text("signature", "Signature, in Markdown"),
                 yes("first", "Used unless you choose"),
+                yes("own", "Of a domain that is kept here"),
             ],
         ),
         RecordDef::new(
@@ -174,9 +184,16 @@ fn records() -> Vec<RecordDef> {
                 yes("upload", "Not on the server yet"),
                 // Not received here, but taken from a file. See `brought` below.
                 text("brought", "Brought in"),
+                // For one that came in at our own door.
+                text("came_to", "Came to"),
+                text("doubt", "Why it is among the spam"),
+                text("taught", "What was learned from it"),
             ],
         )
         .file("eml"),
+        // Somebody said whether a message is junk, which was not learned yet. It has
+        // the ID of the message.
+        RecordDef::new("lesson", vec![yes("junk", "Is junk")]),
         RecordDef::new(
             "thread",
             vec![
@@ -511,8 +528,8 @@ fn lines() -> Vec<ActivityDef> {
             "snoozed_many",
             "put off {count} conversations until {until}",
         ),
-        ActivityDef::new("assigned", "gave {subject} to {who}"),
-        ActivityDef::new("assigned_many", "gave {count} conversations to {who}"),
+        ActivityDef::new("assigned", "gave {subject} to {assigned}"),
+        ActivityDef::new("assigned_many", "gave {count} conversations to {assigned}"),
         ActivityDef::new("unassigned", "gave {subject} to nobody"),
         ActivityDef::new("unassigned_many", "gave {count} conversations to nobody"),
         ActivityDef::new("folder_added", "added the folder {name}"),
@@ -570,6 +587,11 @@ pub(crate) fn manifest() -> Manifest {
                 runner("notice", When::Changed),
                 runner("send", When::Every(60)),
                 runner("return", When::Asked),
+                // For addresses of our own: takes in what came, learns what is junk,
+                // and looks which ones there are.
+                runner("arrive", When::Arrives),
+                runner("learn", When::Asked),
+                runner("own", When::Every(60)),
             ],
             provides: vec![
                 Provides {
@@ -595,8 +617,14 @@ pub(crate) fn manifest() -> Manifest {
                     "ai_later",
                     "{by} sends {subject} to {to} later, unless you stop it",
                 ),
+                NoticeDef::new(
+                    "held",
+                    "{by} wrote {subject} to {to}. It waits until somebody sends it",
+                ),
                 NoticeDef::new("failed", "{subject} did not go out: {problem}"),
                 NoticeDef::new("unknown", "It is not known whether {subject} went out"),
+                NoticeDef::new("late", "{subject} is still on its way to {to}"),
+                NoticeDef::new("partly", "{subject} did not reach everybody: {problem}"),
                 NoticeDef::new("stuck", "{address} is not working: {problem}"),
             ],
             live: vec![LiveDef {

@@ -194,6 +194,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "own",
+              "name": "Of a domain that is kept here",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -500,8 +508,24 @@
               "worked_out": false
             },
             {
-              "id": "brought",
-              "name": "Brought in",
+              "id": "came_to",
+              "name": "Came to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "doubt",
+              "name": "Why it is among the spam",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "taught",
+              "name": "What was learned from it",
               "holds": "text",
               "required": false,
               "indexed": false,
@@ -511,6 +535,22 @@
           "personal": false,
           "of": null,
           "file": "eml"
+        },
+        {
+          "id": "lesson",
+          "fields": [
+            {
+              "id": "junk",
+              "name": "Is junk",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
         },
         {
           "id": "thread",
@@ -1025,43 +1065,55 @@
               "required": true,
               "indexed": false,
               "worked_out": false
-            }
-          ],
-          "personal": false,
-          "of": null,
-          "file": null
-        },
-        {
-          "id": "brought",
-          "fields": [
-            {
-              "id": "source",
-              "name": "From",
-              "holds": "text",
-              "required": true,
-              "indexed": false,
-              "worked_out": false
             },
             {
-              "id": "who",
-              "name": "Brought in by",
-              "holds": "user",
+              "id": "left",
+              "name": "Still to get it",
+              "holds": {
+                "many": "text"
+              },
               "required": false,
               "indexed": false,
               "worked_out": false
             },
             {
-              "id": "at",
-              "name": "Since",
-              "holds": "time",
-              "required": true,
+              "id": "refused",
+              "name": "Did not get it",
+              "holds": "any",
+              "required": false,
               "indexed": false,
               "worked_out": false
             },
             {
-              "id": "count",
-              "name": "Messages",
-              "holds": "number",
+              "id": "trying",
+              "name": "Being told",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "some",
+              "name": "Reached somebody",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "First tried",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "late",
+              "name": "Takes long",
+              "holds": "bool",
               "required": false,
               "indexed": false,
               "worked_out": false
@@ -2210,7 +2262,7 @@
         },
         {
           "id": "bring_in",
-          "name": "Add messages from a file",
+          "name": "Add a message from a file",
           "needs": "write",
           "anyone": false,
           "adds": null,
@@ -2219,7 +2271,7 @@
           "input": [
             {
               "id": "file",
-              "name": "A message, or a mailbox",
+              "name": "File",
               "holds": "blob",
               "required": false,
               "indexed": false,
@@ -2236,14 +2288,6 @@
             {
               "id": "folder",
               "name": "Folder",
-              "holds": "text",
-              "required": false,
-              "indexed": false,
-              "worked_out": false
-            },
-            {
-              "id": "source",
-              "name": "Where a mailbox is from, such as Google",
               "holds": "text",
               "required": false,
               "indexed": false,
@@ -3173,11 +3217,11 @@
         },
         {
           "id": "assigned",
-          "text": "gave {subject} to {who}"
+          "text": "gave {subject} to {assigned}"
         },
         {
           "id": "assigned_many",
-          "text": "gave {count} conversations to {who}"
+          "text": "gave {count} conversations to {assigned}"
         },
         {
           "id": "unassigned",
@@ -3202,10 +3246,6 @@
         {
           "id": "brought_in",
           "text": "added {subject}"
-        },
-        {
-          "id": "brought_in_many",
-          "text": "brought in {count} messages from {source}"
         },
         {
           "id": "sending",
@@ -3288,6 +3328,20 @@
         {
           "id": "return",
           "when": "asked"
+        },
+        {
+          "id": "arrive",
+          "when": "arrives"
+        },
+        {
+          "id": "learn",
+          "when": "asked"
+        },
+        {
+          "id": "own",
+          "when": {
+            "every": 60
+          }
         }
       ],
       "provides": [
@@ -3337,6 +3391,11 @@
           "reaches": false
         },
         {
+          "id": "held",
+          "text": "{by} wrote {subject} to {to}. It waits until somebody sends it",
+          "reaches": false
+        },
+        {
           "id": "failed",
           "text": "{subject} did not go out: {problem}",
           "reaches": false
@@ -3344,6 +3403,16 @@
         {
           "id": "unknown",
           "text": "It is not known whether {subject} went out",
+          "reaches": false
+        },
+        {
+          "id": "late",
+          "text": "{subject} is still on its way to {to}",
+          "reaches": false
+        },
+        {
+          "id": "partly",
+          "text": "{subject} did not reach everybody: {problem}",
           "reaches": false
         },
         {

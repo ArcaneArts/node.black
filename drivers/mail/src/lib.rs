@@ -5,18 +5,24 @@
 //! stranger wrote is read by a [`Reader`].
 
 mod address;
+mod arrive;
 mod compose;
 mod connect;
+pub mod door;
 mod find;
 mod gmail;
 mod invite;
+mod junk;
 mod manifest;
 mod message;
 mod net;
+mod own;
 mod page;
+mod policy;
 mod read;
 mod rules;
 mod send;
+mod sign;
 mod sort;
 mod sync;
 mod thread;
@@ -38,6 +44,8 @@ pub struct Mail {
     pub(crate) patience: Duration,
     /// How long one run of the sync may take.
     pub(crate) shift: Duration,
+    /// The port that other mail servers take mail at.
+    pub(crate) port: u16,
 }
 
 impl Mail {
@@ -48,7 +56,16 @@ impl Mail {
             limits: net::Limits::default(),
             patience: Duration::from_secs(5 * 60),
             shift: Duration::from_secs(4 * 60),
+            port: 25,
         }
+    }
+
+    /// Takes mail to other servers at another port. For tests, where none of them
+    /// is on the real one.
+    #[must_use]
+    pub fn sending_to(mut self, port: u16) -> Self {
+        self.port = port;
+        self
     }
 
     /// Waits this long at most: for news, for a server that says nothing, and
@@ -79,8 +96,15 @@ impl Driver for Mail {
         match (call.action.as_str(), &call.on) {
             ("connect", _) => connect::connect(self, &mut work, input).await?,
             ("disconnect", _) => connect::disconnect(&mut work).await?,
-            ("check_now", _) => work.wake("sync", cx.now),
+            ("check_now", _) => {
+                work.wake("sync", cx.now);
+                work.wake("own", cx.now);
+            }
             ("save_identity", _) => connect::save_identity(&mut work, input).await?,
+            ("remove_identity", Some(it)) if it.yes(own::OWN) => {
+                let why = "belongs to a domain that is kept here. Its page has the addresses";
+                return Err(Error::bad_input("on", why));
+            }
             ("remove_identity" | "remove_rule" | "drop_draft", Some(it)) => {
                 work.find(&it.kind, &it.id).await?;
                 work.remove(&it.kind, &it.id);
@@ -117,7 +141,17 @@ impl Driver for Mail {
                 }
                 work.find("outgoing", &it.id).await?;
                 work.say("arrived", &send::shown(it));
-                send::went_out(self, &mut work, it.clone()).await?;
+                let mut it = it.clone();
+                if it.number("since").is_some() && own::arrived(&mut it) {
+                    // The others still have to get it.
+                    it.set("state", Some("waiting"));
+                    it.set("at", Some(cx.now));
+                    it.set("problem", None::<&str>);
+                    work.put(it);
+                    work.wake("send", cx.now);
+                } else {
+                    send::went_out(self, &mut work, it).await?;
+                }
             }
             ("reply_invite", Some(message)) => {
                 invite::answer(self, &mut work, message, input).await?;
@@ -149,7 +183,10 @@ impl Driver for Mail {
             "sync" => sync::run(self, cx, memo).await,
             "listen" => sync::listen(self, cx, memo).await,
             "notice" => sync::notice(cx, memo).await,
-            "send" => send::run(self, cx).await,
+            "send" => send::run(self, cx, memo).await,
+            "arrive" => arrive::run(self, cx, memo).await,
+            "learn" => junk::learn(self, cx, memo).await,
+            "own" => own::settle(cx).await,
             "return" => sort::bring_back(cx).await,
             other => Err(Error::unsupported(format!("runner {other}"))),
         }
@@ -311,9 +348,14 @@ impl Driver for Mail {
     async fn health(&self, cx: &Cx) -> Result<Health> {
         let fix = Some("connect".to_owned());
         let Some(account) = cx.find(sync::ACCOUNT, sync::ACCOUNT).await? else {
-            // One that only keeps what was brought in needs no address.
+            // Those that a domain of ours gives it need no account, and one that only
+            // keeps what was brought in needs no address either.
+            let own = Query::of("identity", 1).only(own::OWN, Is::Equal, true);
             let brought = Query::of("brought", 1);
-            if !cx.records(&brought).await?.is_empty() {
+            if !cx.records(&own).await?.is_empty()
+                || !own::addresses(cx).await?.is_empty()
+                || !cx.records(&brought).await?.is_empty()
+            {
                 return Ok(Health::Fine);
             }
             let why = "No address is connected yet.".into();

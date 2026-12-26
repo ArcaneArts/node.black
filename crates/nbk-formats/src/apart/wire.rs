@@ -3,6 +3,7 @@
 
 use super::ask::Bytes;
 use crate::mbox::Letters;
+use crate::export::bits::Several;
 use crate::photo::Small;
 use crate::{Error, Limit, Result};
 use serde::{Serialize, de::DeserializeOwned};
@@ -53,6 +54,20 @@ impl Answer for Bytes {
     }
     fn unpack(packed: Packed) -> Result<Self> {
         Ok(Self(packed.bytes))
+    }
+}
+
+impl Answer for Several {
+    fn pack(self) -> Result<Packed> {
+        Ok(Packed {
+            bytes: self.bytes,
+            ..self.sizes.pack()?
+        })
+    }
+    fn unpack(mut packed: Packed) -> Result<Self> {
+        let bytes = std::mem::take(&mut packed.bytes);
+        let sizes = Answer::unpack(packed)?;
+        Ok(Self { sizes, bytes })
     }
 }
 

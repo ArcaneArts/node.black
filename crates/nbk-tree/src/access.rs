@@ -80,8 +80,8 @@ impl Inner {
         let is_admin = |(user, share): (&NodeId, &Share)| {
             let person = everybody.all.get(user);
             // An avatar cannot let anybody in again, and neither can somebody
-            // who was turned off, or never came.
-            let can = person.is_some_and(|p| !p.account.avatar && p.account.state == UserState::On);
+            // who was turned off, never came or has no way to sign in.
+            let can = person.is_some_and(|p| !p.account.avatar && p.can_sign_in());
             can && is_steady_admin(*share)
         };
         let now = |(user, _): &(&NodeId, &Share)| stays(user);
@@ -147,6 +147,10 @@ impl Inner {
                 Some(Level::Admin) => self.asked(&place.id)?,
                 _ => vec![],
             },
+            links: match at.level {
+                Some(Level::Admin) => self.links(me, place),
+                _ => vec![],
+            },
         })
     }
 
@@ -158,7 +162,7 @@ impl Inner {
         let level = place.reach(user).here.level(me.now);
         let here = place.shares.get(user).copied();
         let above = self.best_above(me, place, user, level.is_none());
-        let connects = person.account.avatar.then(|| self.admins_of(me, user));
+        let connects = person.account.avatar.then(|| self.admins_of(me.now, user));
         let has = |level: Level, above| Has {
             user: person.name(),
             level,
@@ -220,7 +224,7 @@ impl Inner {
     }
 
     /// Who can connect AIs to an avatar.
-    fn admins_of(&self, me: &Me, avatar: &NodeId) -> Vec<UserName> {
+    pub fn admins_of(&self, now: Time, avatar: &NodeId) -> Vec<UserName> {
         let Ok((place, _)) = self.place(avatar) else {
             return vec![];
         };
@@ -228,7 +232,7 @@ impl Inner {
         let admins = place
             .shares
             .keys()
-            .filter(|user| place.reach(user).here.level(me.now) == Some(Level::Admin));
+            .filter(|user| place.reach(user).here.level(now) == Some(Level::Admin));
         let people = admins.filter_map(|user| everybody.all.get(user));
         people
             .filter(|p| !p.account.avatar)

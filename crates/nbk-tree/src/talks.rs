@@ -8,6 +8,7 @@
 use crate::acting::Vetted;
 use crate::contents::Slowly;
 use crate::drivers::{Known, Work, stored as with_ours};
+use crate::faces::PICTURE;
 use crate::find::Found;
 use crate::passage::{self, Anchor, Compared, LONGEST};
 use crate::people::Me;
@@ -42,7 +43,7 @@ pub(crate) type Passages = Mutex<HashMap<(NodeId, String), (String, Option<Span>
 
 /// Whether a type of record is the core's own.
 pub(crate) fn is_ours(kind: &str) -> bool {
-    matches!(kind, TALK | REMARK | REACTION)
+    matches!(kind, TALK | REMARK | REACTION | PICTURE)
 }
 
 /// Adds the types of record that comments are made of to a kind, and what the
@@ -86,6 +87,8 @@ pub(crate) fn with_talks(kind: &mut Kind) {
         REACTION,
         vec![talk(), text("remark"), user(), text("emoji"), time("at")],
     ));
+    let blob = FieldDef::new("blob", "Picture", Holds::Blob).required();
+    kind.records.push(RecordDef::new(PICTURE, vec![blob]));
     for (id, text) in [
         ("_commented", "commented"),
         ("_answered", "answered a comment"),
@@ -168,6 +171,9 @@ impl Inner {
                 notices: vec![],
                 also: it.tell,
                 undo: Undo::Automatic,
+                needs: None,
+                goes_by: vec![],
+                stand: None,
             })
         })?;
         Ok(saved.reply.as_str().unwrap_or_default().to_owned())
@@ -418,7 +424,7 @@ impl Inner {
             }
             if text.is_none() {
                 text = Some(match &now.it {
-                    Some(blob) => self.blob_text(blob)?,
+                    Some(blob) => self.blob_text(node, blob, work)?,
                     None => Some(String::new()),
                 });
             }
@@ -429,7 +435,7 @@ impl Inner {
             };
             let rev = talk.rev.unwrap_or_default();
             if let std::collections::btree_map::Entry::Vacant(free) = versions.entry(rev) {
-                free.insert(self.version_text(at, rev)?);
+                free.insert(self.version_text(me, at, rev, work)?);
             }
             let was = versions.get(&rev).and_then(Option::as_deref);
             let range = anchor.from..anchor.to;
@@ -450,24 +456,35 @@ impl Inner {
     }
 
     /// A blob as text, if it is one and not too long.
-    fn blob_text(&self, blob: &nbk_driver::Blob) -> Result<Option<String>> {
+    fn blob_text(
+        &self,
+        node: &NodeId,
+        blob: &nbk_driver::Blob,
+        work: &Work,
+    ) -> Result<Option<String>> {
         if blob.bytes > LONGEST {
             return Ok(None);
         }
         let mut bytes = Vec::new();
-        let from = self.storage.read_blob(&blob.id);
-        let read = from.map_err(|e| self.wrong(e))?.read_to_end(&mut bytes);
+        let from = match self.bytes_of(node, blob, 0, work) {
+            // Whoever wants to know what was said does not have to hear that the
+            // server with the file is not there.
+            Err(Error::Unavailable { .. } | Error::Conflict { .. } | Error::NotFound { .. }) => {
+                return Ok(None);
+            }
+            from => from?,
+        };
+        let read = std::io::Read::read_to_end(&mut { from }, &mut bytes);
         read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
         Ok(passage::text_of(bytes))
     }
 
-    /// The text a node had at a revision.
-    fn version_text(&self, at: &Found, rev: Rev) -> Result<Option<String>> {
-        let all = self.storage.versions(&at.entry.id);
-        let all = all.map_err(|e| self.wrong(e))?;
+    /// The text a node had at a revision, if that was where they could open it.
+    fn version_text(&self, me: &Me, at: &Found, rev: Rev, work: &Work) -> Result<Option<String>> {
+        let all = self.versions_for(me, at)?;
         // The newest that is not newer.
         match all.into_iter().find(|version| version.rev <= rev) {
-            Some(version) => self.blob_text(&version.blob),
+            Some(version) => self.blob_text(&at.place.id, &version.blob, work),
             None => Ok(None),
         }
     }
@@ -538,7 +555,6 @@ impl Inner {
         };
         let node = &at.place.id;
         let id = self.talk(me, by, at, work, |now| {
-            let remark_id = ids::record(by.at)?;
             let mut changes = Vec::new();
             let (talk, others) = match &thread {
                 Some(id) => {
@@ -562,6 +578,9 @@ impl Inner {
                     (id, vec![])
                 }
             };
+            // They are shown in the order of their IDs.
+            let last = others.iter().map(|one| one.id.as_str()).max();
+            let remark_id = ids::record_after(by.at, last)?;
             let mut remark = Record::new(REMARK, remark_id.clone())
                 .with("talk", talk.clone())
                 .with("at", by.at)
@@ -615,7 +634,15 @@ impl Inner {
                     fields.insert("rev".into(), rev.into());
                 }
                 match words {
-                    true => self.version_text(at, rev)?,
+                    true => {
+                        let theirs = self.versions_for(me, at)?;
+                        let sees = theirs.iter().any(|version| version.rev <= rev);
+                        // The same as for reading it.
+                        if !sees && self.known_since(me, &at.place)? > 0 {
+                            return Err(Error::not_found("that version"));
+                        }
+                        self.version_text(me, at, rev, work)?
+                    }
                     false => None,
                 }
             }
@@ -988,7 +1015,7 @@ impl Inner {
                         through: field("through"),
                         really: field("really"),
                         at: remark.number("at").unwrap_or_default(),
-                        request: None,
+                        ..By::default()
                     }));
                 }
             }

@@ -11,7 +11,7 @@
 .nb-command-list button > .nb-lead { margin: 0; }
 .nb-command-list button[data-text] { align-items: flex-start; padding: 8px 14px; }
 .nb-command-list button[data-text] > :not(.nb-command-words) { margin-top: 1px; }
-.nb-command-list button > .nb-command-words { flex: 1; display: grid; line-height: 20px; }
+.nb-command-list button > .nb-command-words:not(.nb-face) { flex: 1 1 0; display: grid; line-height: 20px; }
 .nb-command-words > span { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .nb-command-words b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 .nb-command-words i { overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; font-style: normal; color: var(--muted); }

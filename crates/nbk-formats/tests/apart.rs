@@ -189,3 +189,101 @@ async fn a_word_file_that_unpacks_to_far_more_is_stopped() {
     let got = apart.markdown(file, "a.docx".into()).await;
     assert!(matches!(got, Err(Error::TooMuch { .. })), "{got:?}");
 }
+
+#[tokio::test]
+async fn a_part_of_what_is_packed_is_read_and_searched() {
+    use flate2::{Compression, write::GzEncoder};
+    use nbk_formats::lines::Search;
+    use nbk_formats::packed::Place;
+    use std::io::Write;
+    let lines = (0..60_000).map(|n| format!("{} tide {}\n", n, n * 7919 % 10_007));
+    let text = lines.collect::<String>();
+    let mut packed = GzEncoder::new(Vec::new(), Compression::default());
+    packed.write_all(text.as_bytes()).unwrap();
+    let packed = packed.finish().unwrap();
+    let formats = Apart::program(env!("CARGO_BIN_EXE_nbk-formats"));
+    let walked = formats.walk(packed.clone(), Place::gzip(), true, 200_000, u64::MAX);
+    let walked = walked.await.unwrap();
+    assert!(walked.done && walked.reached == text.len() as u64);
+    let place = walked.places.last().unwrap().clone();
+    let rest = packed[place.packed as usize..].to_vec();
+    let end = text.len() as u64 - 50;
+    let part = formats.unpack(rest.clone(), place.clone(), end, 1000).await;
+    assert_eq!(part.unwrap().0, &text.as_bytes()[end as usize..]);
+    let search = Search {
+        words: "59999 TIDE".into(),
+        exact: false,
+        from: place.at + 1,
+        to: u64::MAX,
+        most: 10,
+        text: 0,
+    };
+    let found = formats
+        .find_packed(rest, place, true, search)
+        .await
+        .unwrap();
+    assert_eq!(found.hits, [text.find("59999 tide").unwrap() as u64]);
+}
+
+/// Only where somebody installed ffmpeg. Our builder may not have it.
+#[tokio::test]
+async fn a_film_becomes_one_that_plays_everywhere() {
+    use nbk_formats::film::{Films, State};
+    let films = Films::default();
+    if !films.work().await {
+        eprintln!("there is no ffmpeg here, so nothing was tried");
+        return;
+    }
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=25:duration=3",
+        ])
+        .args(["-c:v", "mpeg4", "-f", "avi", "pipe:1"])
+        .output()
+        .unwrap();
+    assert!(made.status.success() && made.stdout.len() > 10_000);
+    let film = std::io::Cursor::new(made.stdout);
+    let ready = async |id: &str| loop {
+        match films.state(id) {
+            Some(State::Making(_)) => tokio::time::sleep(Duration::from_millis(100)).await,
+            state => break state,
+        }
+    };
+    films.make("a", film, Some(3.0), false).await.unwrap();
+    assert_eq!(ready("a").await, Some(State::Ready));
+    let copy = std::fs::read(films.file("a").unwrap()).unwrap();
+    let about = nbk_formats::media::read(std::io::Cursor::new(copy)).unwrap();
+    assert_eq!(
+        (about.picture.as_deref(), about.width),
+        (Some("avc1"), Some(320))
+    );
+
+    // A list of other files is no film. ffmpeg would open them if it were let.
+    let secret = tempfile::NamedTempFile::new().unwrap();
+    for text in [
+        format!("ffconcat version 1.0\nfile {}\n", secret.path().display()),
+        "#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/a.ts\n".to_owned(),
+        "no film at all".to_owned(),
+    ] {
+        films
+            .make(
+                &text,
+                std::io::Cursor::new(text.clone().into_bytes()),
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(ready(&text).await, Some(State::Failed(_))),
+            "{text}"
+        );
+        assert!(films.file(&text).is_none());
+    }
+    assert_eq!(films.state("never asked for"), None);
+}

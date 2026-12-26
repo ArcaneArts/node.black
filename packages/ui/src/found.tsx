@@ -93,7 +93,7 @@ function LineOf<L extends FoundLine>({ line, acts, chosen, onOpen }: { line: L; 
     openMenu({ at, about: line.name, acts, on: line, onClose: () => setMenu(false) });
   };
   const { ended, on } = useMenuOn(has ? openLineMenu : undefined);
-  const { onClick, ...rest } = link(line.to, line.id);
+  const { onClick, ...rest } = link(line.to);
   return (
     <div role="listitem" className="nb-found-line" data-id={line.id} data-menu={menu || undefined} data-chosen={chosen || undefined} {...on}>
       <a className="nb-found-main" {...rest} onClick={(e) => { if (ended()) return e.preventDefault(); onOpen?.(line); onClick(e); }}>

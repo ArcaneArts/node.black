@@ -1,6 +1,7 @@
 // What a repository answers with, and what its addresses mean. Nothing here
 // needs a browser. The answers are made by `src/driver/look.rs`.
 
+import type { NodeRecord } from '@node-black/client';
 import type { Who } from '@node-black/ui';
 
 /** Somebody the way Git knows them. Anybody can write any name there. */
@@ -36,6 +37,105 @@ export interface FileChange {
   was: string | null;
   /** How many lines are new and how many are gone. Null if it is no text. */
   lines: [number, number] | null;
+  /** What kind of thing it is now, and the ID of its contents. */
+  new: [string, string] | null;
+}
+
+/** A pull request, as its record says it. */
+export interface Pull {
+  id: string;
+  number: number;
+  title: string;
+  text: string;
+  author: string;
+  from: string;
+  into: string;
+  /** Its newest commit, and once it is over the last one it had. */
+  head: string;
+  state: 'open' | 'merged' | 'closed';
+  draft: boolean;
+  reviewers: readonly string[];
+  labels: readonly string[];
+  opened: number;
+  ended: number | null;
+  /** Who ended it. */
+  by: string | null;
+}
+const words = (value: unknown): string => (typeof value === 'string' ? value : '');
+const all = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+export function pullOf({ id, fields }: NodeRecord): Pull {
+  const state = words(fields.state);
+  return {
+    id, number: Number(fields.number ?? 0), title: words(fields.title), text: words(fields.text), author: words(fields.author), from: words(fields.from), into: words(fields.into), head: words(fields.head),
+    state: state === 'merged' || state === 'closed' ? state : 'open', draft: fields.draft === true, reviewers: all(fields.reviewers), labels: all(fields.labels),
+    opened: Number(fields.opened ?? 0), ended: typeof fields.ended === 'number' ? fields.ended : null, by: words(fields.by) || null,
+  };
+}
+
+/** What one person said about a pull request. */
+export interface Review {
+  id: string;
+  who: string;
+  says: 'approved' | 'changes' | 'comment';
+  text: string;
+  /** The commit they looked at. */
+  commit: string;
+  at: number;
+  /** Somebody who can only read may say it, and it does not count. */
+  counts: boolean;
+}
+export const reviewOf = ({ id, fields }: NodeRecord): Review => ({
+  id, who: words(fields.who), says: fields.says === 'approved' || fields.says === 'changes' ? fields.says : 'comment', text: words(fields.text), commit: words(fields.commit), at: Number(fields.at ?? 0), counts: fields.counts === true,
+});
+
+export type Way = 'merge' | 'squash' | 'rebase';
+/** What the driver says about bringing it in. Once it is over, only `base` and
+ * `head`. */
+export interface PullState {
+  /** Where the two branches split. */
+  base: string | null;
+  head: string;
+  ahead?: number;
+  behind?: number;
+  merges?: 'clean' | 'nothing' | 'conflicts' | 'unrelated';
+  /** How many files conflict. */
+  conflicts?: number;
+  ways?: Way[];
+  /** What still stands in the way, in words. */
+  missing?: { what: string; why: string }[];
+}
+
+/** What the driver says is missing, as a sentence for people: `tests is failed`
+ * is `Tests failed`. */
+export const missingIn = ({ what, why }: { what: string; why: string }): string => {
+  const said = what === 'check' ? why.replace(/ is failed$/, ' failed').replace(/ is not reported$/, ' did not report yet') : why;
+  return said.slice(0, 1).toUpperCase() + said.slice(1);
+};
+
+/** Why it cannot go in right now, or undefined if it can. */
+export function whyNot({ merges, conflicts = 0, missing = [] }: PullState, into: string): string | undefined {
+  const [first] = missing.filter((one) => one.what !== 'how');
+  if (first) return missingIn(first);
+  if (merges === 'conflicts') return `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`} with ${into}`;
+  if (merges === 'nothing') return `Everything is in ${into} already`;
+  if (merges === 'unrelated') return `It has nothing in common with ${into}`;
+  return undefined;
+}
+
+/** Where a comment on lines of a pull request points. `side` is `old` for what
+ * was there before. The driver follows it from commit to commit. */
+export interface Spot {
+  path: string;
+  commit: string;
+  line: number;
+  count: number;
+  side?: 'old';
+}
+export function spotOf(place: unknown): Spot | null {
+  if (typeof place !== 'object' || place === null) return null;
+  const { path, commit, line, count, side } = place as Record<string, unknown>;
+  if (typeof path !== 'string' || typeof commit !== 'string' || typeof line !== 'number') return null;
+  return { path, commit, line, count: typeof count === 'number' ? count : 1, ...(side === 'old' && { side }) };
 }
 
 /** A place in a repository: which version of it, and where in that. */

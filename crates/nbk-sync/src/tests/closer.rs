@@ -54,6 +54,7 @@ impl Desk {
             text: Some(text.into()),
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -67,6 +68,7 @@ impl Desk {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -80,6 +82,7 @@ impl Desk {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -863,6 +866,7 @@ fn a_folder_can_be_the_very_first_thing() {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     };
     let made = made(device.run(Request::from(Op::from(create))).unwrap()).node;
     let get = op::Get {
@@ -962,7 +966,23 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 12] = [
+    let tests: [(&'static str, fn()); 16] = [
+        (
+            "looks for a name where it is not",
+            a_name_is_looked_for_where_the_thing_still_is,
+        ),
+        (
+            "takes what is left for all there is",
+            a_device_that_is_let_in_again_gets_everything,
+        ),
+        (
+            "lets two things have one name after a refusal",
+            a_name_that_comes_back_is_there_once,
+        ),
+        (
+            "makes something in a folder that is gone",
+            what_was_moved_to_a_folder_that_is_gone_gets_a_place,
+        ),
         (
             "throws away what it does not know any more",
             a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it,
@@ -1047,6 +1067,150 @@ fn what_could_not_be_moved_out_is_not_thrown_away() {
         assert_eq!(desk.names(who, &from), ["plan.md"]);
         assert_eq!(desk.names(who, &to), Vec::<String>::new());
     }
+}
+
+/// Dana gives a folder and a file other names, throws another file away, and makes new
+/// ones with the old names. The server refuses, because Dana may only read there by now, so the old ones are
+/// back under their names.
+#[test]
+fn a_name_that_comes_back_is_there_once() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    let notes = desk.file(MAC, &id(TOP), "notes.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    for (node, name) in [(&docs, "papers"), (&plan, "old plan.md")] {
+        let rename = op::Move {
+            r#ref: node.clone().into(),
+            to: None,
+            name: Some(name.into()),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(DANA, rename).unwrap();
+    }
+    let trash = op::Trash {
+        r#ref: notes.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    let new = desk.folder(DANA, &id(TOP), "docs");
+    desk.file(DANA, &new, "a.md", "a");
+    desk.file(DANA, &id(TOP), "plan.md", "new");
+    desk.file(DANA, &id(TOP), "notes.md", "new");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let names = desk.names(DANA, &id(TOP));
+    let both = |name: &str| [format!("{name} (from Dana's PC).md"), format!("{name}.md")];
+    let mut right = vec!["docs".to_owned()];
+    right.extend(both("notes").into_iter().chain(both("plan")));
+    assert_eq!(names, right);
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "one");
+    assert_eq!(desk.text(DANA, "/docs/a.md").unwrap(), "a");
+}
+
+/// Dana makes a file on a train and moves it to another folder. By the time it goes
+/// out, Dana may only read the first folder, and Sam has thrown the second one away.
+#[test]
+fn what_was_moved_to_a_folder_that_is_gone_gets_a_place() {
+    let mut desk = Desk::new();
+    let (first, second) = (
+        desk.folder(MAC, &id(TOP), "first"),
+        desk.folder(MAC, &id(TOP), "second"),
+    );
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let new = desk.file(DANA, &first, "new.md", "Dana's");
+    let to = op::Move {
+        r#ref: new.into(),
+        to: Some(second.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, to).unwrap();
+    {
+        let mut world = desk.world();
+        world.share(first.as_str(), "dana", Some(Level::Read));
+        world.share(first.as_str(), "sam", Some(Level::Write));
+        world.limit(&first, true);
+    }
+    let trash = op::Trash {
+        r#ref: second.into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let status = desk.device(DANA).status().unwrap();
+    assert!(status.waiting == 0 && status.stuck.is_empty(), "{status:?}");
+    assert_eq!(desk.text(MAC, "/second/new.md").unwrap(), "Dana's");
+}
+
+/// Sam renames something on a train, and then moves it. Meanwhile Dana took that name in
+/// the first folder, and also the one that something gets when its name is taken. What is
+/// in the way is where the thing still is, not where it will be.
+#[test]
+fn a_name_is_looked_for_where_the_thing_still_is() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    for (to, name) in [(None, Some("notes.md")), (Some(id(TOP).into()), None)] {
+        let step = op::Move {
+            r#ref: plan.clone().into(),
+            to,
+            name: name.map(Into::into),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, step).unwrap();
+    }
+    for name in ["notes.md", "notes (from Sam's Mac).md"] {
+        desk.file(DANA, &docs, name, "in the way");
+    }
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    let status = desk.device(MAC).status().unwrap();
+    assert!(status.waiting == 0 && status.stuck.is_empty(), "{status:?}");
+    assert_eq!(desk.text(DANA, "/notes.md").unwrap(), "one");
+    assert_eq!(desk.names(DANA, &docs).len(), 2);
+}
+
+/// A device was cut off while something in a folder waited to go out, so that folder is
+/// still known. The server says no to it, so the folder is exactly as it was. Once
+/// everything should be on the device again, that folder is looked into all the same.
+#[test]
+fn a_device_that_is_let_in_again_gets_everything() {
+    let mut desk = Desk::new();
+    let work = desk.folder(MAC, &id(TOP), "work");
+    let deep = desk.folder(MAC, &work, "deep");
+    let plan = desk.file(MAC, &work, "plan.md", "one");
+    desk.file(MAC, &deep, "a.md", "a");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let trash = op::Trash {
+        r#ref: plan.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.on(DANA).line.cut_off(true);
+    desk.settle();
+    desk.on(DANA).line.cut_off(false);
+    desk.on(DANA).settle().unwrap();
+    let top = Target::from(id(TOP));
+    desk.device(DANA).always(&top, true).unwrap();
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "one");
+    assert_eq!(desk.text(DANA, "/work/deep/a.md").unwrap(), "a");
 }
 
 /// Somebody shares a deep folder, and the one above it is closed.
@@ -1279,6 +1443,7 @@ fn any_bytes_are_kept_as_they_are() {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     };
     let device = desk.device(MAC);
     let request = Request::from(Op::from(create));
@@ -1319,6 +1484,7 @@ fn a_file_is_taken_over_and_says_how_far_it_is() {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         }),
         id: Some(format!("request of {name}")),
     };

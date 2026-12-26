@@ -257,10 +257,25 @@ const kept = (now: number): NodeRecord[] => [
   { kind: 'brought', id: 'b1', fields: { source: 'Google', who: 'sam', at: now - 3 * DAY, count: 12_408 } },
 ];
 
+/** An inbox with addresses on a domain that is kept here: no account, and one letter
+ * that our own server did not believe. */
+function ownOf(now: number): NodeRecord[] {
+  const letters: Written[] = [
+    { id: 'b1', thread: 'v1', ago: 40, from: ['Kim Sato', 'kim@yard.example'], subject: 'The mast is on the truck', unread: true, text: 'It arrives on Friday at eight. Can somebody be at the crane?' },
+    { id: 'b2', thread: 'v2', ago: 3 * 60, from: ['Harbor bank', 'service@harbor-bank.example'], subject: 'Confirm your payment', folders: ['spam'], unread: true, text: 'Please confirm the payment of 4,200 today.' },
+  ];
+  const all = recordsOf(now, letters, 'boats@tidewater.example', 'Boats').filter((one) => one.kind !== 'account' && one.kind !== 'identity');
+  const bank = all.find((one) => one.id === 'b2');
+  if (bank) bank.fields = { ...bank.fields, came_to: 'boats@tidewater.example', doubt: 'It is not from harbor-bank.example, whatever it says' };
+  const identity = (id: string, address: string, first = false): NodeRecord => ({ kind: 'identity', id, fields: { address, own: true, ...(first && { first: true }) } });
+  const out: NodeRecord = { kind: 'outgoing', id: 'o9', fields: { state: 'waiting', at: now + 50 * MINUTE, to: ['kim@yard.example', 'pat@olsen.example'], subject: 'Re: The mast is on the truck', text: 'We are there at eight.', who: 'sam', some: true, left: ['pat@olsen.example'], problem: 'We do not know you yet. Come again later.', tries: 4, thread: 'v1', answers: 'b1', how: 'all' } };
+  return [...all, identity('i1', 'boats@tidewater.example', true), identity('i2', 'support@tidewater.example'), out];
+}
+
 /** Puts the mail into the made-up organization, and with `tasks` two lists that
- * a message can become a task in. With `old` there is an inbox without an
- * address. */
-export function withMail(world: World, { now, big = 0, tasks = false, old = false }: { now: number; big?: number; tasks?: boolean; old?: boolean }): World {
+ * a message can become a task in. With `own` there is an inbox without an account,
+ * and with `old` one that only keeps what was brought in. */
+export function withMail(world: World, { now, big = 0, tasks = false, own = false, old = false }: { now: number; big?: number; tasks?: boolean; own?: boolean; old?: boolean }): World {
   const support = recordsOf(now, SUPPORT, 'support@tidewater.example', 'Tidewater');
   const assigned = support.find((one) => one.id === 't4');
   if (assigned) assigned.fields = { ...assigned.fields, assigned: 'lee' };
@@ -275,6 +290,7 @@ export function withMail(world: World, { now, big = 0, tasks = false, old = fals
     nodes: [
       ...nodes,
       { id: 'sams-mail', name: 'mail', kind: 'inbox', parent: 'sam', by: 'sam', at: now - 95 * MINUTE, shares: { lee: { level: 'read' as const, only_here: false, until: null } }, records: recordsOf(now, SAMS, 'sam@sams.example', 'Sam'), status: { health: 'fine' as const, stats: [{ id: 'unread', name: 'Unread', count: 1 }] } },
+      ...(own ? [{ id: 'own-mail', name: 'boats', kind: 'inbox', parent: 'sam', by: 'sam', at: now, records: ownOf(now), status: { health: 'fine' as const, stats: [] } }] : []),
       ...(tasks ? [{ id: 'by-day', name: 'Harbor work', kind: 'days', parent: 'projects', by: 'sam', at: now }, { id: 'by-time', name: 'Today', kind: 'moments', parent: 'projects', by: 'sam', at: now }] : []),
       ...(old ? [{ id: 'old-mail', name: 'old mail', kind: 'inbox', parent: 'sam', by: 'sam', at: now, records: kept(now), status: { health: 'fine' as const, stats: [] } }] : []),
       ...(big > 0 ? [{ id: 'big-mail', name: 'ten years', kind: 'inbox', parent: 'sam', by: 'sam', at: now, records: many(now, big), status: { health: 'fine' as const, stats: [] } }] : []),

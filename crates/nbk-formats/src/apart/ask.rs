@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, notebook, office,
-    pdf, photo, rtf, table, text, vcf,
+    Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
+    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +102,8 @@ questions! {
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
     /// See [`photo::thumbnail`].
     thumbnail(side: u32) -> photo::Small { |file, _limits| photo::thumbnail(file.parts(), side) }
+    /// See [`photo::preview`].
+    preview(side: u32) -> photo::Small { |file, _limits| photo::preview(file.parts(), side) }
     /// See [`media::read`].
     media() -> media::Media { |file, _limits| media::read(file.parts()) }
 
@@ -111,10 +113,102 @@ questions! {
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
     }
+    /// See [`archive::zip_end`].
+    zip_end(long: u64) -> archive::End {
+        |file, limits| archive::zip_end(&file.bytes(limits.input)?, long)
+    }
+    /// See [`archive::zip_list`].
+    zip_list(end: archive::End) -> archive::Listing {
+        |file, limits| archive::zip_list(&file.bytes(limits.input)?, &end)
+    }
+    /// See [`packed::walk`].
+    walk(from: packed::Place, last: bool, every: u64, most: u64) -> packed::Walked {
+        |file, limits| packed::walk(&file.bytes(limits.input)?, &from, last, every, most)
+    }
+    /// See [`packed::read`].
+    unpack(from: packed::Place, at: u64, most: usize) -> Bytes {
+        |file, limits| packed::read(&file.bytes(limits.input)?, &from, at, most).map(Bytes)
+    }
+    /// See [`packed::find`].
+    find_packed(from: packed::Place, last: bool, search: lines::Search) -> lines::Found {
+        |file, limits| packed::find(&file.bytes(limits.input)?, &from, last, &search)
+    }
+    /// See [`export::service`].
+    export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
+    /// See [`export::files`].
+    export_files() -> archive::Listing { |file, _limits| export::files(file.parts()) }
+    /// See [`export::part`].
+    export_part(entry: usize, from: u64, most: u64) -> Bytes {
+        |file, limits| export::part(file.parts(), entry, from, most.min(limits.output)).map(Bytes)
+    }
+    /// See [`export::notion::pages`].
+    notion_pages(wanted: Vec<export::notion::Wanted>, mark: String)
+        -> Vec<std::result::Result<export::notion::Page, crate::Error>>
+    {
+        |file, _limits| export::notion::pages(file.parts(), &wanted, &mark)
+    }
+    /// See [`export::notion::table`].
+    notion_table(entry: usize, path: String) -> export::notion::Table {
+        |file, _limits| export::notion::table(file.parts(), entry, &path)
+    }
+    /// See [`export::bits::list`].
+    export_list(end: archive::End) -> archive::Listing {
+        |file, limits| export::bits::list(&file.bytes(limits.input)?, &end)
+    }
+    /// See [`export::bits::several`].
+    export_several(bits: Vec<export::bits::Bit>) -> export::bits::Several {
+        |file, limits| Ok(export::bits::several(&file.bytes(limits.input)?, &bits, limits.output / 2))
+    }
+    /// See [`export::google::notes`].
+    keep_notes(bits: Vec<export::bits::Bit>)
+        -> Vec<std::result::Result<export::google::Note, crate::Error>>
+    {
+        |file, limits| Ok(export::google::notes(&file.bytes(limits.input)?, &bits))
+    }
+    /// See [`export::google::photos::beside`].
+    photo_facts(bits: Vec<export::bits::Bit>)
+        -> Vec<std::result::Result<export::google::photos::Beside, crate::Error>>
+    {
+        |file, limits| Ok(export::google::photos::beside(&file.bytes(limits.input)?, &bits))
+    }
+    /// See [`export::google::chat::group`].
+    chat_group(bit: export::bits::Bit) -> export::google::chat::Group {
+        |file, limits| export::google::chat::group(&file.bytes(limits.input)?, &bit)
+    }
+    /// See [`export::google::chat::owner`].
+    chat_owner(bit: export::bits::Bit) -> String {
+        |file, limits| export::google::chat::owner(&file.bytes(limits.input)?, &bit)
+    }
+    /// See [`export::google::chat::messages`].
+    chat_messages(bit: export::bits::Bit, from: usize, most: usize) -> export::google::chat::Said {
+        |file, limits| export::google::chat::messages(&file.bytes(limits.input)?, &bit, from, most)
+    }
+    /// See [`export::google::tasks::lists`].
+    task_lists(bit: export::bits::Bit) -> Vec<export::google::tasks::List> {
+        |file, limits| export::google::tasks::lists(&file.bytes(limits.input)?, &bit)
+    }
+    /// See [`export::slack::read`].
+    slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
+    /// See [`export::slack::count`].
+    slack_count(days: Vec<usize>) -> export::slack::Count {
+        |file, _limits| export::slack::count(file.parts(), &days)
+    }
+    /// See [`export::slack::messages`].
+    slack_messages(days: Vec<usize>, from: export::slack::Place, most: usize, mark: String)
+        -> export::slack::Page
+    {
+        |file, _limits| export::slack::messages(file.parts(), &days, from, most, &mark)
+    }
+    /// See [`export::trello::read`].
+    trello() -> export::trello::Board { |file, _limits| export::trello::read(file.parts()) }
     /// See [`pdf::read`].
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`rtf::read`].
     rtf() -> doc::Document { |file, limits| rtf::read(&file.bytes(limits.input)?) }
+    /// See [`script::run`].
+    script(kit: usize) -> String {
+        |file, limits| script::run(&file.bytes(limits.input)?, kit, limits.memory / 2)
+    }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
     /// See [`office::read`].

@@ -169,6 +169,9 @@ pub fn words(e: Error) -> String {
         Error::SignedOut => "you are signed out. Sign in again with nbk login".into(),
         Error::CutOff => "this was cut off from your account. Sign in again with nbk login".into(),
         Error::Unavailable { what } => format!("{what} is not answering"),
+        Error::Prove => {
+            "this needs you to show that it is you. Run nbk prove, and try again".into()
+        }
         Error::BadInput { field, why } => format!("{field} {why}"),
         e => e.to_string(),
     }

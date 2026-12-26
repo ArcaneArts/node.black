@@ -57,6 +57,7 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
             in_the_way.entry(folder).or_default().push(name);
         }
     }
+    let elsewhere = super::elsewhere(conn, root)?;
     let mut wants = Vec::new();
     let mut left = vec![root.node.clone()];
     let there = nodes::is_live(conn, &root.node)?;
@@ -65,7 +66,8 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
         let inside = nodes::children(conn, &folder)?;
         let fits = |node: &&Node| {
             let link = node.told.as_ref().is_some_and(|told| told.link.is_some());
-            !node.is_closed() && !link && (node.holds || node.hash.is_some())
+            let here = !link && !elsewhere.contains(&node.id);
+            !node.is_closed() && here && (node.holds || node.hash.is_some())
         };
         let inside: Vec<&Node> = inside.iter().filter(fits).collect();
         // Whatever has a name that fits keeps it.
@@ -479,7 +481,7 @@ impl Put<'_> {
             self.look_again();
             return Ok(Went::Later);
         }
-        if self.is_known(want)? {
+        if self.is_missing(want)? {
             self.look_again();
             return Ok(Went::Later);
         }
@@ -509,6 +511,27 @@ impl Put<'_> {
         Ok(there
             .iter()
             .any(|node| *node != want.node && !self.is_parked(node)))
+    }
+
+    /// Whether something of ours should be at the place where this goes, and is not on
+    /// the disk. On some disks it can be there under a name that only differs in letter
+    /// case, and then it is not in the way.
+    fn is_missing(&self, want: &Want) -> Result<bool> {
+        let (id, parent) = (self.root.id, &want.parent);
+        let read = |c: &Connection| super::who_is_at(c, id, parent, &want.name);
+        for node in self.it.db.read(read)? {
+            if node == want.node || self.is_parked(&node) {
+                continue;
+            }
+            let there = match self.path(&node)? {
+                Some(path) => self.it.disk.look(&path).map_err(|e| Error::io(&path, &e))?,
+                None => None,
+            };
+            if there.is_none() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn is_parked(&self, node: &NodeId) -> bool {
@@ -569,7 +592,7 @@ impl Put<'_> {
             return Ok(Went::Later);
         }
         let there = self.it.disk.look(&to).map_err(|e| Error::io(&to, &e))?;
-        if there.is_none() && self.is_known(want)? {
+        if there.is_none() && self.is_missing(want)? {
             // What was there is gone, and nobody has found out yet where it went.
             self.look_again();
             return Ok(Went::Later);
@@ -609,7 +632,7 @@ impl Put<'_> {
     fn unpark(&mut self, want: &Want, row: &Row, aside: &Path) -> Result<Went> {
         if let Some(folder) = self.path(&want.parent)? {
             let to = folder.join(&want.name);
-            let free = !self.is_known(want)?;
+            let free = !self.is_missing(want)?;
             if free && self.it.disk.rename(aside, &to).is_ok() {
                 return self.renamed(want, row, &to);
             }
@@ -800,7 +823,7 @@ impl Put<'_> {
         };
         let path = folder.join(&want.name);
         let there = self.it.disk.look(&path).map_err(|e| Error::io(&path, &e))?;
-        if there.is_some() || self.is_known(want)? {
+        if there.is_some() || self.is_missing(want)? {
             // Somebody has something there that we have to look at first, or took
             // away what was there.
             self.look_again();

@@ -1,10 +1,10 @@
 // The Notes app: every note somebody can open in one calm list, the latest
 // first, and the page of one beside it. On a phone it is one or the other.
 
-import { type AppScreen, replace, toApp, useNodeActs, useOfflineStrip, useRoute } from '@node-black/app';
+import { type AppScreen, replace, toApp, useEverywhere, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, useClient, useGoing, useList, useNode } from '@node-black/client';
-import { Act, type Action, type Acts, acts, Browse, Compose, count, Dialog, Find, Loading, Nothing, NotHere, say, show as open, Split, Tabs, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
-import { CalendarDays, Feather, NotebookPen, SquarePen, Trash2 } from 'lucide-react';
+import { Act, ActRow, type Action, type Acts, acts, Browse, Compose, count, Dialog, Find, Loading, Nothing, NotHere, say, show as open, Split, Tabs, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
+import { CalendarDays, Feather, Globe, NotebookPen, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { among, dayOfNote, dayTitle, groupOf, isTemplate, monthOf, type Note, noteOf, startOf } from './about.ts';
 import { fromTemplate, newNote, show, today, writeDown } from './make.ts';
@@ -62,6 +62,15 @@ export default function NotesApp({ at, open: came }: AppScreen) {
   // The list has a bar of its own, so its keys work on every note too.
   useOffer<void>([all.make, all.today, all.write], undefined, 'Notes');
 
+  // `?new` is what a phone offers when somebody holds the icon of the app. With a
+  // note in the address, it says that this one is new.
+  const begins = query.has('new') && !at && !came;
+  useEffect(() => {
+    if (!begins) return;
+    replace(withQuery(query, { new: null }));
+    all.make.does(undefined);
+  }, [begins]);
+
   // The one that is open. In the address, so that Back and links work.
   const ref = at ? `node:${at.split('/')[0]}` : came;
   const { data: node, error: missing } = useNode(ref ?? null);
@@ -69,7 +78,7 @@ export default function NotesApp({ at, open: came }: AppScreen) {
   // With room beside the list, the latest one is there from the start.
   const latest = notes.find((one) => !isTemplate(one) && dayOfNote(one) === null)?.id;
   useEffect(() => {
-    if (gone || (!ref && !phone && latest)) replace(toApp('notes', !phone && latest && latest !== ref ? nodeOf(latest) : ''));
+    if (gone || (!ref && !phone && latest && !begins)) replace(toApp('notes', !phone && latest && latest !== ref ? nodeOf(latest) : ''));
   }, [ref, phone, latest, gone]);
 
   const searching = text.trim() !== '';
@@ -124,6 +133,9 @@ export default function NotesApp({ at, open: came }: AppScreen) {
   const group = (one: Note) => (side === 'journal' && !searching ? monthOf(dayOfNote(one) ?? now, now) : groupOf(words.date(one.at), now));
 
   const hasTemplates = notes.some(isTemplate);
+  // In an app of its own there is no other search than this one.
+  const lookIn = useEverywhere();
+  const everywhere = lookIn && searching ? { label: 'Look everywhere', icon: Globe, does: () => lookIn(text) } : null;
   const entry = node ?? notes.find((one) => one.id === ref)?.entry;
   const list = (
     <>
@@ -141,7 +153,7 @@ export default function NotesApp({ at, open: came }: AppScreen) {
       {(searching ? found.loading && online : loading) && shown.length === 0 ? <Loading />
         : error && notes.length === 0 ? <NotHere name="Notes" />
         : shown.length === 0 ? (
-          searching ? <Nothing title="Nothing found">Try fewer words, or tag:boats for a tag.</Nothing>
+          searching ? <Nothing title="Nothing found" {...(everywhere && { act: everywhere })}>Try fewer words, or tag:boats for a tag.</Nothing>
           : side === 'journal' ? <Nothing title="No pages yet" icon={CalendarDays} act={all.today}>One page for each day, for whatever happens.</Nothing>
           : <Nothing title="No notes yet" icon={NotebookPen} act={all.make}>Every Markdown file you can open shows up here, wherever it is.</Nothing>
         ) : (
@@ -150,10 +162,11 @@ export default function NotesApp({ at, open: came }: AppScreen) {
             chosen={ref ?? null} {...(!phone && { onChoose: (one: Note) => replace(toApp('notes', nodeOf(one.id))) })} onOpen={(one) => show(one.id)}
           />
         )}
+      {everywhere && shown.length > 0 && <ActRow><Act do={everywhere} /></ActRow>}
     </>
   );
   return (
-    <Split label="Notes" title="Notes" tools={<><Act quiet do={all.write} /><Act quiet do={all.today} /><Act quiet do={all.make} /></>} list={list}>
+    <Split label="Notes" title="Notes" tools={<><Act quiet do={all.write} /><Act quiet do={all.today} /></>} main={<Act quiet do={all.make} />} list={list}>
       {!ref || gone ? null
         : entry ? <NotePage key={ref} node={entry} back={{ to: toApp('notes'), name: 'Notes' }} fresh={query.has('new')} />
         : missing ? <NotHere name="This note" />

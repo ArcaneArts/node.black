@@ -261,8 +261,7 @@ async fn only_texts_and_only_for_whoever_may() {
         assert_eq!(got.err(), Some(status), "{path}");
     }
     let mut browser = server.browser();
-    let accept = json!({"code": "invite-sam", "password": "a long sentence"});
-    let got = browser.post("/auth/accept", accept).await.ok();
+    let (got, _) = crate::client::come_in(&browser, "invite-sam", None).await;
     browser.take_cookies(&got);
     join(&server, &browser, "a").await;
     let evil = browser.with("origin", "https://evil.example");

@@ -311,10 +311,7 @@ async fn call(
         _ => return Err(Error::bad_input("op", "is required")),
     };
     let asked = Asked::new(&op, input)?;
-    let caller = nbk_core::Caller {
-        zone,
-        ..door.accounts.enter(key, asked.act_as.as_deref()).await?
-    };
+    let caller = door.caller(key, asked.act_as.as_deref(), zone).await?;
     let answer = door.run(&caller, asked.request()?).await?;
     serde_json::to_value(&answer).map_err(|e| Error::broken(format!("the answer is not JSON: {e}")))
 }
@@ -329,10 +326,7 @@ async fn watch(
     to: &mpsc::Sender<Say>,
 ) -> Result<(), Error> {
     let asked = Asked::new("watch", input)?;
-    let caller = nbk_core::Caller {
-        zone,
-        ..door.accounts.enter(key, asked.act_as.as_deref()).await?
-    };
+    let caller = door.caller(key, asked.act_as.as_deref(), zone).await?;
     let Op::Watch(watch) = asked.request()?.op else {
         return Err(Error::broken("watching turned into something else"));
     };

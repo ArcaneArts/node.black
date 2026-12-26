@@ -6,17 +6,17 @@ import { type Entry, type NodeRecord, Problem, useAsk, useClient, useList, useRe
 import { Act, ActRow, count, Dialog, Facts, type Field, Form, Heading, List, OneOf, Screen, Section, say, show, Status, Text, useWords, type Values } from '@node-black/ui';
 import { Mail, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { askConnect } from './connect.tsx';
+import { askAddress, askConnect } from './connect.tsx';
 import { folderOf } from './model.ts';
+import { isOurs } from './own.ts';
 
 const text = (record: NodeRecord | undefined, field: string): string => (typeof record?.fields[field] === 'string' ? record.fields[field] : '');
 
 export function MailSettings({ inboxes, back, strip }: { inboxes: readonly Entry[]; back: string; strip: ReactNode }) {
-  const client = useClient();
   return (
     <Screen title="Mail settings" room="reading" back={{ to: back, name: 'Mail' }} strip={strip}>
       {inboxes.map((one) => <InboxSettings key={one.ref} inbox={one} alone={inboxes.length === 1} />)}
-      <ActRow><Act do={{ label: 'Connect another inbox', icon: Plus, does: () => askConnect({ client }) }} /></ActRow>
+      <ActRow><Act do={{ label: 'Make another inbox', icon: Plus, does: () => askAddress({}) }} /></ActRow>
     </Screen>
   );
 }
@@ -34,6 +34,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
   const choices = useRecords(inbox.ref, of('choices')).records[0];
   const { records: brought } = useRecords(inbox.ref, of('brought'));
   const { day } = useWords();
+  const ours = identities.filter(isOurs);
   const [admin, can] = [inbox.level === 'admin', inbox.level !== 'read'];
   const manifest = kind(inbox.kind);
   const needsAdmin = () => (admin ? undefined : 'Needs Admin');
@@ -65,7 +66,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
     { id: 'star', name: 'Star', holds: 'bool' }, { id: 'read', name: 'Mark as read', holds: 'bool' }, { id: 'assign', name: 'Give to', holds: 'user', people: who }, { id: 'forward', name: 'Forward to', holds: 'text', example: 'dana@example.org' },
   ], (one?.fields ?? {}) as Values, 'Save', (values, close) => call('save_rule', { ...values, ...(one && { id: one.id }) }, null, close, 'Rule saved'));
   const identity = (one?: NodeRecord) => ask(one ? 'Sender address' : 'Another sender address', [
-    { id: 'address', name: 'Address', holds: 'text', required: true, help: 'Your provider has to allow it.' }, { id: 'name', name: 'Name', holds: 'text' }, { id: 'signature', name: 'Signature', holds: 'text', long: true }, { id: 'first', name: 'Use it unless I choose another', holds: 'bool' },
+    { id: 'address', name: 'Address', holds: 'text', required: true, ...(one && isOurs(one) ? { locked: true } : { help: 'Your provider has to allow it.' }) }, { id: 'name', name: 'Name', holds: 'text' }, { id: 'signature', name: 'Signature', holds: 'text', long: true }, { id: 'first', name: 'Use it unless I choose another', holds: 'bool' },
   ], (one?.fields ?? {}) as Values, 'Save', (values, close) => call('save_identity', { ...values, ...(one && { id: one.id }) }, null, close, 'Saved'));
   const choose = (input: Record<string, unknown>) => { client.do('call', { ref: inbox.ref, action: 'choose', input }, { waits: true }); };
   const run = (id: string, on: string) => {
@@ -84,9 +85,11 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
             { name: 'State', value: health === undefined || health === 'fine' ? 'Working' : 'working' in health ? health.working.what : <Status live={{ tone: 'trouble', text: health.stuck.why }} /> },
             { name: 'Servers', value: `${text(account, 'imap_host')}, ${text(account, 'smtp_host')}` },
           ]} />
-        ) : <Text quiet>{brought.length > 0 ? 'No address is connected. This inbox keeps what was brought in, and cannot send.' : 'No address is connected to this inbox yet.'}</Text>}
+        ) : ours.length > 0 ? <Text>{`${ours.map((one) => text(one, 'address')).join(', ')} ${ours.length === 1 ? 'is' : 'are'} on a domain that is kept here. Mail comes straight to this server.`}</Text>
+          : <Text quiet>{brought.length > 0 ? 'No address is connected. This inbox keeps what was brought in, and cannot send.' : 'This inbox has no address yet.'}</Text>}
         <ActRow>
-          <Act do={{ label: account ? 'Sign in again' : 'Connect an address', icon: Mail, not: needsAdmin, does: () => askConnect({ client, inbox, account }) }} />
+          {account ? <Act do={{ label: 'Sign in again', icon: Mail, not: needsAdmin, does: () => askConnect({ client, inbox, account }) }} />
+            : <Act do={{ label: ours.length > 0 ? 'Add another address' : 'Add an address', icon: Plus, not: needsAdmin, does: () => askAddress({ inbox }) }} />}
           {account && text(account, 'state') !== 'away' && <Act do={{ label: 'Disconnect', not: needsAdmin, does: () => { const it = client.do('call', { ref: inbox.ref, action: 'disconnect', input: {} }); say('Disconnected. The mail stays here.', it.undo); } }} />}
         </ActRow>
       </Section>
@@ -95,13 +98,13 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
           <List label="Brought in" rows={brought.map((one) => ({ id: one.id, name: text(one, 'source'), note: `${count(Number(one.fields.count ?? 0), 'message')}, by ${users.find((user) => user.id === one.fields.who)?.name ?? 'somebody'}, ${day(Number(one.fields.at ?? 0))}` }))} />
         </Section>
       )}
-      {account && (
+      {(account || identities.length > 0) && (
         <Section title="Who writes from here">
           <List
-            label="Sender addresses" onOpen={(one) => one.does()} rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), does: () => { if (admin) identity(one); } }))}
-            acts={[{ id: 'identity.remove', label: 'Remove', icon: Trash2, not: needsAdmin, does: (one) => run('remove_identity', one.id) }]}
+            label="Sender addresses" onOpen={(one) => one.does()} rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'name') && text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), does: () => { if (admin) identity(one); } }))}
+            acts={[{ id: 'identity.remove', label: 'Remove', icon: Trash2, not: (one) => (ours.some((each) => each.id === one.id) ? 'Remove it on the page of its domain' : needsAdmin()), does: (one) => run('remove_identity', one.id) }]}
           />
-          <ActRow><Act do={{ label: 'Add address', icon: Plus, not: needsAdmin, does: () => identity() }} /></ActRow>
+          {account && <ActRow><Act do={{ label: 'Add address', icon: Plus, not: needsAdmin, does: () => identity() }} /></ActRow>}
         </Section>
       )}
       <Section title="Rules">

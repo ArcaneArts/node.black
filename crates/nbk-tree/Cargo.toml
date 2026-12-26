@@ -9,7 +9,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# What `rustls` uses as well, so it is in the program anyway.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
+base64 = "0.23.1"
 getrandom.workspace = true
+hmac = "0.13.0"
 imara-diff = "0.2.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always"] }
 nbk-core.workspace = true
@@ -21,10 +25,13 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
+zeroize.workspace = true
 
 [dev-dependencies]
 nbk-example-calendar = { path = "../../drivers/example-calendar" }
 nbk-example-note = { path = "../../drivers/example-note" }
+nbk-formats.workspace = true
+nbk-import.workspace = true
 nbk-sync.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

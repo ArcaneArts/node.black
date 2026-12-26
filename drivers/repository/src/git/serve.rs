@@ -875,7 +875,7 @@ fn decide(
 }
 
 /// Git sends everything in pieces that start with their own length.
-fn packet(text: &[u8]) -> Vec<u8> {
+pub(super) fn packet(text: &[u8]) -> Vec<u8> {
     let mut packet = format!("{:04x}", text.len() + 4).into_bytes();
     packet.extend_from_slice(text);
     packet
@@ -888,7 +888,7 @@ fn length(head: &[u8; 4]) -> io::Result<usize> {
 }
 
 /// Everything up to the next pause.
-fn packets(from: &mut impl Read) -> io::Result<Vec<Vec<u8>>> {
+pub(super) fn packets(from: &mut impl Read) -> io::Result<Vec<Vec<u8>>> {
     let mut all = Vec::new();
     loop {
         let mut head = [0; 4];

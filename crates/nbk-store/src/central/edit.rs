@@ -8,7 +8,7 @@ use super::node::{exists, free};
 use super::point::{Found, point};
 use super::read::node_mentions;
 use super::tell::{blobs_are_known, tell};
-use super::total::carry;
+use super::total::{carry, throw};
 use crate::seal::{Seal, Secret};
 use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
 use crate::{Error, Result};
@@ -92,6 +92,7 @@ fn one(conn: &Connection, edit: Edit, rev: Rev, seal: &Seal) -> Result<(String, 
             was: &was,
             only_for: None,
             undo: Undo::Automatic,
+            needs: None,
         };
         change = Some(list(conn, &happened)?);
     }
@@ -168,8 +169,11 @@ fn trash(conn: &Connection, node: &str, new: Option<Time>) -> Result<Option<Valu
     if new.is_none() {
         free(conn, &parent, &name, Some(node))?;
     }
-    let sql = "UPDATE nodes SET trashed = ?2 WHERE id = ?1";
-    conn.prepare_cached(sql)?.execute(params![node, new])?;
+    throw(conn, node, &parent, || {
+        let sql = "UPDATE nodes SET trashed = ?2 WHERE id = ?1";
+        conn.prepare_cached(sql)?.execute(params![node, new])?;
+        Ok(())
+    })?;
     Ok(Some(json!({ "trashed": was })))
 }
 
@@ -179,7 +183,14 @@ fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Opti
     let (old_parent, old_name, trashed): (Option<String>, String, bool) =
         conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let Some(old_parent) = old_parent else {
-        return Err(Error::refused("the top of the tree cannot be moved"));
+        if !parent.is_empty() {
+            return Err(Error::refused("the top of the tree cannot be moved"));
+        }
+        // It is in nothing, so it can only get another name.
+        let sql = "UPDATE nodes SET name = ?2, name_key = ?3 WHERE id = ?1";
+        conn.prepare_cached(sql)?
+            .execute([node, name, &name_key(name)])?;
+        return Ok((old_name != name).then(|| json!({ "parent": null, "name": old_name })));
     };
     if old_parent == parent && old_name == name {
         return Ok(None);

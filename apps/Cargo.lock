@@ -2528,7 +2528,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-calendar"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
 name = "nbk-chat"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
+name = "nbk-code"
 version = "0.0.0"
 dependencies = [
  "nbk-shell",
@@ -2575,7 +2595,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-mail"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
 name = "nbk-main"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
+name = "nbk-notes"
 version = "0.0.0"
 dependencies = [
  "nbk-shell",

@@ -213,6 +213,17 @@ pub fn recount(folder: &Path) -> Vec<String> {
     for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
         expect(right, format!("the total of {node} is wrong"));
     }
+    // And how much of that is in the trash. A folder in the trash is one thing.
+    let sql = "WITH RECURSIVE gone (id, bytes, node) AS (
+                 SELECT parent, total_now, id FROM nodes WHERE trashed IS NOT NULL
+                 UNION ALL SELECT parent, bytes, node FROM gone JOIN nodes USING (id)
+                 WHERE trashed IS NULL AND parent IS NOT NULL
+               )
+               SELECT nodes.id, total_trash = coalesce(sum(gone.bytes), 0)
+               FROM nodes LEFT JOIN gone ON gone.id = nodes.id GROUP BY nodes.id";
+    for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
+        expect(right, format!("what is in the trash of {node} is wrong"));
+    }
     let sql = "SELECT DISTINCT lower(hex(blob)), bytes FROM notices WHERE blob IS NOT NULL";
     let in_notices = all(&central, sql, |r| {
         Ok((r.get(0)?, r.get::<_, i64>(1)? as u64))
@@ -265,7 +276,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
             )
         };
         let sql = format!(
-            "SELECT lower(hex(blob)), label, bytes, rev FROM contents
+            "SELECT lower(hex(blob)), label, bytes, away FROM contents
              WHERE node = '{node}' ORDER BY rev DESC"
         );
         let versions = all(&central, &sql, |r| {
@@ -273,6 +284,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, i64>(2)? as u64,
+                r.get::<_, i64>(3)?,
             ))
         });
         if *own_file {
@@ -297,7 +309,11 @@ pub fn recount(folder: &Path) -> Vec<String> {
         }
         let mut counted = Totals::new();
         let mut seen = BTreeSet::new();
-        for (i, (blob, label, bytes)) in versions.iter().enumerate() {
+        for (i, (blob, label, bytes, away)) in versions.iter().enumerate() {
+            // Somebody else has it, so it is not counted and not looked for.
+            if *away != 0 {
+                continue;
+            }
             if seen.insert(blob) {
                 let count = counted.entry(label.clone()).or_default();
                 *(if i == 0 {

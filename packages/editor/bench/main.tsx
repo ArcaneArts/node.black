@@ -6,10 +6,15 @@ import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor, t
 import { Compose, type Host, Ui } from '@node-black/ui';
 import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
-import { add, find, NODES, opened, picture } from './world.ts';
+import { add, find, NODES, opened, ours, picture } from './world.ts';
 
 function Card({ address, words }: { address: string; words: string }) {
   const node = NODES.find((one) => one.address === address);
+  // A table that comes a moment later and has something to press in it.
+  const [late, setLate] = useState(address !== 'node:t4ble');
+  const [ticked, setTicked] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setLate(true), 250); return () => clearTimeout(timer); }, []);
+  if (address === 'node:t4ble') return <span className="bench-table">{late && <><b data-embed-name="">Tasks</b><label><input type="checkbox" checked={ticked} onChange={() => setTicked(!ticked)} /> Bring in the boats</label></>}</span>;
   if (address === 'node:ph0to') return <img src={picture(address) ?? ''} alt={words} />;
   return (
     <span className="bench-card">
@@ -22,9 +27,9 @@ function Card({ address, words }: { address: string; words: string }) {
 const said: unknown[] = [];
 Object.assign(window, { opened, said, toPaper });
 
-function Page({ one }: { one: Extract<Case, { is: 'page' }> }) {
+function Page({ one }: { one: Extract<Case, { is: 'page' | 'rich' }> }) {
   const [editor, setEditor] = useState<Editor | null>(null);
-  const show = useMemo(() => ({ kind: 'page' as const, hint: 'Write, or press / to put something in', covered: { top: 56 }, find, add, picture, open: (to: unknown) => void opened.push(to) }), []);
+  const show = useMemo(() => (one.is === 'rich' ? { kind: 'rich' as const, covered: { top: 56 }, open: (to: unknown) => void opened.push(to) } : { kind: 'page' as const, hint: 'Write, or press / to put something in', covered: { top: 56 }, find, ours, add, picture, open: (to: unknown) => void opened.push(to) }), [one]);
   // At once, and not with the next drawing: a check may already ask for it.
   const ready = (now: Editor | null) => { if (now) Object.assign(window, { editor: now }); setEditor(now); };
   return (
@@ -151,7 +156,7 @@ function Together() {
 }
 
 function Shown({ one }: { one: Case }) {
-  if (one.is === 'page') return <Page one={one} />;
+  if (one.is === 'page' || one.is === 'rich') return <Page one={one} />;
   if (one.is === 'small') return <Small one={one} />;
   if (one.is === 'live') return <Together />;
   if (one.is === 'talks') return <Talked one={one} />;

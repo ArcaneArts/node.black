@@ -1,14 +1,14 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
-import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
-import { Mail, Pencil, Plus, Settings } from 'lucide-react';
+import { Act, ActRow, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
+import { Globe, Mail, Pencil, Plus, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NO_ADDRESS, talkActs } from './acts.ts';
 import { answerHere } from './answer.ts';
 import { askFolder, askLabels, askPerson, askTurn, askWhen } from './ask.tsx';
-import { askConnect } from './connect.tsx';
+import { askAddress } from './connect.tsx';
 import { sort } from './do.ts';
 import { Letters } from './letters.tsx';
 import { type Folder, folderOf, type Letter, letterOf, namesOf, type Out, outOf, type Talk, talkOf } from './model.ts';
@@ -20,6 +20,8 @@ import { MailSettings } from './settings.tsx';
 import { MORE, TABS, UNREAD, viewAt, viewOf } from './views.ts';
 import { hourOf, soon } from './when.ts';
 import { type Draft, draftOf, emptyDraft, Write } from './write.tsx';
+
+const HAS_FILE = 'has:file';
 
 /** `inbox/k29x/t4…`: the part of the mailbox, and the conversation that is
  * open. */
@@ -49,12 +51,17 @@ export default function MailApp({ at, open }: AppScreen) {
   const own = useMemo(() => folders.filter(({ folder }) => folder.role === 'other').map(({ folder }) => folder), [folders]);
   const view = viewAt(place.view, own);
   const [text, setText] = useState('');
+  const phrase = (all: Readonly<Record<string, string>>): Typed => ({ words: text, on: { ...(all.from && { from: all.from }), ...(all.when && { when: all.when }), ...(all.has && { has: all.has }) } });
   const [on, setOn] = useState<Record<string, string>>({});
-  const tests = useMemo(() => [...view.only, ...(on.is === 'unread' ? [UNREAD] : []), ...(on.has === 'files' ? [{ field: 'files', is: 'there' as const, value: null }] : []), ...(on.for ? [{ field: 'assigned', is: 'equal' as const, value: on.for === 'me' ? client.me : on.for }] : [])], [view, on, client.me]);
+  const tests = useMemo(() => [...view.only, ...(on.is === 'unread' ? [UNREAD] : []), ...(on.has === HAS_FILE ? [{ field: 'files', is: 'there' as const, value: null }] : []), ...(on.for ? [{ field: 'assigned', is: 'equal' as const, value: on.for === 'me' ? client.me : on.for }] : [])], [view, on, client.me]);
   const swipe = useSwipe(scope[0]);
   const long = useLong(scope, { kind: 'thread', only: tests, by: view.by, up: view.up ?? false });
-  const search = useSearch(scope, text, on);
-  const searching = text.trim() !== '';
+  // Only what comes with a file is asked for without a search, so it has all.
+  const searching = text.trim() !== '' || on.from !== undefined || on.when !== undefined || (on.has !== undefined && on.has !== HAS_FILE);
+  const search = useSearch(scope, searching ? writeTyped(phrase(on)) : '', { unread: on.is === 'unread', assigned: on.for === 'me' ? client.me : on.for });
+  const narrow = useCallback((to: { on?: Typed['on'] }) => setOn((was) => ({ ...was, ...to.on })), []);
+  const choices = useChoices({ on: phrase(on).on, under: null }, narrow);
+  const shared = (id: string) => choices.filters.filter((one) => one.id === id);
   const talks = useMemo(() => (searching ? search.talks : long.found.map(({ inbox, record }: Found) => talkOf(inbox, record))), [searching, search.talks, long.found]);
 
   // The one that is open stays open after it was archived, until another is.
@@ -71,7 +78,11 @@ export default function MailApp({ at, open }: AppScreen) {
   useEffect(() => {
     if (!came || came.kind !== 'record' || !cameFor) return;
     if (came.type === 'thread') replace(`${toApp('mail', `all/${nodeOf(cameFor)}/${came.id}`)}`);
-    if (came.type === 'message') void client.ask('get_record', { ref: open ?? '' }).then(({ record }) => replace(toApp('mail', `all/${nodeOf(cameFor)}/${String(record.fields.thread)}`))).catch(() => {});
+    if (came.type !== 'message') return;
+    // Whoever has gone on by then stays where they are.
+    let gone = false;
+    client.ask('get_record', { ref: open ?? '' }).then(({ record }) => { if (!gone) replace(toApp('mail', `all/${nodeOf(cameFor)}/${String(record.fields.thread)}`)); }, () => {});
+    return () => { gone = true; };
   }, [open]);
 
   const [writing, setWriting] = useState<Draft | null>(null);
@@ -79,8 +90,8 @@ export default function MailApp({ at, open }: AppScreen) {
   const begin = useCallback((draft: Draft, as: LetterSize) => { setSize(as); setWriting(draft); }, []);
   // Known before they are needed, for writing without a connection.
   const identities = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'identity', limit: 50 } })));
-  const choices = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
-  const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], choices[i]?.data?.items[0])), [inboxes, identities, choices]);
+  const given = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
+  const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], given[i]?.data?.items[0])), [inboxes, identities, given]);
   const home = refOf(client.me);
   // One that only keeps what was brought in has no address.
   const mute = useMemo(() => new Set(inboxes.filter((_, i) => identities[i]?.data?.items.length === 0).map((one) => one.ref)), [inboxes, identities]);
@@ -89,7 +100,7 @@ export default function MailApp({ at, open }: AppScreen) {
   // `?new` is what a phone offers when somebody holds the icon of the app. It
   // waits for the signature, which cannot be added later.
   const { query } = useRoute();
-  const begins = query.has('new') && !finding && !identities.some((one) => one.loading) && !choices.some((one) => one.loading);
+  const begins = query.has('new') && !finding && !identities.some((one) => one.loading) && !given.some((one) => one.loading);
   useEffect(() => {
     if (!begins) return;
     replace(withQuery(new URLSearchParams(location.search), { new: null }));
@@ -149,6 +160,13 @@ export default function MailApp({ at, open }: AppScreen) {
     };
   }, [users, words, named]);
 
+  // In an app of its own there is no other search than this one.
+  const lookIn = useEverywhere();
+  const everywhere = lookIn && searching ? { label: 'Look everywhere', icon: Globe, does: () => lookIn(writeTyped(phrase(on))) } : null;
+  // Pulling the list asks the mail servers, and does not wait for the next round.
+  // Whoever may only read cannot, and sees what is here.
+  const pull = () => Promise.allSettled([client.lookAgain(), ...scope.filter((one) => one.level !== 'read').map((one) => client.do('call', { ref: one.ref, action: 'check_now', input: {} }, { quiet: true }).done)]);
+
   const settings = { id: 'mail.settings', label: 'Mail settings', icon: Settings, does: () => go(address('settings')) };
   const pickMore: Acts = [
     ...MORE.map((one) => ({ id: `view.${one.id}`, label: one.name, icon: one.icon, does: () => replace(address(one.id)) })),
@@ -160,7 +178,7 @@ export default function MailApp({ at, open }: AppScreen) {
 
   if (finding && nodes.length === 0) return <Screen title="Mail" strip={offline}><Loading /></Screen>;
   if (error && nodes.length === 0) return <Screen title="Mail" strip={offline}><NotHere name="Mail" /></Screen>;
-  if (inboxes.length === 0) return <Screen title="Mail" strip={offline}><Nothing title="No inbox yet" icon={Mail} act={{ label: 'Connect an inbox', icon: Plus, does: () => askConnect({ client }) }}>Bring an address you have. One that somebody shares with you shows up here too.</Nothing></Screen>;
+  if (inboxes.length === 0) return <Screen title="Mail" strip={offline}><Nothing title="No inbox yet" icon={Mail} act={{ label: 'Make an inbox', icon: Plus, does: () => askAddress({}) }}>With a new address on a domain of yours, or with one you have elsewhere. One that somebody shares with you shows up here too.</Nothing></Screen>;
   if (place.view === 'settings') return <MailSettings inboxes={scope} back={address('inbox')} strip={offline} />;
 
   const unread = talks.filter((one) => one.unread > 0).length;
@@ -178,15 +196,22 @@ export default function MailApp({ at, open }: AppScreen) {
       main={phone && chosen ? <Act main do={reply} on={chosen} /> : <Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : scope.some((one) => mute.has(one.ref)) ? NO_ADDRESS : 'Needs Write'), does: write }} />}
     >
       <Split
-        label="Conversations"
+        label="Conversations" pull={pull}
         list={(
           <>
             <Find
-              label="Search mail" value={text} onFind={setText} on={only ? { ...on, in: only } : on}
+              label="Search mail" value={text}
+              onFind={(typing) => {
+                const { words: left, on: { kind: _, in: __, ...more } } = readTyped(typing, { typing: true });
+                if (Object.keys(more).length === 0) return setText(typing);
+                setText(left);
+                setOn({ ...on, ...more });
+              }}
+              on={only ? { ...on, in: only } : on}
               onFilter={(next) => { const { in: inbox, ...rest } = next; setOn(rest); setOnly(inbox); }}
               filters={[
                 ...(inboxes.length > 1 ? [{ id: 'in', name: 'Inbox', options: inboxes.map((one) => ({ id: one.ref, name: one.name })) }] : []),
-                { id: 'is', name: 'Is', options: [{ id: 'unread', name: 'Unread' }] }, { id: 'has', name: 'Has', options: [{ id: 'files', name: 'Files' }] }, { id: 'for', name: 'Handled by', options: [{ id: 'me', name: 'Me' }, ...users.filter((one) => one.id !== client.me).map((one) => ({ id: one.id, name: one.name }))] },
+                ...shared('from'), ...shared('when'), { id: 'is', name: 'Is', options: [{ id: 'unread', name: 'Unread' }] }, ...shared('has'), { id: 'for', name: 'Handled by', options: [{ id: 'me', name: 'Me' }, ...users.filter((one) => one.id !== client.me).map((one) => ({ id: one.id, name: one.name }))] },
               ]}
             />
             {!searching && (
@@ -196,7 +221,7 @@ export default function MailApp({ at, open }: AppScreen) {
               />
             )}
             {place.view === 'out' ? <Outbox inboxes={scope} onEdit={edit} onDraft={(inbox, record) => begin(draftOf(inbox, record.id, record.fields), 'corner')} /> : (searching ? search.loading : long.loading) && talks.length === 0 ? <Loading /> : talks.length === 0 ? (
-              searching ? <Nothing title="Nothing found">Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
+              searching ? <Nothing title="Nothing found" {...(everywhere && { act: everywhere })}>Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
             ) : (
               <Browse<Talk>
                 label={view.name} lines={3} things={talks} draw={draw} group={(one) => words.heading(view.by === 'snoozed' ? (one.snoozed ?? one.at) : one.at)}
@@ -204,6 +229,7 @@ export default function MailApp({ at, open }: AppScreen) {
                 chosen={chosen?.key ?? null} {...(!phone && { onChoose: show })} onOpen={phone ? show : () => {}} onEnd={searching ? () => {} : long.bringMore}
               />
             )}
+            {everywhere && talks.length > 0 && <ActRow><Act do={everywhere} /></ActRow>}
           </>
         )}
       >

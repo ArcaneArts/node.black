@@ -43,7 +43,11 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>, door: &Arc<Door>) -> Tree {
     let clock = clock.clone();
     Tree::open(Setup {
         storage: Arc::new(Store::open(folder).unwrap()),
-        drivers: vec![Arc::new(Basics), Arc::new(Careless(door.clone()))],
+        drivers: vec![
+            Arc::new(Basics),
+            Arc::new(Careless(door.clone())),
+            Arc::new(crate::lending::Puppets(door.clone())),
+        ],
         kinds: Kinds {
             top: "folder".into(),
             users: "folder".into(),
@@ -171,7 +175,7 @@ impl Ground {
     }
 
     /// Adds a person who is signed in. Like somebody who came through a real
-    /// door, they have a password.
+    /// door, they have a way to do it again.
     pub async fn person(&self, name: &str) -> Caller {
         self.newcomer(name).await;
         let code = self.code(&self.dana, &name.to_lowercase()).await.unwrap();
@@ -247,14 +251,10 @@ impl Ground {
     }
 }
 
-/// Uses an invitation, sets a password, and signs in.
+/// Uses an invitation, and signs in.
 pub async fn come_in(tree: &Tree, code: &str) -> Caller {
-    let user = tree.invited(code).await.unwrap();
-    let password = json!("the hash of a password");
-    tree.set_secret(&user.id, "password", password)
-        .await
-        .unwrap();
-    tree.accept(code).await.unwrap();
+    let kept = nbk_core::WayIn::with_codes(vec!["kept".into()]);
+    let user = tree.accept(code, kept).await.unwrap();
     sign_in(tree, &user.id).await
 }
 

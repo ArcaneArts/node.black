@@ -7,8 +7,12 @@ use crate::pipe::Pipe;
 use crate::{Allowed, Reach, Roots};
 use async_trait::async_trait;
 use nbk_driver::{Error, Result};
-use rustls::pki_types::ServerName;
-use rustls::{CertificateError, ClientConfig, RootCertStore};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
+};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -24,20 +28,17 @@ pub trait Names: Send + Sync {
     /// All of them, the best one first.
     async fn find(&self, host: &str, port: u16) -> io::Result<Vec<IpAddr>>;
 
+    /// What the name servers of the world say about a name, as a zone file writes
+    /// it: `10 mail.example.org.` for an `MX`. Empty if there is nothing. An error
+    /// if nobody could be asked, which is what this says by itself.
+    async fn ask(&self, _name: &str, _kind: &str) -> io::Result<Vec<String>> {
+        Err(io::ErrorKind::NotConnected.into())
+    }
+
     /// Where to connect for an address that was checked. A test that plays the
     /// internet on this computer says so here.
     fn door(&self, at: SocketAddr) -> SocketAddr {
         at
-    }
-}
-
-pub(crate) struct System;
-
-#[async_trait]
-impl Names for System {
-    async fn find(&self, host: &str, port: u16) -> io::Result<Vec<IpAddr>> {
-        let found = tokio::net::lookup_host((host, port)).await?;
-        Ok(found.map(|at| at.ip()).collect())
     }
 }
 
@@ -129,27 +130,41 @@ impl Reach {
 pub(crate) struct Tls {
     roots: Roots,
     config: OnceCell<Arc<ClientConfig>>,
+    /// The same that takes any certificate.
+    anybody: OnceCell<Arc<ClientConfig>>,
 }
 
 impl Tls {
     pub fn new(roots: Roots) -> Self {
         Self {
             roots,
-            config: OnceCell::new(),
+            ..Self::default()
         }
     }
 
     /// Turns on TLS, and makes sure that this is the server it claims to be.
     pub async fn protect(&self, stream: TcpStream, to: To<'_>, patience: Duration) -> Result<Pipe> {
         let config = self.config.get_or_try_init(|| self.read()).await?.clone();
-        let name = ServerName::try_from(tidy(to.host));
-        let name = name.map_err(|_| wrong(format!("{} is not the name of a server", to.shown)))?;
-        let talk = TlsConnector::from(config).connect(name, stream);
-        match timeout(patience, talk).await {
-            Ok(Ok(stream)) => Ok(Pipe::Safe(Box::new(stream))),
-            Ok(Err(e)) => Err(why_not(&e, to.shown)),
-            Err(_) => Err(gone(to.shown)),
-        }
+        connect(config, stream, to, patience).await
+    }
+
+    /// Turns on TLS with whoever is there, so that others on the way cannot read
+    /// along. Whoever sits in the middle still can. It is what mail servers do with
+    /// each other, because few of them can prove who they are.
+    pub async fn cover(&self, stream: TcpStream, to: To<'_>, patience: Duration) -> Result<Pipe> {
+        let make = async || {
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            let anybody = Arc::new(Anybody(provider.clone()));
+            let config = ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| Error::broken(e.to_string()))?
+                .dangerous()
+                .with_custom_certificate_verifier(anybody)
+                .with_no_client_auth();
+            Ok::<_, Error>(Arc::new(config))
+        };
+        let config = self.anybody.get_or_try_init(make).await?.clone();
+        connect(config, stream, to, patience).await
     }
 
     async fn read(&self) -> Result<Arc<ClientConfig>> {
@@ -177,6 +192,61 @@ impl Tls {
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(Arc::new(config))
+    }
+}
+
+async fn connect(
+    config: Arc<ClientConfig>,
+    stream: TcpStream,
+    to: To<'_>,
+    patience: Duration,
+) -> Result<Pipe> {
+    let name = ServerName::try_from(tidy(to.host));
+    let name = name.map_err(|_| wrong(format!("{} is not the name of a server", to.shown)))?;
+    let talk = TlsConnector::from(config).connect(name, stream);
+    match timeout(patience, talk).await {
+        Ok(Ok(stream)) => Ok(Pipe::Safe(Box::new(stream))),
+        Ok(Err(e)) => Err(why_not(&e, to.shown)),
+        Err(_) => Err(gone(to.shown)),
+    }
+}
+
+/// Believes everybody. Only for connections that would be open to all otherwise,
+/// and that no secret goes out on.
+#[derive(Debug)]
+struct Anybody(Arc<CryptoProvider>);
+
+impl ServerCertVerifier for Anybody {
+    fn verify_server_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let known = &self.0.signature_verification_algorithms;
+        rustls::crypto::verify_tls12_signature(message, cert, signed, known)
+    }
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let known = &self.0.signature_verification_algorithms;
+        rustls::crypto::verify_tls13_signature(message, cert, signed, known)
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
     }
 }
 

@@ -25,7 +25,6 @@ const { values: args } = parseArgs({
     cold: { type: 'boolean', default: false }, minutes: { type: 'string', default: '3' }, only: { type: 'string', default: '' },
   },
 });
-const PASSWORD = 'low tide at six';
 /** How often something is done, and for how long at most. */
 const TIMES = 200;
 const PATIENCE = 8_000;
@@ -85,8 +84,11 @@ function forget(): void {
   if (platform() === 'darwin') execFileSync('sudo', ['purge']);
 }
 
-/** How long the disk takes to be sure of 4 KB. No change can be faster. */
-function flush(): number[] {
+/** How long the disk takes to be sure of 4 KB. No change can be faster. Whatever
+ * others have written goes to the disk first: a store that was just unpacked is
+ * several GB on their way, and then one flush waits for some of that. */
+function flush(when: string): void {
+  execFileSync('sync');
   const path = join(args.folder, 'flushed');
   const file = openSync(path, 'w');
   const times = Array.from({ length: 200 }, () => {
@@ -97,7 +99,7 @@ function flush(): number[] {
   });
   closeSync(file);
   rmSync(path);
-  return times;
+  notes.push(`One flush of 4 KB takes ${shown(at(times, 0.5))}, the slowest 1% ${shown(at(times, 0.99))}, ${when}. No change can be faster.`);
 }
 
 const refOf = (it: Answer): string => it.ref as string;
@@ -441,7 +443,7 @@ async function again(): Promise<void> {
       await server.stop();
       forget();
       await server.start();
-      const me = await Person.enter(server, who, PASSWORD);
+      const me = await Person.enter(server, who);
       const start = performance.now();
       await run(me, 0);
       first.push(performance.now() - start);
@@ -454,13 +456,12 @@ async function again(): Promise<void> {
 async function main(): Promise<void> {
   mkdirSync(args.out, { recursive: true });
   const machine = `${platform()} ${release()} ${arch()}, ${cpus().length} × ${cpus()[0]?.model ?? 'unknown'}, ${Math.round(totalmem() / 2 ** 30)} GB`;
-  const flushed = flush();
   const load = loadavg()[0]?.toFixed(1);
   notes.push(`Machine: ${machine}. Load at the start: ${load}.`);
-  notes.push(`One flush of 4 KB takes ${shown(at(flushed, 0.5))}, the slowest 1% ${shown(at(flushed, 0.99))}. No change can be faster.`);
+  flush('before anything else');
   await starting();
   notes.push(`Memory after the start: ${server.memory()} MB.`);
-  const enter = (handle: string) => Person.enter(server, handle, PASSWORD);
+  const enter = (handle: string) => Person.enter(server, handle);
   const [dana, vera] = [await enter('dana'), await enter('vera')];
   const { items: users } = await dana.ask('users', { limit: 1000 });
   const known = ['dana', 'sam', 'lee', 'mika', 'ines', 'jo', 'noor', 'vera'];
@@ -476,6 +477,7 @@ async function main(): Promise<void> {
   const { items: [area] } = await dana.ask('list', { ref: large.nodes, limit: 1 });
   await searching(dana, vera, people[0], String(area.name).split(' ')[1] ?? 'nothing');
   for (const who of [dana, vera]) await devices(who, large, size);
+  flush('right before things were changed');
   await changing(dana, vera, large, size, '');
   const listening = await Promise.all(people.map((me) => me.watch()));
   if (listening.length > 0) await changing(dana, vera, large, size, `, and ${listening.length} more`);

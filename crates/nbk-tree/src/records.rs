@@ -41,6 +41,9 @@ impl Inner {
         let (rev, mut items) = self.eyes(me, at)?.several(&query)?;
         let more = items.len() > limit;
         items.truncate(limit);
+        if !items.is_empty() && !is_theirs(&kind, &query.kind) {
+            self.was_read(me, at);
+        }
         let items = self.shown(me, at, &kind, &query.kind, items, work)?;
         Ok(Records { items, rev, more })
     }
@@ -52,7 +55,12 @@ impl Inner {
         named.extend(ask.by.as_deref());
         self.fields_exist(at, &ask.query, &named)?;
         let eyes = self.eyes(me, at)?;
-        eyes.tallied(&ask.query, ask.by.as_deref(), &sums)
+        let found = eyes.tallied(&ask.query, ask.by.as_deref(), &sums)?;
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        if found.iter().any(|it| it.count > 0) && !is_theirs(&kind, &ask.query.kind) {
+            self.was_read(me, at);
+        }
+        Ok(found)
     }
 
     /// What changed since a revision, for a device that keeps a copy.
@@ -108,13 +116,17 @@ impl Inner {
                 }
             }
         }
+        let kind_of = kind.clone();
         let items = all.into_iter().map(|(moved, kind)| ChangedRecord {
             record: found.remove(&(kind.clone(), moved.id.clone())),
             kind,
             id: moved.id,
             rev: moved.rev,
         });
-        let items = items.collect();
+        let items: Vec<_> = items.collect();
+        if items.iter().any(|item| !is_theirs(&kind_of, &item.kind)) {
+            self.was_read(me, at);
+        }
         Ok(ChangedRecords { items, rev, more })
     }
 
@@ -188,4 +200,10 @@ fn named<'a>(test: &'a Test, out: &mut Vec<&'a str>) {
             tests.iter().for_each(|test| named(test, out));
         }
     }
+}
+
+/// Whether records of a type are only ever their owner's. That those are there is
+/// nobody else's business, so reading them is in no log.
+fn is_theirs(kind: &Kind, record: &str) -> bool {
+    kind.record(record).is_some_and(|def| def.personal)
 }

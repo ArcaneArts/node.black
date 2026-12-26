@@ -100,7 +100,8 @@
               "holds": "user",
               "required": false,
               "indexed": false,
-              "worked_out": false
+              "worked_out": false,
+              "keeps_count": true
             },
             {
               "id": "changed_at",
@@ -108,7 +109,8 @@
               "holds": "time",
               "required": false,
               "indexed": false,
-              "worked_out": false
+              "worked_out": false,
+              "keeps_count": true
             }
           ],
           "personal": false,
@@ -3507,6 +3509,14 @@
               "id": "columns",
               "name": "What to make of each column, as read_csv gives it. Change type, name or field, or say skip",
               "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "with_ids",
+              "name": "Answer with the ID of each new row, in order",
+              "holds": "bool",
               "required": false,
               "indexed": false,
               "worked_out": false

@@ -1,0 +1,7 @@
+/* A film as large as there is room, in its own shape, so the controls of the
+ * browser lie on it and not beside it. */
+.ply { display: grid; place-items: center; container-type: size; padding-bottom: 14px; }
+.ply video { display: block; width: min(100cqw - 2 * var(--edge, 20px), (100cqh - 14px) * var(--ratio)); aspect-ratio: var(--ratio); border-radius: 14px; background: #000; }
+@media (max-width: 699px) {
+  .ply video { width: min(100cqw, (100cqh - 14px) * var(--ratio)); border-radius: 0; }
+}

@@ -92,6 +92,8 @@ export interface Letter {
   tooBig: boolean;
   /** Taken from a file: which record says by whom, and from where. */
   brought: string | undefined;
+  /** Why it is among the spam, if our own server put it there. */
+  doubt: string | undefined;
 }
 
 export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
@@ -116,6 +118,7 @@ export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
   bulk: yes(record, 'bulk'),
   tooBig: yes(record, 'too_big'),
   brought: text(record, 'brought') || undefined,
+  doubt: text(record, 'doubt') || undefined,
 });
 
 /** Something in the outbox. */
@@ -132,6 +135,8 @@ export interface Out {
   rule: string | undefined;
   problem: string | undefined;
   thread: string | undefined;
+  /** Some of them have it already, and these do not yet. */
+  left: readonly string[] | undefined;
 }
 
 export const outOf = (record: NodeRecord): Out => ({
@@ -147,6 +152,7 @@ export const outOf = (record: NodeRecord): Out => ({
   rule: text(record, 'rule') || undefined,
   problem: text(record, 'problem') || undefined,
   thread: text(record, 'thread') || undefined,
+  left: yes(record, 'some') ? texts(record, 'left') : undefined,
 });
 
 export interface Folder {

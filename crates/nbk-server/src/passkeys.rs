@@ -2,8 +2,7 @@
 //! asked until the answer comes, and finds the account a passkey belongs to.
 
 use crate::door::random_id;
-use nbk_core::{Error, NodeId, Result, UserId};
-use serde::{Deserialize, Serialize};
+use nbk_core::{Error, Passkey as Kept, Result, UserId};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -20,28 +19,10 @@ const LASTS: Duration = Duration::from_secs(5 * 60);
 /// How many can be open at once. Strangers can start one, so there is an end.
 const MOST: usize = 10_000;
 
-/// A passkey as we keep it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Kept {
-    /// What its owner calls it.
-    pub(crate) name: String,
-    /// When it was added.
-    pub(crate) made: nbk_core::Time,
-    /// The public half.
-    pub(crate) key: Passkey,
-}
-
-impl Kept {
-    /// Its ID, as text.
-    pub(crate) fn id(&self) -> String {
-        crate::door::hex(self.key.cred_id().as_ref())
-    }
-}
-
 /// A question that was asked.
 enum Open {
-    /// To make a passkey for this user.
-    New(UserId, PasskeyRegistration),
+    /// To make a passkey for this user, for the way in with this ID.
+    New(UserId, String, PasskeyRegistration),
     /// To use one, whoever it belongs to.
     Use(DiscoverableAuthentication),
 }
@@ -52,6 +33,22 @@ pub(crate) struct Passkeys(Mutex<HashMap<String, (Instant, Url, Open)>>);
 
 fn failed(e: WebauthnError) -> Error {
     Error::refused(format!("this passkey did not work: {e}"))
+}
+
+/// The public half of one that we kept.
+fn key(kept: &Kept) -> Result<Passkey> {
+    let key = serde_json::from_value(kept.key.clone());
+    key.map_err(|e| Error::broken(format!("a passkey: {e}")))
+}
+
+/// How a public half is kept.
+pub(crate) fn value(key: &Passkey) -> Result<Value> {
+    serde_json::to_value(key).map_err(|e| Error::broken(format!("a passkey: {e}")))
+}
+
+/// The ID of one, as text.
+pub(crate) fn id(key: &Passkey) -> String {
+    crate::door::hex(key.cred_id().as_ref())
 }
 
 /// A passkey belongs to the name of a site, so an address made of numbers
@@ -89,15 +86,22 @@ impl Passkeys {
 
     /// Asks a browser to make a passkey. Gives the ID of the question, and what
     /// goes into `navigator.credentials.create`.
+    ///
+    /// The passkey remembers `way`, the ID of the way in, and not the account. So
+    /// it still works when that is moved to another one.
     pub(crate) fn begin_new(
         &self,
         page: &Url,
         user: &nbk_core::User,
+        way: &str,
         have: &[Kept],
     ) -> Result<(String, Value)> {
-        let have = have.iter().map(|one| one.key.cred_id().clone()).collect();
+        let have = have.iter().map(|one| Ok(key(one)?.cred_id().clone()));
+        let have = have.collect::<Result<_>>()?;
+        let number = Uuid::parse_str(way);
+        let number = number.map_err(|e| Error::broken(format!("the ID of a way in: {e}")))?;
         let (ask, state) = site(page)?
-            .start_passkey_registration(number(&user.id)?, &user.handle, &user.name, Some(have))
+            .start_passkey_registration(number, &user.handle, &user.name, Some(have))
             .map_err(failed)?;
         let mut ask = serde_json::to_value(ask)
             .map_err(|e| Error::broken(format!("a passkey question: {e}")))?;
@@ -106,21 +110,23 @@ impl Passkeys {
             which.insert("residentKey".into(), "required".into());
             which.insert("requireResidentKey".into(), true.into());
         }
-        let id = self.keep(page, Open::New(user.id.clone(), state))?;
+        let id = self.keep(page, Open::New(user.id.clone(), way.to_owned(), state))?;
         Ok((id, ask))
     }
 
-    /// Checks the new passkey. It has to be for the user who was asked.
+    /// Checks the new passkey. It has to be for the user who was asked. Gives the
+    /// ID of the way in as well that it remembers.
     pub(crate) fn finish_new(
         &self,
         page: &Url,
         id: &str,
         user: &UserId,
         answer: &RegisterPublicKeyCredential,
-    ) -> Result<Passkey> {
+    ) -> Result<(String, Passkey)> {
         match self.take(id, page)? {
-            Open::New(asked, state) if asked == *user => site(page)?
+            Open::New(asked, way, state) if asked == *user => site(page)?
                 .finish_passkey_registration(answer, &state)
+                .map(|key| (way, key))
                 .map_err(failed),
             _ => Err(Error::refused("this answers another question")),
         }
@@ -136,13 +142,13 @@ impl Passkeys {
         Ok((self.keep(page, Open::Use(state))?, ask))
     }
 
-    /// Whose passkey it says it is. Nothing is checked yet.
-    pub(crate) fn whose(&self, page: &Url, answer: &PublicKeyCredential) -> Result<UserId> {
+    /// The ID of the way in it says it belongs to. Nothing is checked yet.
+    pub(crate) fn whose(&self, page: &Url, answer: &PublicKeyCredential) -> Result<String> {
         let site = site(page)?;
         let (number, _) = site
             .identify_discoverable_authentication(answer)
             .map_err(failed)?;
-        user(number)
+        Ok(number.simple().to_string())
     }
 
     /// Checks it against the ones this user has. Gives which one it was, brought
@@ -157,72 +163,14 @@ impl Passkeys {
         let Open::Use(state) = self.take(id, page)? else {
             return Err(Error::refused("this answers another question"));
         };
-        let used: &[u8] = answer.raw_id.as_ref();
-        let mut all = have.iter().enumerate();
-        let found = all.find(|(_, one)| {
-            let id: &[u8] = one.key.cred_id().as_ref();
-            id == used
-        });
-        let (at, kept) = found.ok_or_else(|| Error::refused("this passkey was removed"))?;
+        let used = crate::door::hex(answer.raw_id.as_ref());
+        let at = have.iter().position(|one| one.id == used);
+        let at = at.ok_or_else(|| Error::refused("this passkey was removed"))?;
+        let mut key = key(&have[at])?;
         let done = site(page)?
-            .finish_discoverable_authentication_v2(answer, state, DiscoverableKey::from(&kept.key))
+            .finish_discoverable_authentication_v2(answer, state, DiscoverableKey::from(&key))
             .map_err(failed)?;
-        let mut key = kept.key.clone();
         key.update_credential(&done);
         Ok((at, key))
-    }
-}
-
-/// The letters an ID is made of. A number holds 24 of them.
-const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// A passkey remembers whose it is as a number of 128 bits. An ID fits in one,
-/// and so nobody has to keep a list of which number is whose.
-fn number(user: &UserId) -> Result<Uuid> {
-    let base = LETTERS.len() as u128 + 1;
-    let mut out = 0_u128;
-    for letter in user.as_str().bytes().rev() {
-        let digit = LETTERS.iter().position(|l| *l == letter);
-        let next = digit.and_then(|digit| {
-            let more = out.checked_mul(base)?;
-            more.checked_add(digit as u128 + 1)
-        });
-        out = next.ok_or_else(|| Error::unsupported("passkeys for a user with such a long ID"))?;
-    }
-    Ok(Uuid::from_u128(out))
-}
-
-fn user(number: Uuid) -> Result<UserId> {
-    let base = LETTERS.len() as u128 + 1;
-    let (mut rest, mut out) = (number.as_u128(), String::new());
-    while rest > 0 {
-        let digit = (rest % base) as usize;
-        let letter = digit.checked_sub(1).and_then(|at| LETTERS.get(at));
-        let letter = letter.ok_or_else(|| Error::refused("this passkey is not from here"))?;
-        out.push(char::from(*letter));
-        rest /= base;
-    }
-    let id: Result<NodeId> = out.parse();
-    id.map_err(|_| Error::refused("this passkey is not from here"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_id_fits_in_a_number_and_comes_back() {
-        for id in ["a", "k29x", "-_-", "aaaa", "zzzzzzzzzzzzzzzzzzzzzzzz", "0"] {
-            let id: UserId = id.parse().unwrap();
-            assert_eq!(user(number(&id).unwrap()).unwrap(), id);
-        }
-        assert_ne!(
-            number(&"a".parse().unwrap()).unwrap(),
-            number(&"aa".parse().unwrap()).unwrap()
-        );
-        let long: UserId = "z".repeat(40).parse().unwrap();
-        assert!(number(&long).is_err());
-        assert!(user(Uuid::nil()).is_err());
-        assert!(user(Uuid::from_u128(39)).is_err());
     }
 }

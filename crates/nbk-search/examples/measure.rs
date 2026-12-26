@@ -305,6 +305,9 @@ impl Source for Tree {
         scraped.stamp = "1".into();
         Ok(Some(scraped))
     }
+    fn names(&self, _: &NodeId, _: &str) -> Result<Option<nbk_search::Names>> {
+        Ok(None)
+    }
     fn still(&self, _: &NodeId, _: Option<&Moved>, _: &str) -> Result<bool> {
         Ok(true)
     }

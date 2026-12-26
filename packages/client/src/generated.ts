@@ -17,6 +17,8 @@ export type Access = {
   kept_out: Has[];
   /** Whether only Admins come in from above. */
   limited: boolean;
+  /** Links that show this to anybody who has them. Only told to Admins. */
+  links: OpenLink[];
   /** The node. */
   ref: Ref;
   /** Its revision. */
@@ -30,6 +32,10 @@ export type ActionDef = {
   /**
    * The one type of record that an action for `anyone`
    * may add. It cannot change or remove anything.
+   *
+   * For an action `by link`, somebody without an account may
+   * also change one. The core does not know which of them are theirs. The driver
+   * has to, such as from a secret it gave them.
    */
   adds: string | null;
   /**
@@ -41,12 +47,27 @@ export type ActionDef = {
   anyone: boolean;
   /** Whether it works on something the driver lists, given by its path. */
   below: boolean;
+  /**
+   * Whether somebody without an account may use it, who has a link that leads
+   * straight to this node, such as to fill in a form. The caller is a
+   * `stranger` then. It takes no user, node or
+   * secret from them, and it may only reply, or do what
+   * `adds` says. Nothing it replies may be news to anybody
+   * who has the link.
+   */
+  by_link?: boolean | undefined;
   /** Whether it may wait until a device is online again. */
   can_wait: boolean;
   /** Unique inside the kind, such as `move`. */
   id: string;
   /** What it asks for. */
   input: FieldDef[];
+  /**
+   * Whether it looks around in other nodes as whoever uses it, with
+   * `Cx::look`. Then it may only reply. What somebody can
+   * open must not end up in a node that others can open.
+   */
+  looks_around?: boolean | undefined;
   /** The words on the button. */
   name: string;
   /**
@@ -57,6 +78,11 @@ export type ActionDef = {
   needs: Level;
   /** The type of record it works on, or `None` for the node itself. */
   on: string | null;
+  /**
+   * Whether whoever uses it may let the node act for them from then on, see
+   * `Outcome::stand`. People are told first.
+   */
+  stands?: boolean | undefined;
   /** Whether it can be taken back. */
   undo: Undo;
 };
@@ -80,12 +106,37 @@ export type Asked = {
   level: Level;
   /** What they wrote, if they did. */
   message: string;
-  /** The connection that was refused, if an AI ran into it. */
-  through: Through | null;
   /** How often. */
   times: number;
   /** Who. */
   user: UserName;
+};
+
+/**
+ * Something in a folder on another server, and how that and the tree are in
+ * line.
+ */
+export type Away = {
+  /**
+   * When somebody last looked at what is in this folder over there. Null for
+   * a file, and for a folder nobody has looked into.
+   */
+  looked: number | null;
+  /**
+   * For a file that nobody has read since it was found over there: a mark in
+   * place of `hash`. With other contents it is another one.
+   */
+  mark: string | null;
+  /**
+   * Whether a file as it is now would be gone for good if somebody replaced it.
+   * It is larger than what is kept of this folder. For the same reason it
+   * cannot go to the trash, and only an Admin can delete it.
+   */
+  no_way_back: boolean;
+  /** What is in the way of that, or of looking there, if something is. */
+  trouble: string | null;
+  /** Whether something about it was changed here that is not over there yet. */
+  waiting: boolean;
 };
 
 /** Decides what deleting a node means. */
@@ -105,6 +156,36 @@ export type BacklinkPage = {
   items: Backlink[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+};
+
+/** A place that backups go to. */
+export type BackupPlace = {
+  /** How many minutes there are between two backups. */
+  every: number;
+  /** Set if it does not work. */
+  failing: Failing | null;
+  /** Everything until then is safe. Null if there is no backup yet. */
+  good: number | null;
+  /** The folder, on the computer that runs the server. */
+  path: string;
+  /** How many moments the organization can be brought back to. */
+  states: number;
+};
+
+/** How the backups of an organization are doing. */
+export type Backups = {
+  /**
+   * Whether somebody said that the key is written down somewhere else.
+   * Without it no backup can be opened.
+   */
+  key_saved: boolean;
+  /** Where backups go. */
+  places: BackupPlace[];
+  /**
+   * What is damaged in the organization itself, in words. The backups keep it
+   * as it was before.
+   */
+  troubles: string[];
 };
 
 /**
@@ -136,6 +217,16 @@ export type Called = {
   change: number | null;
   /** The driver's answer. */
   reply: unknown;
+  /** The revision now. */
+  rev: number;
+};
+
+/** What several actions did in one step. */
+export type CalledAll = {
+  /** The number of the change, for taking it back. Null if nothing changed. */
+  change: number | null;
+  /** What the driver answered to each. */
+  replies: unknown[];
   /** The revision now. */
   rev: number;
 };
@@ -226,6 +317,22 @@ export type ChangedRecords = {
   rev: number;
 };
 
+/** What somebody chose for themselves. */
+export type Choices = {
+  /** The values, by name. What was never chosen is not in here. */
+  values: { [name: string]: unknown };
+};
+
+/** A code that lets a program join. */
+export type CodeToJoin = {
+  /** The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again. */
+  code: string;
+  /** Something short to know the server by. The program shows the same. */
+  server: string;
+  /** Until when it works. */
+  until: number;
+};
+
 /** A new connection, with the key to use it. */
 export type Connected = {
   /** The connection. */
@@ -259,7 +366,7 @@ export type Connection = {
 };
 
 /** What a connection is. */
-export type ConnectionKind = "ai" | "key" | "device" | "browser";
+export type ConnectionKind = "ai" | "key" | "device" | "browser" | "link";
 
 /** The contents of a node, or of something in one. */
 export type Contents = {
@@ -286,6 +393,9 @@ export type Crumb = {
   ref: Ref;
 };
 
+/** A day of the week. */
+export type Day = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
 /** Everything there is to know about using a node. */
 export type Description = {
   /** The actions you may use on it. */
@@ -301,6 +411,15 @@ export type Description = {
   operations: string[];
 };
 
+/** A node that is a program somewhere else. See `Kind::dials`. */
+export type DialDef = {
+  /**
+   * The runner that hears what the program says about itself. In place of its memo it gets a `DialNews`, and nobody else
+   * can give it one. It is one that runs when `Asked`.
+   */
+  news: string;
+};
+
 /** It worked, and there is nothing more to say. */
 export type Done = { [none: string]: never };
 
@@ -311,6 +430,11 @@ export type Entry = {
    * above that are not told.
    */
   above: Crumb[];
+  /**
+   * How it is doing over there, if it is in a folder that is on another
+   * server, or is such a folder.
+   */
+  away: Away | null;
   /** The size of its contents, if it has any. */
   bytes: number | null;
   /** When it, or something in it, last changed. */
@@ -400,13 +524,29 @@ export type Event = {
   ref: Ref;
   type: "call";
 } | {
+  /** The node. */
+  ref: Ref;
+  type: "program";
+} | {
   /** The notice. */
   it: Notice;
   type: "notice";
 } | {
   type: "access";
 } | {
+  type: "people";
+} | {
+  type: "choices";
+} | {
   type: "behind";
+};
+
+/** Something that does not work any more. */
+export type Failing = {
+  /** Since when. */
+  since: number;
+  /** Why, in words. */
+  why: string;
 };
 
 /** One field of a record or of an action's input. */
@@ -417,6 +557,14 @@ export type FieldDef = {
   id: string;
   /** Whether finding and sorting records by it is fast. */
   indexed: boolean;
+  /**
+   * Whether the driver sets it by itself with every change, such as when a
+   * record was last changed. It only keeps count, so undoing an older change
+   * does not stop because it was set again since, and does not put it back.
+   * Never for something people set, because undo would write over it without
+   * a word.
+   */
+  keeps_count?: boolean | undefined;
   /** What people see. */
   name: string;
   /** Whether it must be there. */
@@ -563,6 +711,88 @@ export type Holds = "text" | "number" | "bool" | "time" | "date" | "user" | "nod
   many: Holds;
 } | "any" | "secret";
 
+/** A file from another service, and what becomes of it here. */
+export type Import = {
+  /** When somebody last looked into it, started it or went on with it. */
+  began: number;
+  /** How much is done, out of `total`. */
+  done: number;
+  /** When all of it was done. */
+  ended: number | null;
+  /** The file. */
+  file: Crumb;
+  /** What is in the file, all together. */
+  holds: ImportCount[];
+  /** Its ID. */
+  id: string;
+  /** What does not come along, and why. */
+  left: ImportLeft[];
+  /** What was made. Everything else is in one of these. */
+  made: Crumb[];
+  /** What it will be called here, or is. */
+  name: string;
+  /** What each thing in it becomes. */
+  parts: ImportPart[];
+  /** The service it is from, such as `Slack`. Empty while that is not known. */
+  service: string;
+  /** How far it is. */
+  state: ImportState;
+  /** The folder it goes into, once that is chosen. */
+  to: Ref | null;
+  /** How much there is to do. */
+  total: number;
+  /** Why it stopped or cannot be read, in words. Null if nothing is wrong. */
+  why: string | null;
+  /** The other files that belong to it, if it came in several. */
+  with: Crumb[];
+};
+
+/** How many there are of something, in words: 4,310 `messages`. */
+export type ImportCount = {
+  /** How many. */
+  count: number;
+  /** What. */
+  what: string;
+};
+
+/** Something that is left out. */
+export type ImportLeft = {
+  /** How many of them, if somebody counted. */
+  count: number | null;
+  /** What, in words. */
+  what: string;
+  /** Why, or what happens with it instead. */
+  why: string;
+};
+
+/** One thing in a file from another service. */
+export type ImportPart = {
+  /**
+   * Whether it was closed to others there. Then it only comes along if
+   * somebody asks for it, and never where others can read it.
+   */
+  closed: boolean;
+  /** How much of it is done, out of `total`. */
+  done: number;
+  /** What is in it. */
+  holds: ImportCount[];
+  /** Its ID, to leave it out. */
+  id: string;
+  /** The kind of node it becomes. */
+  kind: string;
+  /** What it became. */
+  made: Ref | null;
+  /** Its name. */
+  name: string;
+  /** Whether it comes along, by what was chosen so far. */
+  on: boolean;
+  /** How much there is to do. */
+  total: number;
+};
+
+/** How far an import is. */
+export type ImportState = "reading" | "ready" | "running" | "stopped" | "done" | "failed";
+
 /** Somebody who is in a call. */
 export type InCall = {
   /** Whether others can see them. */
@@ -611,6 +841,13 @@ export type Kind = {
   actions: ActionDef[];
   /** What can show up in its activity. */
   activity: ActivityDef[];
+  /**
+   * For a kind that does things in other nodes, such as an automation: the
+   * types of record that say what it does. It only does so for somebody who
+   * `stands behind` it, and only as long as these
+   * records are exactly what they were at that moment.
+   */
+  acts_by?: string[] | undefined;
   /** Where the truth is. */
   backing: Backing;
   /**
@@ -631,6 +868,23 @@ export type Kind = {
    * the kind of that one node.
    */
   defined_by: string | null;
+  /**
+   * Whether a node of this kind is a program somewhere else, such as one on
+   * another computer, that dials in and stays connected. The core lets it in
+   * with a code, knows it by its key from then on, and passes streams between
+   * it and whoever has Write.
+   */
+  dials?: DialDef | null | undefined;
+  /**
+   * Whether what is in one of these is a folder on another server. Its files and
+   * folders are ordinary nodes, and the core keeps them in step with what the
+   * driver finds over there, see `Elsewhere`. Only for a
+   * kind that `holds_nodes`.
+   *
+   * Making one takes its `settings`, and only an Admin of the
+   * node sees them later.
+   */
+  elsewhere?: boolean | undefined;
   /**
    * File endings this kind owns. For a kind that is one file, a file with one
    * of them becomes a node of this kind when somebody brings it in. For any
@@ -821,8 +1075,16 @@ export type Notice = {
   file: StoredBlob | null;
   /** Its ID. */
   id: string;
+  /**
+   * The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
+   * more. An app for one job shows those of its own kinds, and the app with
+   * everything shows all.
+   */
+  kind: string | null;
   /** What that is called. */
   name: string | null;
+  /** It came while you wanted to have quiet. Show it, and make no sound. */
+  quiet: boolean;
   /** What it is about. */
   ref: Ref | null;
   /** The same in words. */
@@ -854,7 +1116,7 @@ export type NoticeDef = {
 };
 
 /** What a notice is about. */
-export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "driver";
+export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "away" | "driver";
 
 /** One part of a long list. */
 export type NoticePage = {
@@ -866,12 +1128,29 @@ export type NoticePage = {
 
 /** What someone is told about, and when. */
 export type NoticeSettings = {
-  /** The hours that are quiet every day. */
-  hours: QuietHours | null;
+  /** The hours that are quiet every week. */
+  hours: QuietHours[];
   /** Nodes with a choice of their own. */
   nodes: Silenced[];
   /** Quiet until then. */
   until: number | null;
+  /** The time zone they are in. `UTC` until an app has said another one. */
+  zone: string;
+};
+
+/** One of several actions in one step. */
+export type OneCall = {
+  /** The action. */
+  action: string;
+  /** What the action asks for. */
+  input?: { [name: string]: unknown } | undefined;
+  /**
+   * A name for what it answers, such as `list`. A later call can say
+   * `@list` in place of a text, or `@list.id` for a part of the answer.
+   */
+  name?: string | null | undefined;
+  /** The ID of the record to use it on, if it works on records. */
+  on?: string | null | undefined;
 };
 
 /** One test on a field. */
@@ -911,12 +1190,43 @@ export type Opened = {
   who: Who;
 };
 
+/** A folder in which somebody opened things. */
+export type OpenedIn = {
+  /** The folder, or something else that holds more than one thing. */
+  folder: Crumb;
+  /** When last. */
+  last: number;
+  /** How often they opened it, or anything in it. */
+  times: number;
+};
+
 /** One part of a long list. */
 export type OpenedPage = {
   /** What is on this page. */
   items: Opened[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+};
+
+/** A link that shows something to anybody who has it. */
+export type OpenLink = {
+  /** Who made it. It ends when they are not an Admin there any more. */
+  by: UserName;
+  /** Its ID. The link itself was only shown once. */
+  id: string;
+  /** When. */
+  made: number;
+  /** The name it was given. */
+  name: string;
+  /**
+   * What it leads to: this node, or a folder that this is in. Null for a
+   * folder above that whoever asks cannot open.
+   */
+  to: Crumb | null;
+  /** When it ends by itself. */
+  until: number | null;
+  /** When somebody last used it. */
+  used: number | null;
 };
 
 /** Words in a text that somebody wrote about. */
@@ -961,6 +1271,25 @@ export type Present = {
   user: UserName;
 };
 
+/** A program that stands for a node. */
+export type Program = {
+  /** Whether it is connected right now. */
+  here: boolean;
+  /** Whether one has joined. Without that, it waits for a code to be used. */
+  joined: boolean;
+  /** The node. */
+  ref: Ref;
+  /**
+   * Since when it is connected, or when it was last heard of. Null if it
+   * never was.
+   */
+  since: number | null;
+  /** What people are doing with it right now. Empty without Write. */
+  uses: UseOf[];
+  /** Why it is not there, if that is known. */
+  why: string | null;
+};
+
 /**
  * Says that a type of record fits a shape other code knows, such as `events`.
  * The Calendar app looks for `events` and never for a particular driver.
@@ -997,11 +1326,10 @@ export type Query = {
   sort?: Sort[] | undefined;
 };
 
-/**
- * Hours that are quiet every day, by the clock of whichever device would
- * make the noise.
- */
+/** Hours that are quiet every week. */
 export type QuietHours = {
+  /** The days on which they start. */
+  days: Day[];
   /** When they start, in minutes after midnight. */
   from: number;
   /** When they end. Earlier than `from` means the next morning. */
@@ -1033,7 +1361,9 @@ export type RecordDef = {
    * The field with the user that each of these is about, for what everyone
    * sees and only that user says: whether they come, a vote, a reaction, a
    * review. That user may add, change and remove it with no more than Read,
-   * as long as the field names them before and after.
+   * as long as the field names them before and after. It has to be filled in,
+   * unless this is what an action `adds by link`: what came
+   * from somebody without an account is of nobody.
    */
   of: string | null;
   /**
@@ -1472,10 +1802,38 @@ export type Usage = {
   trash: number;
 };
 
+/** Something that somebody does or did with a program. */
+export type UseOf = {
+  /** What it was for, if that is something you can look at. */
+  about: string | null;
+  /** When it began. */
+  at: number;
+  /** When it was over. Null while it goes on. */
+  ended: number | null;
+  /** How it ended, if there is something to say about that. */
+  how: string | null;
+  /** Its ID, for `end_use`. */
+  id: string;
+  /** What for, such as `terminal`. */
+  what: string;
+  /** Who. */
+  who: Who;
+};
+
+/** One part of a long list. */
+export type UseOfPage = {
+  /** What is on this page. */
+  items: UseOf[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
 /** Someone in the organization. */
 export type User = {
   /** Whether this is an avatar, the account of an AI. */
   avatar: boolean;
+  /** For an avatar, who can connect AIs to it and so sees what it sees. */
+  connects: UserName[];
   /** The name of their folder, which is also what they sign in with. */
   handle: string;
   /** Their ID. Their folder is the node with the same ID. */
@@ -1484,10 +1842,20 @@ export type User = {
   made: number;
   /** What people call them. */
   name: string;
-  /** A picture, as a blob. */
+  /**
+   * A picture, as a blob. Read it with `read`, the user as `ref` and this
+   * as `blob`.
+   */
   picture: string | null;
+  /**
+   * Whether they want to have quiet right now. Notices reach them without
+   * a sound.
+   */
+  quiet: boolean;
   /** Whether they can use their account. */
   state: UserState;
+  /** What they say they are up to, until it ends. */
+  status: UserStatus | null;
 };
 
 /** A user, by name. */
@@ -1511,13 +1879,23 @@ export type UserPage = {
 /** Whether someone can use their account. */
 export type UserState = "new" | "on" | "off" | "gone";
 
+/** What somebody says they are up to. */
+export type UserStatus = {
+  /** An emoji, or nothing. */
+  emoji: string;
+  /** A few words, or nothing. */
+  text: string;
+  /** When it ends by itself. */
+  until: number | null;
+};
+
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
 
 /** When a runner runs. */
 export type When = {
   every: number;
-} | "changed" | "asked" | "always";
+} | "changed" | "asked" | "elsewhere" | "always" | "arrives";
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
@@ -1657,6 +2035,11 @@ export interface Operations {
       has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
+      /**
+       * Only in these kinds of node, with the comments there. `kind` leaves
+       * comments out.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /**
@@ -1680,6 +2063,8 @@ export interface Operations {
     input: {
       /** Only this kind of node. */
       kind?: string | null | undefined;
+      /** Only one of these kinds of node. */
+      kinds?: string[] | null | undefined;
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
@@ -1716,6 +2101,11 @@ export interface Operations {
     input: {
       /** Its contents, if they were uploaded before. */
       blob?: string | null | undefined;
+      /**
+       * When it was last changed, if it comes from somewhere else and is older
+       * than today. Its history still says who brought it here and when.
+       */
+      dated?: number | null | undefined;
       /**
        * An ID for it, if a device made it without a connection and other
        * things there point at it already. A random one, as long as a UUID.
@@ -1785,6 +2175,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Only these kinds. */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only what was somewhere below this. */
@@ -1851,6 +2243,16 @@ export interface Operations {
     };
     answer: Settings;
   };
+  /** How the backups of this organization are doing. Where they go is decided on the computer that runs the server, with `nbk backup add`. */
+  get_backups: {
+    input: { [none: string]: never };
+    answer: Backups;
+  };
+  /** Makes a backup now, in the background. `get_backups` says when it is done. */
+  backup_now: {
+    input: { [none: string]: never };
+    answer: Done;
+  };
   /** Keeps a password or key that a node uses for another server. Nobody can read it again, and neither can the node's driver. */
   set_secret: {
     input: {
@@ -1866,7 +2268,11 @@ export interface Operations {
   /** The contents of a node. Also of a record, as the file it would be on disk, and of something its driver lists. */
   read: {
     input: {
-      /** The format to have it in, if its driver offers others. */
+      /**
+       * Another format to have it in, by the ending of a file. `md` is text with
+       * headings and lists, whatever the file is, and the best one to read for
+       * an AI. An error says so if there is none.
+       */
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in
@@ -1892,7 +2298,10 @@ export interface Operations {
        * last one to write wins.
        */
       base?: number | null | undefined;
-      /** The new contents, if they were uploaded before. */
+      /**
+       * The new contents, if they were uploaded before or are an older version
+       * of this.
+       */
       blob?: string | null | undefined;
       /** What to write. */
       ref: Target;
@@ -1978,7 +2387,11 @@ export interface Operations {
     input: {
       /** The action. */
       action: string;
-      /** Refuse if anything in the node changed after this revision. */
+      /**
+       * Refuse if anything in the node changed after this revision. An action
+       * that lets the node act for you needs it, so that you turn on what you
+       * have seen. There it is only about what the node goes by.
+       */
       base?: number | null | undefined;
       /** What the action asks for. */
       input?: { [name: string]: unknown } | undefined;
@@ -1988,6 +2401,18 @@ export interface Operations {
       ref: Target;
     };
     answer: Called;
+  };
+  /** Uses several actions of a node in one step: all of them, or none. It is one change in history, and one to take back. Each action finds what the ones before it did. For scripts, imports and AIs. */
+  call_all: {
+    input: {
+      /** Refuse if anything in the node changed after this revision. */
+      base?: number | null | undefined;
+      /** What to do, in this order. At most 1000. */
+      calls: OneCall[];
+      /** The node. */
+      ref: Target;
+    };
+    answer: CalledAll;
   };
   /** Saves changes to records that were made on a device, perhaps a while ago. They are merged field by field, and the later value stays. Records that are yours alone, such as how far you have read, need no more than Read. */
   merge: {
@@ -2019,6 +2444,53 @@ export interface Operations {
       ref: Target;
     };
     answer: Status;
+  };
+  /** Looks into a file that another service gave somebody, such as Google, Notion, Slack or Trello, and says what is in it, what would be made of it and what would be left out. Makes nothing yet. A large file is still being read when this answers. Then ask `imports` how far it is. If Google gave several, put all of them in one folder and give any of them. */
+  read_export: {
+    input: {
+      /** The file. */
+      ref: Target;
+    };
+    answer: Import;
+  };
+  /** The files from other services that you looked into or brought in, newest first, with how far each one is and what was left out. */
+  imports: {
+    input: {
+      /** Only this one. */
+      id?: string | null | undefined;
+    };
+    answer: Import[];
+  };
+  /** Makes what `read_export` said, in a folder. Also goes on with one that was stopped, and nothing is made twice. To take all of it back, put what is in `made` in the trash. */
+  run_import: {
+    input: {
+      /**
+       * Also bring in what was closed to others there, such as private
+       * conversations. It goes into a closed folder in your own folder, never
+       * where others can read it.
+       */
+      closed?: boolean | undefined;
+      /** The ID of the import, from `read_export`. */
+      id: string;
+      /**
+       * What to call it there. Left out, the name in the answer to
+       * `read_export`.
+       */
+      name?: string | null | undefined;
+      /** The folder to put it in. You need Write there. Not needed to go on. */
+      to?: Target | null | undefined;
+      /** The IDs of parts to leave out. */
+      without?: string[] | undefined;
+    };
+    answer: Import;
+  };
+  /** Stops an import. What was made so far stays, and `run_import` goes on. */
+  stop_import: {
+    input: {
+      /** The ID of the import. */
+      id: string;
+    };
+    answer: Import;
   };
   /** Who can open a node, what they may do, and where that comes from. */
   get_access: {
@@ -2063,6 +2535,31 @@ export interface Operations {
       ref: Target;
     };
     answer: Access;
+  };
+  /** Makes a link that shows a node, and what is in it, to anybody who has the link. They need no account, and can look and download. A folder in it with a list of its own stays closed. The answer has the secret part of the link, once: `/open/` and the key. */
+  make_link: {
+    input: {
+      /**
+       * A name to recognize it by. Admins of anything in the node read it. Left
+       * out, "A link".
+       */
+      name?: string | null | undefined;
+      /** The node. */
+      ref: Target;
+      /** When it ends by itself, in milliseconds since 1970. Left out, never. */
+      until?: number | null | undefined;
+    };
+    answer: Connected;
+  };
+  /** Ends a link, whoever made it. Which ones there are is in `get_access`. */
+  end_link: {
+    input: {
+      /** The ID of the link. */
+      id: string;
+      /** The node it leads to. */
+      ref: Target;
+    };
+    answer: Done;
   };
   /** Asks the Admins of something for access to it. However often this is used, they get one notice. */
   ask_access: {
@@ -2137,7 +2634,10 @@ export interface Operations {
       handle?: string | null | undefined;
       /** What people call them. */
       name?: string | null | undefined;
-      /** A picture, as an uploaded blob. */
+      /**
+       * A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+       * takes it away. Everybody here can read it, as the `blob` of the user.
+       */
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
@@ -2147,6 +2647,18 @@ export interface Operations {
        * last, as it does until one is chosen. An AI or a script cannot set it.
        */
       zone?: string | null | undefined;
+    };
+    answer: User;
+  };
+  /** Says what you are up to, for everybody here to see: a few words, an emoji, or both. With nothing, it is gone. */
+  set_status: {
+    input: {
+      /** One emoji. */
+      emoji?: string | undefined;
+      /** A few words, such as `On a boat`. */
+      text?: string | undefined;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
     };
     answer: User;
   };
@@ -2319,6 +2831,18 @@ export interface Operations {
     };
     answer: OpenedPage;
   };
+  /** In which folders a user or one of their connections opened things, and how often. Each folder counts with everything in it, most used first. */
+  opened_in: {
+    input: {
+      /** Only since this moment, in milliseconds since 1970. */
+      since?: number | null | undefined;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: OpenedIn[];
+  };
   /** What a node takes up, by label and by what is in it. */
   get_usage: {
     input: {
@@ -2423,6 +2947,11 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /**
+       * Only those with one of these as their `kind`, for an app that is about
+       * one thing.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only the ones you have not seen. */
@@ -2435,6 +2964,11 @@ export interface Operations {
     input: {
       /** Which ones. Left out, all of them. */
       ids?: string[] | null | undefined;
+      /**
+       * Only those with one of these as their `kind`. All others stay as they
+       * are.
+       */
+      kinds?: string[] | null | undefined;
     };
     answer: Done;
   };
@@ -2451,11 +2985,11 @@ export interface Operations {
     input: { [none: string]: never };
     answer: NoticeSettings;
   };
-  /** Sets when your devices stay quiet. Notices still arrive, without a sound. */
+  /** Sets when your devices stay quiet. Notices still arrive, and say that they should make no sound. Others see that you are quiet now, and not when you will be. This sets both, so send the one that is to stay as well. */
   set_quiet: {
     input: {
-      /** The same hours every day, or null for none. */
-      hours?: QuietHours | null | undefined;
+      /** Every week at these times, in your time zone, or null for none. */
+      hours?: QuietHours[] | null | undefined;
       /** Quiet from now until this time, in milliseconds since 1970. */
       until?: number | null | undefined;
     };
@@ -2470,6 +3004,27 @@ export interface Operations {
       tell?: Tell | null | undefined;
     };
     answer: NoticeSettings;
+  };
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  get_choices: {
+    input: { [none: string]: never };
+    answer: Choices;
+  };
+  /** Chooses something for yourself. Every name is a choice of its own, and the ones you leave out stay as they are. */
+  set_choices: {
+    input: {
+      /**
+       * How long ago you chose this, in milliseconds, if it had to wait for a
+       * connection. What was chosen after that on another device stays.
+       */
+      ago?: number | null | undefined;
+      /**
+       * The new values, by name. Null takes a choice back. A name is made of
+       * lowercase letters, digits and `-_./`, such as `open/json`.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
   };
   /** Who is looking at a node right now. */
   here: {
@@ -2521,6 +3076,8 @@ export interface Operations {
   /** Joins the call at a node, or starts one. Sound and pictures go from browser to browser, and this is how they learn of each other. Say it again every few seconds with the `id` of the call, or you are out of it. */
   join_call: {
     input: {
+      /** Who started the call you are in, by ID. */
+      by?: NodeId | null | undefined;
       /** Whether others can see you. */
       camera?: boolean | undefined;
       /** The call you are in already. Left out, whichever goes on there now. */
@@ -2535,8 +3092,8 @@ export interface Operations {
       /** Whether others can see your screen. */
       sharing?: boolean | undefined;
       /**
-       * When the call you are in started, in milliseconds since 1970. With it a
-       * call goes on after the server was started again.
+       * When the call you are in started, in milliseconds since 1970. With this
+       * and `by` a call goes on after the server was started again.
        */
       since?: number | null | undefined;
       /** Whether others can hear you. */
@@ -2565,6 +3122,52 @@ export interface Operations {
       to: string;
       /** What it says. */
       values?: { [name: string]: unknown } | undefined;
+    };
+    answer: Done;
+  };
+  /** Makes a code that lets a program join and stand for a node, such as the one on a computer: `nbk worker join <address> <code>`. It works once and for fifteen minutes. If another program stood for the node, that one is out as soon as the new one is in. */
+  join_code: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: CodeToJoin;
+  };
+  /** The programs that stand for nodes you can open, and whether each is there right now. Where you have Write, also who is using it for what. */
+  programs: {
+    input: {
+      /** Only this one. */
+      ref?: Target | null | undefined;
+    };
+    answer: Program[];
+  };
+  /** Forgets the program that stands for a node, and hangs up on it. It has to join again with a new code. */
+  cut_off: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** Who used the program of a node and for what, newest first. Also what goes on right now. This is for whoever may use it, and not for everybody who sees that it is there. */
+  uses: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node. */
+      ref: Target;
+    };
+    answer: UseOfPage;
+  };
+  /** Ends something that somebody is doing with a program, such as a terminal that is still open. Whoever does it can always end it themselves. */
+  end_use: {
+    input: {
+      /** Which use, from `programs`. */
+      id: string;
+      /** The node. */
+      ref: Target;
     };
     answer: Done;
   };
@@ -2611,6 +3214,8 @@ export const OPERATIONS = {
   set_settings: { does: 'changes', body: 'none' },
   set_quota: { does: 'changes', body: 'none' },
   allow_servers: { does: 'changes', body: 'none' },
+  get_backups: { does: 'looks', body: 'none' },
+  backup_now: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },
@@ -2621,12 +3226,19 @@ export const OPERATIONS = {
   record_changes: { does: 'looks', body: 'none' },
   tally: { does: 'looks', body: 'none' },
   call: { does: 'changes', body: 'none' },
+  call_all: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },
   get_status: { does: 'looks', body: 'none' },
+  read_export: { does: 'changes', body: 'none' },
+  imports: { does: 'looks', body: 'none' },
+  run_import: { does: 'changes', body: 'none' },
+  stop_import: { does: 'changes', body: 'none' },
   get_access: { does: 'looks', body: 'none' },
   share: { does: 'changes', body: 'none' },
   unshare: { does: 'changes', body: 'none' },
   limit: { does: 'changes', body: 'none' },
+  make_link: { does: 'changes', body: 'none' },
+  end_link: { does: 'changes', body: 'none' },
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
@@ -2634,6 +3246,7 @@ export const OPERATIONS = {
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
   set_user: { does: 'changes', body: 'none' },
+  set_status: { does: 'changes', body: 'none' },
   invite: { does: 'changes', body: 'none' },
   turn_user: { does: 'changes', body: 'none' },
   remove_user: { does: 'changes', body: 'none' },
@@ -2646,6 +3259,7 @@ export const OPERATIONS = {
   activity: { does: 'looks', body: 'none' },
   opened: { does: 'looks', body: 'none' },
   opened_by: { does: 'looks', body: 'none' },
+  opened_in: { does: 'looks', body: 'none' },
   get_usage: { does: 'looks', body: 'none' },
   changes: { does: 'looks', body: 'none' },
   comments: { does: 'looks', body: 'none' },
@@ -2659,6 +3273,8 @@ export const OPERATIONS = {
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },
+  get_choices: { does: 'looks', body: 'none' },
+  set_choices: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
@@ -2667,5 +3283,10 @@ export const OPERATIONS = {
   join_call: { does: 'changes', body: 'none' },
   leave_call: { does: 'changes', body: 'none' },
   signal_call: { does: 'changes', body: 'none' },
+  join_code: { does: 'changes', body: 'none' },
+  programs: { does: 'looks', body: 'none' },
+  cut_off: { does: 'changes', body: 'none' },
+  uses: { does: 'looks', body: 'none' },
+  end_use: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

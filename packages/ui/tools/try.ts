@@ -87,7 +87,8 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
     let said: string | void = undefined;
     try {
       const page = await site.open(check.at, check.on, wrong);
-      page.setDefaultTimeout(6000);
+      // Our builder does many jobs at once, and slow is not broken there.
+      page.setDefaultTimeout(process.env['CI'] ? 30_000 : 6000);
       said = await check.run(page);
       await page.context().close();
     } catch (e) {

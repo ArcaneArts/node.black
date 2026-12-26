@@ -10,6 +10,8 @@
 
 mod content;
 mod cx;
+mod elsewhere;
+mod errand;
 mod error;
 mod manifest;
 mod outcome;
@@ -21,6 +23,8 @@ pub mod shapes;
 pub use async_trait::async_trait;
 pub use content::*;
 pub use cx::*;
+pub use elsewhere::*;
+pub use errand::*;
 pub use error::*;
 pub use manifest::*;
 pub use outcome::*;
@@ -105,8 +109,9 @@ pub trait Driver: Send + Sync + 'static {
     /// Undo asks too, with nobody as the caller. So a rule about who may do
     /// something should let nobody through, and a rule about what is valid
     /// should not. Before that, it asks as whoever takes the change back, and
-    /// [`Error::NoAccess`] means that they may not. An Admin of the node may take
-    /// back anything.
+    /// [`Error::NoAccess`] means that they may not. Any other error means that it
+    /// is not valid, and does not stop them. So ask first whose it is, and then
+    /// whether it is valid. An Admin of the node may take back anything.
     async fn check(&self, _cx: &Cx, _edits: &[Edit]) -> Result<()> {
         Ok(())
     }
@@ -168,6 +173,15 @@ pub trait Driver: Send + Sync + 'static {
         Err(Error::not_found(at))
     }
 
+    /// The same from a byte on, for whoever wants a part of something large, such
+    /// as the end of a film in an archive. [`Body::bytes`] still is how long all of
+    /// it is. Without this it is read from the start, up to there.
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        let mut body = self.read(cx, at).await?;
+        body.skip(from).await?;
+        Ok(body)
+    }
+
     /// What happened to something this driver lists, the last first. Starts after
     /// the one with the ID in `after`, and gives at most `limit`, so a page after
     /// the last one is empty.
@@ -210,6 +224,12 @@ pub trait Driver: Send + Sync + 'static {
         Ok(Outcome::default())
     }
 
+    /// For a kind that is a folder [on another server](Kind::elsewhere): the way to
+    /// what is over there.
+    fn elsewhere(&self) -> Option<&dyn Elsewhere> {
+        None
+    }
+
     /// Turn a record into the file that stands for it on disk.
     async fn export(&self, _cx: &Cx, _record: &Record) -> Result<File> {
         Err(Error::unsupported("export"))
@@ -224,6 +244,15 @@ pub trait Driver: Send + Sync + 'static {
     /// The text worth finding in one item. The core decides when to ask, and
     /// uses the same answer for search now and embeddings later.
     async fn scrape(&self, _cx: &Cx, _item: &Item) -> Result<Vec<Piece>> {
+        Ok(Vec::new())
+    }
+
+    /// The paths of files this driver lists that are worth finding by name, such
+    /// as those on the main branch of a repository. All of them at once, so leave
+    /// some out if there are very many. Asked again when something in the node
+    /// changed: look at the records that say whether these did, and it is only
+    /// asked again when one of those does.
+    async fn names(&self, _cx: &Cx) -> Result<Vec<String>> {
         Ok(Vec::new())
     }
 

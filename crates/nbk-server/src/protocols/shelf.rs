@@ -28,14 +28,13 @@ fn told(e: nbk_core::Error) -> Error {
         Core::Conflict { what, .. } => Error::Conflict { what },
         Core::Unsupported { what } => Error::Unsupported { what },
         Core::Unavailable { what } => Error::Unavailable { what },
+        Core::Prove => Error::Prove,
         e @ (Core::Refused { .. } | Core::Taken { .. }) => Error::bad_input("name", e.to_string()),
         // Asking again later may work, once somebody made room.
         e @ Core::Full { .. } => Error::Unavailable {
             what: e.to_string(),
         },
-        e @ (Core::SignedOut | Core::CutOff | Core::Prove | Core::Broken { .. }) => {
-            Error::broken(e.to_string())
-        }
+        e @ (Core::SignedOut | Core::CutOff | Core::Broken { .. }) => Error::broken(e.to_string()),
     }
 }
 
@@ -131,6 +130,7 @@ impl dav::Shelf for Shelf<'_> {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         Ok(self.run(create).await?.entry.r#ref.node.to_string())
     }

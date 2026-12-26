@@ -35,6 +35,7 @@ fn main() -> Done<()> {
             also: vec![],
             said: vec![],
             tell: vec![],
+            dated: None,
         })?;
     }
 
@@ -105,6 +106,7 @@ fn main() -> Done<()> {
             tell: vec![],
             only_for: None,
             undo: nbk_driver::Undo::Automatic,
+            needs: None,
         })?;
     }
     println!("{count} messages saved in {:?}", start.elapsed());

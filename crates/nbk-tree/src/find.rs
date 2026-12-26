@@ -1,9 +1,10 @@
 //! From what a caller names to the node they mean.
 
 use crate::Inner;
+use crate::drivers::Work;
 use crate::people::Me;
 use crate::place::Place;
-use nbk_core::{Error, Level, Part, Ref, Result, Target, TreePath};
+use nbk_core::{Error, Level, NodeId, Part, Ref, Result, Target, TreePath};
 use nbk_store::Entry;
 use std::sync::Arc;
 
@@ -71,7 +72,8 @@ impl Inner {
     pub fn find(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
         let mut found = match target {
             Target::Ref(at) => self.by_ref(me, at)?,
-            Target::Path(path) => self.walk(me, path)?,
+            // On its own, because this is asked before anything a driver does.
+            Target::Path(path) => self.walk(me, path, &Work::new())?,
         };
         if follow {
             found = self.follow(me, found)?;
@@ -94,6 +96,17 @@ impl Inner {
         }
     }
 
+    /// Every link on the way to where something leads, itself included.
+    pub fn links_from(&self, me: &Me, target: &Target) -> Result<Vec<NodeId>> {
+        let mut out = Vec::new();
+        let mut found = self.find_open(me, target, false)?;
+        while let Some(link) = found.place.link.clone().filter(|_| out.len() < LINKS) {
+            out.push(found.place.id.clone());
+            found = self.by_ref(me, &link)?;
+        }
+        Ok(out)
+    }
+
     fn by_ref(&self, me: &Me, at: &Ref) -> Result<Found> {
         let (place, entry) = self.place(&at.node)?;
         Ok(Found {
@@ -111,8 +124,20 @@ impl Inner {
             let Some(link) = &found.place.link else {
                 return Ok(found);
             };
-            if found.level.is_none() {
+            let given = me.links.as_ref();
+            let given = given.map(|links| links.contains(&found.place.id));
+            // One that is not there for them leads nowhere, such as one that somebody
+            // threw out. A node that acts for somebody may not see one it was given.
+            let there =
+                me.sees(&found.place) || given == Some(true) && found.place.in_trash().is_none();
+            if !there {
                 return Ok(found);
+            }
+            if given == Some(false) {
+                // Somebody put it there who may have less where it leads.
+                let why = "this is a link, and a node that acts for somebody follows only \
+                           those it was given";
+                return Err(Error::refused(why));
             }
             let further = found.part.take();
             found = self.by_ref(me, link)?;
@@ -121,9 +146,14 @@ impl Inner {
         Err(Error::refused("these links lead to each other"))
     }
 
-    fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
-        let top = self.top()?;
-        let mut at = self.by_ref(me, &top.id.clone().into())?;
+    fn walk(&self, me: &Me, path: &TreePath, work: &Work) -> Result<Found> {
+        // For somebody who only has a link, what it leads to is the top. They have
+        // no use for a real path, and it would tell what is above.
+        let top = match me.link() {
+            Some(to) => to.clone(),
+            None => self.top()?.id.clone(),
+        };
+        let mut at = self.by_ref(me, &top.into())?;
         let mut names = path.names().iter();
         while let Some(name) = names.next() {
             at = self.follow(me, at)?;
@@ -136,17 +166,28 @@ impl Inner {
                 at.part = Some(Part::Path(rest.join("/")));
                 return Ok(at);
             }
-            at = match self.child(&at.place.id, name)? {
+            let child = match self.child(&at.place.id, name)? {
+                Some(child) => Some(child),
+                None => self.look_up(me, &at, name, work)?,
+            };
+            let child = match child {
+                None => None,
                 Some(entry) => {
                     let place = self.place_of(&entry)?;
                     let level = me.level(&place);
-                    Found {
+                    // Somebody with a link does not hear that something is closed. They
+                    // could guess its name.
+                    let told = level.is_some() || !me.is_link();
+                    told.then_some(Found {
                         place,
                         entry,
                         part: None,
                         level,
-                    }
+                    })
                 }
+            };
+            at = match child {
+                Some(found) => found,
                 // In a folder they cannot open, they are told the same whether or
                 // not there is something.
                 None if at.level.is_none() => {
