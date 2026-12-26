@@ -8,15 +8,20 @@
 
 use nbk_link::words::what;
 use nbk_worker::jobs::{Jobs, serve_if_asked};
-use nbk_worker::{Home, Say, Worker, join, terminal};
+use nbk_worker::{Home, Say, Worker, desktop, join, terminal};
 use std::path::Path;
 use std::sync::Arc;
 
-#[tokio::main]
-async fn main() -> Result<(), String> {
+fn main() -> Result<(), String> {
     // This program starts itself again to keep a job, and that comes first.
     serve_if_asked();
     terminal::serve_if_asked();
+    desktop::serve_if_asked();
+    stay()
+}
+
+#[tokio::main]
+async fn stay() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let say: Say = Arc::new(|text| println!("{text}"));
     let folder = args.first().ok_or("which folder?")?;
@@ -26,14 +31,11 @@ async fn main() -> Result<(), String> {
     }
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let terminals = terminal::Terminals::open(&home, program.clone())?;
-    let jobs = Jobs::open(&home, program, say.clone()).await?;
+    let jobs = Jobs::open(&home, program.clone(), say.clone()).await?;
     let worker = Worker::open(&home, say)?
         .giving(what::JOBS, Arc::new(jobs))
         .giving(what::TERMINAL, Arc::new(terminals))
         .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()))
-        .giving(
-            what::DESKTOP,
-            Arc::new(nbk_worker::desktop::Desktop::default()),
-        );
+        .giving(what::DESKTOP, Arc::new(desktop::Desktop::open(program)));
     worker.run().await
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import type { ProgramHears } from '../../client/src/wire.ts';
-import { keyFor, pastes, steps } from '../src/keys.ts';
+import { keyFor, made, pastes, steps } from '../src/keys.ts';
 import { dotAt, follow, inside, whole, zoom } from '../src/place.ts';
 import { type Picture, Session } from '../src/session.ts';
 
@@ -15,6 +15,12 @@ test('Command and Control are what somebody means', () => {
   assert.equal(keyFor(key('Control'), false, 'windows'), 'Control');
   assert.equal(keyFor(key('å', { altKey: true, code: 'KeyA' }), true, 'linux'), 'a');
   assert.equal(keyFor(key('Dead'), true, 'linux'), undefined);
+  // @ on a German keyboard: Option and L on a Mac, AltGr and Q elsewhere.
+  assert.equal(made(key('@', { altKey: true, code: 'KeyL' }), false, true), '@');
+  assert.equal(made(key('å', { altKey: true, code: 'KeyA' }), false, true), undefined);
+  assert.equal(made(key('@', { altKey: true, ctrlKey: true, code: 'KeyQ' }), true, false), '@');
+  assert.equal(made(key('q', { altKey: true, ctrlKey: true, code: 'KeyQ' }), false, false), undefined);
+  assert.equal(made(key('AltGraph', { altKey: true, ctrlKey: true }), true, false), undefined);
   assert.ok(pastes(key('v', { metaKey: true }), true) && !pastes(key('v', { ctrlKey: true }), true));
 });
 

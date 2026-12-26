@@ -66,6 +66,19 @@ try {
     await sam.keyboard.press('Backspace');
     await sam.keyboard.type('7, gr');
     await same(sam, sam);
+    // An @ the way a German Mac has it. With Alt held over there it would be a command.
+    const before = await dots(sam);
+    await box.evaluate((it) => {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      const press = (type: string, key: string, code: string) => it.dispatchEvent(new KeyboardEvent(type, { key, code, altKey: true, bubbles: true, cancelable: true }));
+      press('keydown', 'Alt', 'AltLeft');
+      press('keydown', '@', 'KeyL');
+      press('keyup', '@', 'KeyL');
+      press('keyup', 'Alt', 'AltLeft');
+    });
+    await sam.waitForTimeout(300);
+    await same(sam, sam);
+    sure((await dots(sam)) !== before, 'it was not typed');
   });
   await step('the wheel scrolls it', sam, async () => {
     const before = await dots(sam);

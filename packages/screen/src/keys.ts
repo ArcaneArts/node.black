@@ -17,6 +17,15 @@ export function keyFor({ key, code, altKey }: Pressed, hereIsMac: boolean, syste
   return key;
 }
 
+/** A sign that takes one more key to make, such as @ on a German keyboard: AltGr, or
+ * Option on a Mac. It is typed as what it is. With that key held it would be a command. */
+export function made({ key, altKey, metaKey, ctrlKey }: Pressed, altGraph: boolean, hereIsMac: boolean): string | undefined {
+  if ([...key].length !== 1) return undefined;
+  if (!hereIsMac) return altGraph ? key : undefined;
+  // Option and a letter is a command more often than the å it gives. These are not.
+  return altKey && !metaKey && !ctrlKey && /^[!-/:-@[-`{-~]$/.test(key) ? key : undefined;
+}
+
 /** Whether this is what somebody presses to paste. The browser gives the text only
  * in answer to it. */
 export const pastes = ({ key, metaKey, ctrlKey, altKey }: Pressed, hereIsMac: boolean): boolean =>

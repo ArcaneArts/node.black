@@ -5,7 +5,7 @@ import { after, type Holding, KeyRow, NOTHING_HELD, type Special } from '@node-b
 import { type RefObject, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
 import { drawsOn } from './draw.ts';
 import { faster, fingers } from './fingers.ts';
-import { keyFor, pastes, steps } from './keys.ts';
+import { keyFor, made, pastes, steps } from './keys.ts';
 import { dotAt, follow, inside, type Look, whole, zoom } from './place.ts';
 import { LONGEST_COPY, type Session, type Shape } from './session.ts';
 import './screen.css';
@@ -198,6 +198,15 @@ export function ScreenView({ session, label, handle }: ScreenViewProps) {
     // A keyboard.
     const key = (e: KeyboardEvent, down: boolean) => {
       if (!control() || !session.about) return;
+      const sign = made(e, e.getModifierState('AltGraph'), mac);
+      if (sign !== undefined) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!down) return;
+        session.tell({ release: {} });
+        session.tell({ text: sign });
+        return;
+      }
       // The browser says what is pasted, and only if it hears of the key.
       if (pastes(e, mac)) return;
       const it = keyFor(e, mac, session.about.system);
