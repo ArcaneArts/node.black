@@ -410,6 +410,35 @@ fn several_folders_run_at_once_and_one_only_once() {
     assert!(said.contains("in step already"), "{said}");
 }
 
+/// None of them finds the folder on the server, so each makes it. It is one folder in
+/// the end, and nobody gives up.
+#[test]
+fn computers_that_start_at_the_same_moment_share_one_folder() {
+    let server = Server::start();
+    let names = ["Sam's Mac", "Sam's PC", "Sam's laptop", "Sam's old Mac"];
+    let mut all = names.map(|name| Computer::new(name, &server));
+    for (n, one) in all.iter().enumerate() {
+        one.write(&format!("{n}.md"), format!("from {}", one.name));
+        one.write("docs/same.md", "the same");
+    }
+    for one in &mut all {
+        one.start(&server);
+    }
+    let has_all = |one: &Computer| one.all().len() == names.len() + 1;
+    wait_until("everybody has everything", || {
+        all.iter_mut().all(Computer::runs) && all.iter().all(has_all)
+    });
+    for (n, name) in names.iter().enumerate() {
+        let file = format!("{n}.md");
+        let said = format!("from {name}").into_bytes();
+        assert!(all.iter().all(|one| one.all()[&file] == said), "{file}");
+    }
+    let top = server.ok("/v1/list", json!({ "ref": "/" }));
+    let top = top["items"].as_array().unwrap().iter();
+    let named = top.filter(|it| it["name"].as_str().unwrap().starts_with("Work"));
+    assert_eq!(named.count(), 1);
+}
+
 /// The way of one computer to the server, which counts what comes over it.
 struct Counted {
     address: String,
