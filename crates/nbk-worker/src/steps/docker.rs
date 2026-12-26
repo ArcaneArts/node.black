@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 const HEALTHY: Duration = Duration::from_secs(300);
 /// The most that is taken of what a container says, in bytes. The programs in there
 /// belong to whoever wrote the job, and this computer has only so much memory.
-const MOST_SAID: u64 = 64 << 20;
+const MOST_SAID: u64 = 32 << 20;
 const MOST_COMPLAINED: u64 = 64 << 10;
 /// What nothing in a container can do: become more than it started as.
 pub(super) const SAFE: [&str; 4] = [

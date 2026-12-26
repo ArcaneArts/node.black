@@ -154,9 +154,7 @@ fn records() -> Vec<RecordDef> {
                 many("reviewers", "Reviewers", Holds::User),
                 many("labels", "Labels", Holds::Text),
                 FieldDef::new("opened", "Opened", Holds::Time).indexed(),
-                FieldDef::new("changed", "Changed", Holds::Time)
-                    .indexed()
-                    .keeps_count(),
+                FieldDef::new("changed", "Changed", Holds::Time).indexed(),
                 // Workflows that this starts run for them.
                 FieldDef::new("touched", "Changed by", Holds::User).keeps_count(),
                 FieldDef::new("ended", "Ended", Holds::Time),

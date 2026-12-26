@@ -3,6 +3,7 @@
 
 use super::*;
 use nbk_driver::Body;
+use nbk_repository::git;
 use tokio::io::AsyncWriteExt;
 
 /// What a push sends that moves one branch to a commit that is there already.
@@ -159,7 +160,11 @@ async fn undo_does_not_make_a_failed_check_go_away() {
         json!({ "ref": format!("/code/{path}"), "action": "write_file", "input": { "text": text } })
     };
     place
-        .ok(&place.dana, "call", write("dana", "main/.github/workflows/ci.yml", ci))
+        .ok(
+            &place.dana,
+            "call",
+            write("dana", "main/.github/workflows/ci.yml", ci),
+        )
         .await;
     place
         .call(&place.dana, "set_runs", json!({ "on": true }))
@@ -171,7 +176,9 @@ async fn undo_does_not_make_a_failed_check_go_away() {
         .call(&sam, "make_branch", json!({ "name": "fix" }))
         .await
         .unwrap();
-    place.ok(&sam, "call", write("sam", "fix/broken.txt", "x")).await;
+    place
+        .ok(&sam, "call", write("sam", "fix/broken.txt", "x"))
+        .await;
     let asked = soon("a job", async || {
         let all = place.tree.jobs_asked().await.unwrap();
         all.into_iter().rev().find(|one| !one.job.stop)
@@ -205,9 +212,16 @@ async fn undo_does_not_make_a_failed_check_go_away() {
 
     let since = json!({ "since": 0 });
     let undone = place.run(&sam, "undo_since", since).await;
-    let numbers: Vec<_> = place.history().await.iter().map(|(n, ..)| n.clone()).collect();
+    let numbers: Vec<_> = place
+        .history()
+        .await
+        .iter()
+        .map(|(n, ..)| n.clone())
+        .collect();
     for number in numbers {
-        let _ = place.run(&sam, "undo", json!({ "changes": [number] })).await;
+        let _ = place
+            .run(&sam, "undo", json!({ "changes": [number] }))
+            .await;
     }
     let said = json!({ "commit": "fix", "name": "test", "state": "passed" });
     let reported = place.call(&sam, "report_check", said).await;
@@ -217,4 +231,71 @@ async fn undo_does_not_make_a_failed_check_go_away() {
         failed,
         "the check is gone: {checks:?}, {reported:?}, {undone:?}"
     );
+}
+
+/// On a Mac and on Windows, `MAIN` and `main` are one file, and Git keeps each branch in
+/// one. Main is protected, and Sam has Write.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_protected_branch_does_not_move_under_another_spelling() {
+    let place = Place::new().await;
+    let sam = place.person("Sam", Some("write")).await;
+    let first = place.main().await;
+    let rule = json!({ "branches": "main", "through_pull": true, "checks": ["test"] });
+    place.call(&place.dana, "add_rule", rule).await.unwrap();
+    place
+        .call(&sam, "make_branch", json!({ "name": "evil" }))
+        .await
+        .unwrap();
+    let write = json!({ "ref": "/code/evil/x", "action": "write_file", "input": { "text": "x" } });
+    place.ok(&sam, "call", write).await;
+    let repo = place.repo().await;
+    let evil = repo.branch("evil").unwrap().unwrap().to_string();
+    let mut wrong = Vec::new();
+    for packed in [false, true] {
+        if packed {
+            let disk = place.disk().await;
+            let mut git = std::process::Command::new("git");
+            let done = git.args(["pack-refs", "--all"]).current_dir(disk).output();
+            assert!(done.unwrap().status.success());
+        }
+        for name in [
+            "MAIN",
+            "Main",
+            "ma\u{131}n",
+            "main/",
+            "./main",
+            "x/../main",
+            "MAIN.",
+            "main ",
+        ] {
+            for old in [None, Some(&*first)] {
+                let push = small_push(&format!("refs/heads/{name}"), old, &evil);
+                let said = slow_push(&place, &sam, push, async || {}).await;
+                let now = place.repo().await.branch("main").unwrap().unwrap();
+                if now.to_string() != first {
+                    wrong.push(format!("{name:?} packed {packed}, {old:?}: {said:?}"));
+                    let back =
+                        git::RefChange::branch("main", Some(now), Some(first.parse().unwrap()));
+                    let _ = place.repo().await.change(&[back], "the test");
+                }
+            }
+        }
+        for (action, input) in [
+            ("make_branch", json!({ "name": "MAIN", "from": "evil" })),
+            ("rename_branch", json!({ "name": "evil", "to": "MAIN" })),
+            ("remove_branch", json!({ "name": "MAIN" })),
+            (
+                "write_files",
+                json!({ "branch": "MAIN", "files": [{ "path": "y", "text": "y" }] }),
+            ),
+        ] {
+            let said = place.call(&sam, action, input).await;
+            let now = place.repo().await.branch("main").unwrap();
+            if now.is_none_or(|now| now.to_string() != first) {
+                wrong.push(format!("{action} packed {packed}: {said:?}"));
+                break;
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "main moved:\n{}", wrong.join("\n"));
 }

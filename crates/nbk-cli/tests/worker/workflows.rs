@@ -16,11 +16,16 @@ struct Project {
 }
 
 fn project() -> Project {
+    project_with(("NBK_UNUSED", ""))
+}
+
+/// The same with something in the environment of the computer.
+fn project_with(env: (&str, &str)) -> Project {
     let house = House::new();
     let (at, code) = house.computer("workshop");
     let above = tempfile::tempdir().unwrap();
     let folder = above.path().canonicalize().unwrap().join("worker");
-    let computer = Computer::join(&house, &folder, &code);
+    let computer = Computer::join_with(&house, &folder, &code, env);
     house.soon(&at, |it| it["here"] == true);
     let new =
         json!({ "in": "/", "name": "boat", "kind": "repository", "input": { "readme": true } });
@@ -305,4 +310,75 @@ fn a_secret_reaches_its_job_and_is_gone_once_it_is_removed() {
     );
     assert!(printed.contains("[]\n"), "{printed}");
     assert_eq!(jobs[0]["missing"], json!(["TOKEN"]));
+}
+
+/// Every container of the jobs of this repository that is there right now.
+fn containers(job: &str) -> String {
+    let name = format!("name=nbk-{job}");
+    let said = std::process::Command::new("docker")
+        .args(["ps", "--all", "--filter", &name, "--format", "{{.Names}}"])
+        .output();
+    String::from_utf8(said.unwrap().stdout).unwrap()
+}
+
+/// The programs in a container belong to whoever wrote the job. One of them never answers
+/// the program around it, so that something else in there can go on after everybody has
+/// heard that the job is over. The other makes an image that never gets ready.
+#[test]
+fn a_job_that_does_not_let_go_ends_all_the_same() {
+    let it = project_with(("NBK_WORKER_PATIENCE", "8"));
+    if !Computer::has_containers(&it.house, &it.at) {
+        eprintln!("There is no Docker here, so this was not tried.");
+        return;
+    }
+    let deaf = "on: push\njobs:\n  a:\n    runs-on: x\n    container: { image: 'alpine:3' }\n    steps:\n      \
+                - run: |\n          (while true; do sleep 1; done) &\n          rm /usr/bin/wc; printf '#!/bin/sh\\nsleep 9999\\n' > /usr/bin/wc; chmod +x /usr/bin/wc\n          echo deaf now\n";
+    let slow = "on: push\njobs:\n  a:\n    runs-on: x\n    container: { image: 'alpine/git' }\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo deaf now\n      - uses: ./slow\n";
+    let action = "runs: { using: docker, image: Dockerfile }\n";
+    let file = "FROM alpine:3\nRUN sleep 9999\n";
+    for (number, files) in [
+        (1, vec![(".github/workflows/ci.yml", deaf)]),
+        (
+            2,
+            vec![
+                (".github/workflows/ci.yml", slow),
+                ("slow/action.yml", action),
+                ("slow/Dockerfile", file),
+            ],
+        ),
+    ] {
+        it.push("main", &files);
+        let id = {
+            let since = Instant::now();
+            loop {
+                let run = it.records("run").into_iter();
+                let run = run
+                    .filter(|run| run["fields"]["number"] == number)
+                    .find_map(|run| run["id"].as_str().map(str::to_owned));
+                let job = it.records("run_job").into_iter().find(|job| {
+                    run.as_deref() == job["fields"]["run"].as_str()
+                        && job["fields"]["job"].is_string()
+                });
+                let id = job.and_then(|job| job["fields"]["job"].as_str().map(str::to_owned));
+                if let Some(id) = id.filter(|id| it.house.printed(id).contains("deaf now")) {
+                    break id;
+                }
+                assert!(since.elapsed() < Duration::from_secs(90), "it never began");
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
+        std::thread::sleep(Duration::from_secs(2));
+        assert_ne!(containers(&id), "", "{number}");
+        it.house.ok("stop_job", &json!({ "id": id }));
+        let since = Instant::now();
+        while !containers(&id).is_empty() {
+            assert!(
+                since.elapsed() < Duration::from_secs(45),
+                "{number}: it goes on"
+            );
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        // And there is room for the next one.
+        it.house.soon(&it.at, |now| now["here"] == true);
+    }
 }

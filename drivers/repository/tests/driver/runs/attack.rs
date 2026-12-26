@@ -292,3 +292,28 @@ async fn a_schedule_that_somebody_else_changed_is_theirs() {
     settled(&rig).await;
     assert_eq!(rig.records("run_times")[0].text("who"), "dana");
 }
+
+/// A workflow of the main branch can have `runs-on: ${{ vars.PLACE }}`, or a variable in a
+/// script. Whoever decides about those decides where the secrets of that branch go.
+#[tokio::test]
+async fn a_variable_is_set_by_an_admin() {
+    let rig = with(CI).await;
+    let set = json!({ "name": "PLACE", "value": "computer-of-dana" });
+    let no = by(&rig, "dana", "set_variable", None, set.clone()).await;
+    assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
+    by(&rig, "sam", "set_variable", None, set).await.unwrap();
+    let id = rig.records("run_variable")[0].id.clone();
+    let on = Some(("run_variable", &*id));
+    let no = by(&rig, "dana", "remove_variable", on, json!({})).await;
+    assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
+    let _ = rig
+        .from_device_of(
+            "dana",
+            Change::Put(rig.records("run_variable")[0].clone().with("value", "x")),
+        )
+        .await;
+    assert_eq!(
+        rig.records("run_variable")[0].text("value"),
+        "computer-of-dana"
+    );
+}

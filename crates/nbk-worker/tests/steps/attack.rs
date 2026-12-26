@@ -201,31 +201,25 @@ fn a_container_gets_nothing_of_the_owner() {
     if !has_docker() {
         return;
     }
+    // The server refuses these as well, and is not believed.
+    let given = |options: &str, name: &str| nbk_workflow::read::Container {
+        image: "alpine:3".into(),
+        options: options.into(),
+        env: vec![(name.into(), "x".into())],
+        ..Default::default()
+    };
     for (what, container) in [
-        (
-            "an option",
-            "{ image: 'alpine:3', options: '--env OWNERS_TOKEN' }",
-        ),
-        (
-            "a short one",
-            "{ image: 'alpine:3', options: '-e OWNERS_TOKEN' }",
-        ),
-        (
-            "a name",
-            "{ image: 'alpine:3', env: { \"A\\nOWNERS_TOKEN\\nB\": x } }",
-        ),
+        ("an option", given("--env OWNERS_TOKEN", "A")),
+        ("a short one", given("-e OWNERS_TOKEN", "A")),
+        ("a name", given("", "A\nOWNERS_TOKEN\nB")),
     ] {
-        let mut job = contained(
-            &format!("    container: {container}\n"),
-            "      - run: env\n",
-        );
+        let mut job = contained(ALPINE, "      - run: env\n");
+        job.script.container = Some(container);
         job.around = vec![("OWNERS_TOKEN", "belongs-to-the-owner")];
         let went = job.runs_until(None, true);
-        assert!(
-            !went.printed.contains("belongs-to"),
-            "{what}: {}",
-            went.printed
-        );
+        let all = all_of(&went);
+        assert!(!all.contains("belongs-to"), "{what}: {all}");
+        assert!(went.code.is_none(), "{what} was taken: {all}");
         assert_eq!(left_of(&job), "", "{what}");
     }
 }
@@ -341,4 +335,62 @@ fn a_service_gets_no_more_than_the_job() {
             "{line}"
         );
     }
+}
+
+/// Started by root, the worker runs steps as nobody. Root writes in the folder of the job
+/// all the same, and gives nobody what it makes there. None of that may be something else.
+#[cfg(target_os = "linux")]
+#[test]
+fn root_gives_nothing_of_its_own_away() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let is_root = std::fs::metadata("/proc/self").unwrap().uid() == 0;
+    if !is_root {
+        eprintln!("This is not root, so nothing of it was tried.");
+        return;
+    }
+    let home = Home::new();
+    let of_root = tempfile::tempdir().unwrap();
+    let place = of_root.path().display().to_string();
+    std::fs::create_dir(of_root.path().join("c0")).unwrap();
+    let steps = format!(
+        "      - run: |\n          id -u; ./id -u; cat {key} 2>&1 || true\n          \
+         mv ../../_temp ../../x; ln -s {place} ../../_temp\n          \
+         rm -rf ../../_actions; ln -s {place} ../../_actions\n      \
+         - run: echo two\n      - uses: a/mix@v1\n",
+        key = home.path().join("key").display()
+    );
+    let mix = "runs: { using: composite, steps: [{ shell: bash, run: echo mixed }] }";
+    let mut job = Job::new(&steps).with("a/mix@v1", &[("action.yml", mix)]);
+    job.hide = Some(home.path());
+    job.user = Some((65534, 65534));
+    // What a container of the same job could have left: a program that makes whoever
+    // starts it root.
+    let work = job.work().join("boat/boat");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::copy("/usr/bin/id", work.join("id")).unwrap();
+    let all = std::fs::Permissions::from_mode;
+    for folder in [
+        job.folder.path(),
+        &job.work(),
+        &job.work().join("boat"),
+        &work,
+    ] {
+        std::os::unix::fs::chown(folder, Some(65534), Some(65534)).unwrap();
+        std::fs::set_permissions(folder, all(0o755)).unwrap();
+    }
+    std::fs::set_permissions(work.join("id"), all(0o4755)).unwrap();
+    let went = job.runs();
+    assert!(
+        went.plain().starts_with("65534\n65534\n"),
+        "{}",
+        went.printed
+    );
+    assert!(!all_of(&went).contains(KEY), "{}", went.printed);
+    let mut left = std::fs::read_dir(of_root.path()).unwrap();
+    assert_eq!(left.next().unwrap().unwrap().file_name(), "c0");
+    assert!(left.next().is_none(), "something new is there");
+    for path in [of_root.path().to_owned(), of_root.path().join("c0")] {
+        assert_eq!(path.metadata().unwrap().uid(), 0, "{}", path.display());
+    }
+    home.is_untouched("root");
 }

@@ -30,6 +30,8 @@ struct Job {
     /// Something else in the place of Docker.
     docker: Option<String>,
     memory: Option<u64>,
+    /// Who the steps run as, if this is root.
+    user: Option<(u32, u32)>,
 }
 
 struct Went {
@@ -91,6 +93,7 @@ impl Job {
             around: vec![],
             docker: None,
             memory: None,
+            user: None,
         }
     }
 
@@ -166,7 +169,7 @@ impl Job {
             "how": { "steps": {
                 "program": if docker { self.docker.as_deref().unwrap_or("docker") } else { "" },
                 "name": name, "label": "nbk-steps-test=1", "cores": 2, "memory": self.memory, "commands": !docker,
-                "hide": self.hide, "user": null, "secrets": self.secrets, "door": null,
+                "hide": self.hide, "user": self.user, "secrets": self.secrets, "door": null,
                 "gateway": "host-gateway", "computer": "workshop",
             } },
         });
@@ -203,8 +206,13 @@ impl Job {
             }
         }
         keeper.wait().unwrap();
-        let read =
-            |name: &str| std::fs::read(self.folder.path().join(name)).unwrap_or(b"null".to_vec());
+        // Not what a link leads to that a step put there.
+        let read = |name: &str| {
+            let path = self.folder.path().join(name);
+            let is_file = path.symlink_metadata().is_ok_and(|about| about.is_file());
+            let read = is_file.then(|| std::fs::read(path).unwrap());
+            read.unwrap_or(b"null".to_vec())
+        };
         let ended: Value = serde_json::from_slice(&read("ended.json")).unwrap();
         Went {
             code: ended["code"].as_i64(),

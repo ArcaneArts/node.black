@@ -84,3 +84,75 @@ fn the_usual_commands_work_on_a_computer() {
     let log = fs::read_to_string(worker.join("log.jsonl")).unwrap();
     assert!(log.contains("sam/new/large.bin"), "{log}");
 }
+
+/// A file on a computer has the same ways in as everything else. None of them leads out of
+/// the folder that is given.
+#[test]
+fn no_way_in_leads_out_of_a_folder() {
+    let house = House::new();
+    let (at, code) = house.computer("workshop");
+    let top = tempfile::tempdir().unwrap();
+    let (home, worker) = (top.path().join("sam"), top.path().join("sam/apps/worker"));
+    fs::create_dir_all(&worker).unwrap();
+    fs::write(home.join("near"), "near").unwrap();
+    fs::write(top.path().join("far"), "sesame").unwrap();
+    std::os::unix::fs::symlink("../far", home.join("link")).unwrap();
+    let settings = format!("[files]\nto = [\"sam-reed\"]\nfolders = [{home:?}]\n");
+    fs::write(worker.join("settings.toml"), settings).unwrap();
+    let _computer = Computer::join(&house, &worker, &code);
+    house.soon(&at, |it| it["here"] == true);
+    let sesame = |said: &str| said.contains("sesame") || said.contains("server_key");
+
+    let mcp = |name: &str, given: serde_json::Value| {
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": given } });
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .new_agent();
+        let mut said = agent
+            .post(format!("{}/mcp", house.address))
+            .header("authorization", format!("Bearer {}", house.key))
+            .header("accept", "application/json, text/event-stream")
+            .send_json(&call)
+            .unwrap();
+        said.body_mut().read_to_string().unwrap()
+    };
+    // Otherwise the rest of this shows nothing.
+    let near = json!({ "ref": "/workshop/sam/near" });
+    assert_eq!(house.ok("read", &near)["text"], "near");
+    let said = mcp("node_read", near);
+    assert!(said.contains("near"), "{said}");
+    assert_eq!(house.nbk(&["cat", "/workshop/sam/near"], &[]).0, "near");
+    for out in [
+        "sam/../far",
+        "sam/%2e%2e/far",
+        "sam/..%2ffar",
+        "sam/link",
+        "sam/link/",
+        "far",
+        "../far",
+        "sam/apps/worker/key",
+        "sam/apps/Worker/key",
+        "sam/apps/./worker/key",
+        "sam/apps/worker/settings.toml",
+    ] {
+        let path = format!("/workshop/{out}");
+        for ask in [
+            json!({ "ref": path }),
+            json!({ "ref": format!("{at}/{out}") }),
+        ] {
+            let said = house.try_to("read", &ask);
+            assert!(said.is_err(), "{ask}: {said:?}");
+            let said = format!("{said:?}{}", mcp("node_read", ask.clone()));
+            assert!(!sesame(&said), "{ask}: {said}");
+            let said = mcp("node_write", json!({ "ref": ask["ref"], "text": "x" }));
+            assert!(!sesame(&said), "{said}");
+        }
+        let (said, code) = house.nbk(&["cat", &path], &[]);
+        assert!(code != 0 && !sesame(&said), "{path}: {said}");
+    }
+    assert_eq!(
+        fs::read_to_string(top.path().join("far")).unwrap(),
+        "sesame"
+    );
+}

@@ -557,7 +557,8 @@ impl Gives for Desktop {
         // Everybody chooses their own name, and nobody has the handle of somebody else.
         let handle = tidy(&asked.open.who.handle);
         let who = match &*tidy(&asked.open.who.name) {
-            name if name.is_empty() || name.eq_ignore_ascii_case(&handle) => handle,
+            "" => handle,
+            name if name.eq_ignore_ascii_case(&handle) => name.to_owned(),
             name => {
                 let name: String = name.chars().take(40).collect();
                 format!("{name} ({handle})")

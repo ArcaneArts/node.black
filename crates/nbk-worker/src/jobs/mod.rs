@@ -116,9 +116,14 @@ struct One {
 /// shorter, in seconds. Longer than a minute, and the server might have given the
 /// job to somebody else by then.
 fn alone() -> Duration {
-    let wanted = std::env::var("NBK_WORKER_ALONE").ok();
+    at_most(ALONE, "NBK_WORKER_ALONE")
+}
+
+/// The same for [`PATIENCE`] and `NBK_WORKER_PATIENCE`.
+fn at_most(usual: Duration, name: &str) -> Duration {
+    let wanted = std::env::var(name).ok();
     let wanted = wanted.and_then(|text| text.parse().ok());
-    wanted.map_or(ALONE, |seconds| ALONE.min(Duration::from_secs(seconds)))
+    wanted.map_or(usual, |seconds| usual.min(Duration::from_secs(seconds)))
 }
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -805,7 +810,7 @@ impl One {
                 }
                 Some((because, gently)) = asked, if pipe.is_some() => {
                     why = Some(because);
-                    most = most.min(Instant::now() + PATIENCE);
+                    most = most.min(Instant::now() + at_most(PATIENCE, "NBK_WORKER_PATIENCE"));
                     if let Some(mut pipe) = pipe.take().filter(|_| !gently) {
                         let _ = pipe.write_all(b"!").await;
                     }

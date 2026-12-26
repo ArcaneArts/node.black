@@ -132,5 +132,11 @@ In the app, signed in as somebody with Admin, with a computer that is connected.
 | RUN-15 | `on: workflow_dispatch` with inputs, then "Run one" | It asks for them, and the steps get them |
 | RUN-16 | Open a run on a phone | Everything can be read, and nothing has to be moved sideways |
 | RUN-17 | As somebody with Read, open Runs | They see all of it. "Run again" says that it needs Write |
+| RUN-18 | `on: workflow_dispatch` with an input `to` that is a text, and `run: echo "${{ inputs.to }}"`. Run it with `$(touch /tmp/owned)` | It prints that. There is no `/tmp/owned` |
+| RUN-19 | The same with `run: bash -c "echo ${{ inputs.to }}"` | The step stops, and says that this would be code for another program |
+| RUN-20 | A job in `alpine:3` with `options: --env HOME` | The run fails at once and says that `--env` needs a value |
+| RUN-21 | An action in the repository with `runs: { using: docker, image: ../../../../etc/passwd }`, and a job in a container that uses it | The step fails, and says that this is no file next to it. No line of that file is shown |
+| RUN-22 | Two jobs of one workflow with `name: test`, one that fails and one that passes, and `test` as a check that has to pass | The pull request cannot be merged |
+| RUN-23 | Call yourself something else than your handle, and open the screen of a computer | The bar there has your handle behind your name |
 
 What only you can try, a repository at GitHub, is in [NEEDS-YOU.md](../NEEDS-YOU.md#a-repository-at-github-that-uses-your-computer).

@@ -198,11 +198,12 @@ pub fn actions() -> Vec<ActionDef> {
             many("branches", "Branches", Holds::Text),
         ]),
         admin("remove_secret", "Remove").on(SECRET).outside(),
-        ActionDef::new("set_variable", "Set a variable").input(vec![
+        // They decide what the workflows of the main branch do, and on which computer.
+        admin("set_variable", "Set a variable").input(vec![
             text("name", "Name").required(),
             text("value", "Value"),
         ]),
-        ActionDef::new("remove_variable", "Remove").on(VARIABLE),
+        admin("remove_variable", "Remove").on(VARIABLE),
         ActionDef::new("run_workflow", "Run a workflow")
             .outside()
             .input(vec![
