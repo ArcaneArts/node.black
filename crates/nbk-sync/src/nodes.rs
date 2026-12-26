@@ -233,30 +233,6 @@ fn is_filled(conn: &Connection, node: &Node) -> Result<Option<bool>> {
     })
 }
 
-/// Before something is heard of an entry: a folder it is in, or was in, may be empty now,
-/// or not any more. If nobody ever opened that here, only the server can say.
-pub(crate) fn may_have_filled(tx: &Tx<'_>, entry: &Entry) -> Result<()> {
-    let before = find(tx, &entry.r#ref.node)?.and_then(|node| node.told);
-    let before = before.filter(|told| told.trashed.is_none());
-    let before = before.as_ref().and_then(parent_of).cloned();
-    let now = parent_of(entry)
-        .filter(|_| entry.trashed.is_none())
-        .cloned();
-    if before == now {
-        return Ok(());
-    }
-    for (folder, comes) in [(before, false), (now, true)] {
-        let Some(folder) = folder.map(|id| find(tx, &id)).transpose()?.flatten() else {
-            continue;
-        };
-        let told = folder.told.as_ref().and_then(|told| told.filled);
-        if folder.holds && !folder.listed && told.is_some_and(|told| told != comes) {
-            todo(tx, "check", &folder.id)?;
-        }
-    }
-    Ok(())
-}
-
 /// Everything in a folder here with one name, or one that a Mac would take for
 /// the same.
 pub(crate) fn named(conn: &Connection, folder: &NodeId, name: &str) -> Result<Vec<Node>> {
