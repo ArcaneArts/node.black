@@ -43,6 +43,13 @@ function Steps({ run, steps, names }: { run: NodeRecord; steps: readonly Step[];
   );
 }
 
+/** One run as a row: how it went, and what was wrong. */
+export function sayRun(run: NodeRecord): Row {
+  const state = String(run.fields.state);
+  const wrong = state === 'failed' || state === 'stopped';
+  return { id: run.id, name: STATE[state] ?? state, ...(wrong && { live: { tone: 'trouble' as const, text: sayError(String(run.fields.error ?? ''), run.fields.field as string | undefined) } }) };
+}
+
 export function Runs({ node, runs, steps, names, may }: { node: string; runs: readonly NodeRecord[]; steps: readonly Step[]; names: Names; may: boolean }): ReactNode {
   const client = useClient();
   const press = async (action: 'again' | 'stop', id: string, said: string) => {
@@ -69,13 +76,6 @@ export function Runs({ node, runs, steps, names, may }: { node: string; runs: re
     { id: 'run.again', label: 'Run again', icon: RotateCw, not: write, does: ({ id }) => { void press('again', id, 'It runs again'); } },
     { id: 'run.stop', label: 'Stop', icon: Square, fits: ({ run }) => run.fields.state === 'waiting', not: write, does: ({ id }) => { void press('stop', id, 'It is stopped'); } },
   ];
-  const rows = runs.map((run): RunRow => {
-    const state = String(run.fields.state);
-    const wrong = state === 'failed' || state === 'stopped';
-    return {
-      id: run.id, run, name: STATE[state] ?? state, end: <Ago at={Number(run.fields.at)} />,
-      ...(wrong && { live: { tone: 'trouble' as const, text: sayError(String(run.fields.error ?? ''), run.fields.field as string | undefined) } }),
-    };
-  });
+  const rows = runs.map((run): RunRow => ({ ...sayRun(run), run, end: <Ago at={Number(run.fields.at)} /> }));
   return <List label="Runs" rows={rows} acts={acts} few={20} unfold={({ run }) => <Steps run={run} steps={steps} names={names} />} />;
 }

@@ -127,6 +127,7 @@ Found by going through every screen as somebody new. Each of these was broken so
 - **An arrow means there are things inside that somebody put there.** Not comments, and not files a driver makes by itself.
 - **A line that says what happened says to what.** "Noor added it" only works on the page of that thing. In a folder it is "Noor added list.md", and pressing it leads there.
 - **A link is a way, not a place.** It opens what it leads to, and looks like a link in a list.
+- **Space shows, Enter goes.** In every list of things from the tree, Space opens a quick look and Space closes it. The address stays, the list behind it goes on with the arrow keys, and Back closes it. It is one component with one frame (`QuickLook`), and pictures in messages use it too. Nothing opens a second one on top.
 - **No half of a window is empty.** With nothing chosen, `Split` says what to do first.
 - **The name comes first.** Where a bar is too narrow, faces go before the name is cut. The menu has the same way to share.
 - **The tab is called what is on the screen.** Ten tabs called "node.black" are one tab ten times.

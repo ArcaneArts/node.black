@@ -320,7 +320,7 @@ export interface Shot {
 
 /** Pictures that came with a message, side by side. Their place is kept free
  * while they load, so nothing around them moves. */
-export function Shots({ label, all, quick = large }: {
+export function Shots({ label, all, quick = largeShot }: {
   label: string;
   all: readonly Shot[];
   /** What Space shows of one, and a press where it leads nowhere: a `QuickLook`. Left
@@ -344,7 +344,8 @@ export function Shots({ label, all, quick = large }: {
 }
 
 const PLACE = ['data-shot', '.nb-shot'] as const;
-const large = (one: Shot) => (
+/** One picture in a quick look, for a list of `Shots` with other things in it too. */
+export const largeShot = (one: Shot) => (
   <QuickLook name={one.name} note="Picture" lead={{ picture: one.source }} on={one} does={one.onSave && <Act do={{ label: 'Download', icon: Download, does: one.onSave }} />}>
     <QuickPage key={one.id} room="full"><Picture src={one.source} name={one.name} /></QuickPage>
   </QuickLook>

@@ -9,6 +9,7 @@ export default driver({
     applet: {
       icon: AppWindow,
       screen: () => import('./src/page/screen.tsx'),
+      quick: () => import('./src/page/quick-look.tsx'),
       adds: { label: 'App', name: 'new app.applet' },
       // They are there for an AI, which cannot see the page.
       menu: [],

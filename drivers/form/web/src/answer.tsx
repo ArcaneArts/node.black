@@ -38,22 +38,31 @@ export function Below({ node, at }: { node: Entry; at: Exclude<Part, { kind: 'no
 
 export function AnswerPage({ node, answer }: { node: Entry; answer: NodeRecord }) {
   const address = useAddress();
-  const { weekday, clock } = useWords();
-  const { data: people } = useAsk('avatars', { gone: true });
   const remove = useRemoving(node);
   const back = { to: address(node), name: node.name };
-  const by = people?.items.find((one) => one.id === answer.fields.by)?.name;
-  const sent = Number(answer.fields.sent ?? 0);
   const may = node.level === 'write' || node.level === 'admin';
   const acts: Acts<Entry> = [{ id: 'answer.remove', label: 'Delete answer', icon: Trash2, not: () => (may ? undefined : 'Needs Write'), does: () => remove(answer, () => { history.back(); }) }];
-  const files = useMemo(() => namedFiles(answer), [answer]);
   return (
     <NodeScreen node={node} title={titleOf(answer)} back={back} panel={null} acts={acts} people={false} room="reading">
+      <AnswerText node={node} answer={answer} />
+    </NodeScreen>
+  );
+}
+
+/** Who answered and when, and then what. */
+export function AnswerText({ node, answer }: { node: Entry; answer: NodeRecord }) {
+  const { weekday, clock } = useWords();
+  const { data: people } = useAsk('avatars', { gone: true });
+  const by = people?.items.find((one) => one.id === answer.fields.by)?.name;
+  const sent = Number(answer.fields.sent ?? 0);
+  const files = useMemo(() => namedFiles(answer), [answer]);
+  return (
+    <>
       <Text quiet>{by ? `${by}, ` : 'Through a link, '}{weekday(sent)} at {clock(sent)}{answer.fields.changed ? ', changed since' : ''}</Text>
       {askedOf(answer).map((one) => (
         <Section key={one.id} title={one.label} quiet><Said node={node} answer={answer} question={one} files={files} /></Section>
       ))}
-    </NodeScreen>
+    </>
   );
 }
 

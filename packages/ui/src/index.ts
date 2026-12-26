@@ -38,7 +38,7 @@ export { type Pin, Picture, Steps } from './picture.tsx';
 export { closeLook, QuickLook, QuickPage } from './quick.tsx';
 
 // Talk
-export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { Comments, largeShot, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { Poll, type PollOption } from './poll.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';

@@ -4,11 +4,12 @@
 // what is shown here.
 
 import { ChevronLeft, ChevronRight, Eye, X } from 'lucide-react';
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './quick.css';
 import { type Action, ActMenu, type Acts, pressIn } from './acts.tsx';
 import { pullable } from './dialog.tsx';
+import { useEntrance } from './enter.ts';
 import { useHost } from './host.tsx';
 import { type Lead, LeadMark, Status } from './marks.tsx';
 import { held } from './store.ts';
@@ -63,7 +64,8 @@ function close(still = false): void {
   if (!was) return;
   leave?.();
   leave = undefined;
-  if (still || isCalm()) {
+  // Without a frame nothing would say that it is done.
+  if (still || isCalm() || !document.querySelector('.nb-quick')) {
     open.set(() => null);
     shut(false);
     was.lent.current.back();
@@ -76,7 +78,7 @@ export const closeLook = (): void => close(true);
 
 /** For a list. What it gives here is what the quick look shows, for as long as that is
  * open. */
-export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean } {
+export function useQuick(lent: Lent): { look: () => boolean; isOpen: () => boolean } {
   const { over } = useHost();
   const [list] = useState(() => Symbol('list'));
   const now = useRef(lent);
@@ -87,7 +89,7 @@ export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean 
   // The host is somewhere else on the page, and has to hear of what changed.
   useLayoutEffect(() => {
     if (!mine) return;
-    if (lent.shown === null) return seen.current ? close() : undefined;
+    if (lent.shown === null) return seen.current || lent.id !== null ? close() : undefined;
     seen.current = true;
     open.set((was) => was && { ...was });
   }, [mine, lent.id, lent.shown === null, lent.before, lent.after, lent.among?.at, lent.among?.of]);
@@ -97,11 +99,12 @@ export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean 
     look: () => {
       const was = open.get();
       // One at a time, and nothing opens another on top of it.
-      if (was && !was.going) return;
+      if (was && !was.going) return false;
       rounds += 1;
       seen.current = false;
       open.set(() => ({ list, round: rounds, lent: now, going: false }));
       leave = over?.(() => { leave = undefined; close(true); });
+      return true;
     },
     isOpen: () => open.get()?.list === list,
   };
@@ -110,7 +113,7 @@ export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean 
 /** What stands in the menu of a thing, right after what opens it. */
 export function withLook<T>(acts: Acts<T>, does: (on: T) => void): Acts<T> {
   if (acts.length === 0) return acts;
-  const look: Action<T> = { id: 'quick', label: 'Quick look', icon: Eye, keys: 'Space', does };
+  const look: Action<T> = { id: 'quick', label: 'Quick look', icon: Eye, keys: 'Space', fits: () => open.get()?.going !== false, does };
   const at = acts.findIndex((one) => one !== '-' && /(^|\.)open$/.test(one.id)) + 1;
   return [...acts.slice(0, at), look, ...acts.slice(at)];
 }
@@ -145,8 +148,7 @@ export function useQuickRows<R extends { id: string }>(box: RefObject<HTMLElemen
     },
   });
   const look = (row: R) => {
-    setAt(row.id);
-    quickly.look();
+    if (quickly.look()) setAt(row.id);
   };
   return {
     at, look,
@@ -215,11 +217,22 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
 }) {
   const around = useContext(Frame);
   const panel = useRef<HTMLDivElement>(null);
+  const enters = useEntrance(true);
+  const put = useCallback((el: HTMLDivElement | null) => {
+    panel.current = el;
+    const end = el && enters(el);
+    return () => {
+      panel.current = null;
+      if (typeof end === 'function') end();
+    };
+  }, [enters]);
   const latest = useRef({ around, acts, on });
   latest.current = { around, acts, on };
   const id = around?.lent.id ?? null;
   const going = around?.going ?? false;
-  const first = useRef(id);
+  /** Somebody has gone on from the first one. */
+  const went = useRef({ from: id, on: false });
+  if (id !== went.current.from) went.current = { from: id, on: true };
 
   // It has the keys, and nothing behind it can be reached.
   useLayoutEffect(() => {
@@ -270,11 +283,10 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
       const typing = at?.closest(TYPES) != null;
       if (e.key === 'Escape') close();
       else if (e.key === 'Tab') {
+        // Safari leaves buttons out, and would go on behind it.
         const all = [...box.querySelectorAll<HTMLElement>(FOCUS)].filter((one) => one.offsetWidth > 0);
-        const [start, end] = [all[0], all.at(-1)];
-        const edge = e.shiftKey ? start : end;
-        if (at !== edge && at !== box && at !== document.body) return;
-        (e.shiftKey ? end : start)?.focus();
+        const now = all.findIndex((one) => one === at);
+        (e.shiftKey ? all.at(now < 0 ? -1 : now - 1) : all[(now + 1) % all.length])?.focus();
       } else if (typing) return;
       else if (e.key === ' ' && plain && !at?.closest(TAKES)) {
         // It was held down since it opened.
@@ -284,8 +296,18 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
       else if (!(at?.closest('a[href], button') && e.key === 'Enter') && all && pressIn(e, all, it)) { /* It did something. */ } else return;
       e.preventDefault();
     };
+    // A click in a frame gives it the keys, and nobody out here would hear Space again.
+    // The wheel and what was selected work without them.
+    const lost = () => setTimeout(() => {
+      const box = panel.current;
+      if (document.activeElement instanceof HTMLIFrameElement && box?.contains(document.activeElement)) box.focus({ preventScroll: true });
+    });
     addEventListener('keydown', listen);
-    return () => removeEventListener('keydown', listen);
+    addEventListener('blur', lost);
+    return () => {
+      removeEventListener('keydown', listen);
+      removeEventListener('blur', lost);
+    };
   }, [going]);
 
   useEffect(() => {
@@ -301,7 +323,7 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
   return createPortal(
     <>
       <div className="nb-quick-wash" data-going={going || undefined} onClick={() => close()} />
-      <div ref={panel} className="nb-quick" role="dialog" aria-modal aria-label={`Quick look at ${name}`} tabIndex={-1} data-going={going || undefined}>
+      <div ref={put} className="nb-quick" role="dialog" aria-modal aria-label={`Quick look at ${name}`} tabIndex={-1} data-going={going || undefined}>
         <span className="nb-grab" aria-hidden />
         <header className="nb-quick-bar">
           <div className="nb-feather" aria-hidden><i /><i /><i /></div>
@@ -325,7 +347,7 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
           </div>
         </header>
         {/* The name of the dialog is only read once, when it opens. */}
-        <span className="nb-hidden" role="status">{id !== first.current && [name, note].filter(Boolean).join(', ')}</span>
+        <span className="nb-hidden" role="status">{went.current.on && [name, note].filter(Boolean).join(', ')}</span>
         {children}
       </div>
     </>,
