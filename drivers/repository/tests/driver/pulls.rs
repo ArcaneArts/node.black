@@ -283,7 +283,7 @@ async fn what_a_protected_branch_asks_for() {
     );
     assert!(
         rig.notices()
-            .contains(&(To::User("dana".into()), "tests failed on Side".into()))
+            .contains(&(To::User("dana".into()), "reported that tests failed on Side".into()))
     );
     report("passed").await;
     assert_eq!(rig.records("check").len(), 1);

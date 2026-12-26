@@ -254,7 +254,7 @@ async fn a_failure_ends_what_needs_it_and_tells_whoever_pushed() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(
         matches!(&told[0].0, To::User(who) if who == "dana")
-            && told[0].1.contains("CI failed on main"),
+            && told[0].1.contains("ran CI on main, and it failed"),
         "{told:?}"
     );
 

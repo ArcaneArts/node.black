@@ -234,7 +234,7 @@ pub fn runners() -> Vec<RunnerDef> {
     ]
 }
 
-pub const NOTICES: [(&str, &str); 1] = [("run_failed", "{name} failed on {branch}")];
+pub const NOTICES: [(&str, &str); 1] = [("run_failed", "ran {name} on {branch}, and it failed")];
 
 pub const ACTIVITY: [(&str, &str); 13] = [
     ("runs_on", "turned workflows on"),

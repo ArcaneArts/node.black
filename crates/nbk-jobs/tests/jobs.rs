@@ -2,7 +2,7 @@
 
 mod stage;
 
-use nbk_core::{Caller, Core as _, Error, Level};
+use nbk_core::{Accounts as _, Caller, Core as _, Error, Level};
 use nbk_driver::{Value, json};
 use nbk_link::words::Having;
 use nbk_link::words::jobs::{Ask, Ended, Said};

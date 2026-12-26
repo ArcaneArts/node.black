@@ -10,9 +10,9 @@ As **Mika**.
 
 | | Do this | Then |
 | --- | --- | --- |
-| VAULT-1 | Open `launch`, then `Team` | "Team is locked", and nothing of what is in it. Neither the list before it nor its menu says more. |
+| VAULT-1 | Open `launch`, then `Team` | "Team is locked", and nothing of what is in it. Within five minutes after you opened Mika's link it is open, because signing in shows who you are as well: press the lock at the top. Neither the list before it nor its menu says more. |
 | VAULT-2 | Open it, and close the question without answering | It stays locked |
-| VAULT-3 | Open it and show who you are. Look for `boat` | One sign-in, found by its name. A word from a password finds nothing. |
+| VAULT-3 | Open it and show who you are. Look for `fair` | One sign-in, found by its name. `boat` finds everything in the section `Boathouse` as well, and a word from a password finds nothing. |
 | VAULT-4 | Open `Names and Sons`. Press the eye at the code | Six digits, and a ring that counts down. A new code comes by itself. |
 | VAULT-5 | Press the password and paste somewhere. Paste again after a minute | The password, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute. |
 | VAULT-6 | Show the password and go to another tab, and back | It is covered again |
@@ -20,6 +20,7 @@ As **Mika**.
 | VAULT-8 | Add a sign-in. Press "Make one" beside the password | Twenty letters, digits and signs, and you see them |
 | VAULT-9 | Change its password, then press "1 earlier version" and show the old one. Press "Bring back" | It is what it was, and there is one more earlier version |
 | VAULT-10 | Remove it, and press Undo | It is back |
+| VAULT-35 | Press the lock at the top, and "Open it" right after that | It asks who you are, however short it was. Only then does it open. |
 | VAULT-11 | Press "Who looked" in the menu | Every time something was shown or copied, by whom, and which entry |
 
 ## Variables
@@ -29,8 +30,8 @@ As **Sam**.
 | | Do this | Then |
 | --- | --- | --- |
 | VAULT-12 | Open `booking`, then `Booking service` | It opens without asking. Four names, and dots for the values |
-| VAULT-13 | Pick two and press "Copy 2", then "Export 2" | Two lines of a `.env` in the clipboard, and a file with the same |
-| VAULT-14 | In a terminal, signed in with `nbk login`: `nbk do "/booking/Booking service" export --as env` | All of them as a `.env` |
+| VAULT-13 | Pick two and press "Copy 2", then "Export 2", `.env` and "Save the file" | Two lines of a `.env` in the clipboard, and a file with the same |
+| VAULT-14 | In a terminal, signed in with `nbk login`: `nbk do "/booking/Booking service" export --as env > .env` | A `.env` with all of them |
 | VAULT-15 | Add a sign-in to it | It wants to know who you are before it saves. From then on the vault asks each time, also after you removed the sign-in or took it back. |
 
 ## From another password manager
