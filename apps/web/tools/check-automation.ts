@@ -113,7 +113,7 @@ export const AUTOMATION: Check[] = [
       await one.getByRole('textbox', { name: 'What it should be' }).fill('crane');
       await one.getByRole('button', { name: 'Add' }).click();
       await page.getByRole('button', { name: 'Save' }).click();
-      await page.getByText('if title has crane').waitFor();
+      await page.getByText('if title has "crane"').waitFor();
       same((await start(page, 'empty-automation')).only, [{ what: '{start.title}', is: 'has', value: 'crane' }], 'the condition');
     },
   },
