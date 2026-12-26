@@ -306,11 +306,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
 | A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
-| A164 | A checkout follows the server by itself only where nothing can get lost: the branch somebody is on moves forward if it is behind, has no commit of its own, and no file is changed. Everything else waits for them. |
-| A165 | What was not pushed goes to the unfinished work of its owner about a minute later, up to 200 MB, without a question. It is only for them, and what Git ignores stays on the computer. |
-| A166 | A checkout only leaves a computer if the server has everything in it. One file that Git ignores, one stash, or one commit that somebody threw away keeps all of it there. |
-| A167 | Deleting a checkout by hand is only about that computer. The repository stays, and the checkout comes back when somebody asks for it in the tray. |
-| A168 | Whoever signs out has not cut off their computer, although the server ends the key in the same way. The app stops its engine first and tells the server last. |
+| A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A166 | Going from one value to its place in the code is not a choice for the format. Only the button is. |
+| A167 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
+| A168 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
 | A169 | `.json`, `.jsonc` and `.json5` are one format for the choice between values and code, as `.yml` and `.yaml` are. Of the files without a fixed way to write them only `.ini` opens as values, not `.cfg` and `.conf`. |
 | A170 | An AI, a script and an automation can use a vault that does not ask, with the access they have, and nothing in one that does: not opening, and not adding either. S52 says that MCP can do what the avatar can, but a vault asks for the person and not for the avatar. Whoever wants an AI to read variables makes a vault that does not ask. |
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
@@ -372,25 +372,29 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A227 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
 | A228 | The protocols for folders on another server are small clients of our own and not OpenDAL, because that one opens its own connections and has to be given the real passwords. [ELSEWHERE.md](ELSEWHERE.md#why-not-opendal) weighs them. |
 | A229 | Whoever can open a connected folder uses it with the one account that was typed in when it was connected. Who may open which folder in it is decided here. |
-| A230 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
-| A231 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
-| A232 | Going from one value to its place in the code is not a choice for the format. Only the button is. |
-| A233 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
-| A234 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
-| A235 | Joining a call needs Read, and starting one needs Write, because speaking in a channel does. So whoever may only read a channel can still talk in a call there. |
-| A236 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
-| A237 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
-| A238 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
-| A239 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
-| A240 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
-| A241 | A relation that Notion wrote down in both tables becomes one relation with two sides, if both say exactly the same. Otherwise each side is a column of its own. |
-| A242 | A row of a Notion table and its page belong together by name, and by their values if several rows have that name. A page that fits no row stays a note beside the table, so nothing is put in the wrong place without a trace. |
-| A243 | An archive whose files share the same bytes is refused whole. No program packs like that, and 10 MB of it can fill 280 TB. |
-| A244 | Something that is brought here from elsewhere can keep the day it was last changed. Lists and sorting use that day, and the history says when it really came and who brought it. A day in the future becomes now. |
-| A245 | All conversations of Google Chat are closed ones, also spaces, because the file does not say who could read them. They come along only if somebody asks, and then only for them. |
-| A246 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
-| A247 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
-| A248 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
+| A230 | A checkout follows the server by itself only where nothing can get lost: the branch somebody is on moves forward if it is behind, has no commit of its own, and no file is changed. Everything else waits for them. |
+| A231 | What was not pushed goes to the unfinished work of its owner about a minute later, up to 200 MB, without a question. It is only for them, and what Git ignores stays on the computer. |
+| A232 | A checkout only leaves a computer if the server has everything in it. One file that Git ignores, one stash, or one commit that somebody threw away keeps all of it there. |
+| A233 | Deleting a checkout by hand is only about that computer. The repository stays, and the checkout comes back when somebody asks for it in the tray. |
+| A234 | Whoever signs out has not cut off their computer, although the server ends the key in the same way. The app stops its engine first and tells the server last. |
+| A235 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
+| A236 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
+| A237 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
+| A238 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
+| A239 | Joining a call needs Read, and starting one needs Write, because speaking in a channel does. So whoever may only read a channel can still talk in a call there. |
+| A240 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
+| A241 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
+| A242 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
+| A243 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
+| A244 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
+| A245 | A relation that Notion wrote down in both tables becomes one relation with two sides, if both say exactly the same. Otherwise each side is a column of its own. |
+| A246 | A row of a Notion table and its page belong together by name, and by their values if several rows have that name. A page that fits no row stays a note beside the table, so nothing is put in the wrong place without a trace. |
+| A247 | An archive whose files share the same bytes is refused whole. No program packs like that, and 10 MB of it can fill 280 TB. |
+| A248 | Something that is brought here from elsewhere can keep the day it was last changed. Lists and sorting use that day, and the history says when it really came and who brought it. A day in the future becomes now. |
+| A249 | All conversations of Google Chat are closed ones, also spaces, because the file does not say who could read them. They come along only if somebody asks, and then only for them. |
+| A250 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
+| A251 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
+| A252 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
 | A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
 | A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
 | A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
@@ -420,10 +424,6 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A289 | What a job pushes with its key starts no other run, as at GitHub. |
 | A290 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
 | A291 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
-| A292 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
-| A293 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
-| A294 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
-| A295 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
 
 ## Open questions
 
