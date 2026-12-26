@@ -14,6 +14,8 @@
 .nb-row-words b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-row-words i { flex: none; font-style: normal; color: var(--muted); }
 .nb-row-words small { min-width: 0; line-height: 17px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What leads nowhere says all of it here, because no other place does. */
+.nb-row:not([data-presses]) > .nb-row-line > .nb-row-main small { white-space: normal; }
 .nb-row-end { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 45%; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-right: 4px; }
 /* What stands at the end of a row that opens is what pressing it changes. */
 .nb-row-main[aria-expanded] ~ .nb-row-end { color: var(--text); font-size: 14px; }

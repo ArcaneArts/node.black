@@ -15,6 +15,18 @@ export const toField = (def: FieldDef, people: readonly string[]): Field => ({ i
 /** What a form gives, ready for the server. */
 export const toInput = (values: Readonly<Record<string, Value | undefined>>): Record<string, unknown> => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== ''));
 
+/** Files are stored first, and an action gets the IDs of what was stored. What
+ * was stored once is not sent again if something else was wrong. */
+const blobs = new WeakMap<File, Promise<string>>();
+async function stored(client: Client, value: unknown): Promise<unknown> {
+  if (Array.isArray(value)) return Promise.all(value.map((one) => stored(client, one)));
+  if (!(value instanceof File)) return value;
+  const known = blobs.get(value) ?? client.do('upload', {}, { bytes: value, quiet: true }).done.then(({ id }) => id);
+  blobs.set(value, known);
+  known.catch(() => blobs.delete(value));
+  return known;
+}
+
 /** Uses an action, after asking for whatever it needs. `on` is the ID of a
  * record, for an action that works on one. */
 export function callAction({ client, kind, action, node, on, people = [], start = {} }: {
@@ -38,8 +50,10 @@ export function callAction({ client, kind, action, node, on, people = [], start 
       <Form
         fields={action.input.map((one) => toField(one, people))} start={start} does={action.name} onCancel={close}
         onSave={async (values) => {
-          const it = call(toInput(values), true);
+          let it: ReturnType<typeof call>;
           try {
+            const input = Object.entries(toInput(values)).map(async ([id, value]) => [id, await stored(client, value)] as const);
+            it = call(Object.fromEntries(await Promise.all(input)), true);
             await it.done;
           } catch (e) {
             // What is wrong stands next to its field, with everything still there.

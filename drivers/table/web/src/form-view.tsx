@@ -2,12 +2,13 @@
 // asks for.
 
 import { type Entry, nodeOf, refOf, useAsk, useClient } from '@node-black/client';
-import { Act, ActRow, Dialog, type Field as Asked, Form, Headline, List, Section, show, Strip, Switch, Text, type Values } from '@node-black/ui';
+import { Act, ActRow, Canvas, Dialog, type Field as Asked, Form, Headline, List, Section, show, Strip, Switch, Text, type Values } from '@node-black/ui';
 import { ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import { forForm, isUndo } from './column-dialogs.tsx';
 import { type Field, typed, type View } from './model.ts';
 import type { ChangeView } from './view-bar.tsx';
+import './table.css';
 
 interface Question { field: string; type: string; label: string; must: boolean; help?: string; options?: { id: string; name: string }[]; many?: boolean; time?: boolean }
 interface Kept { field: string; label?: string; help?: string; must?: boolean }
@@ -31,8 +32,9 @@ export function FormView({ node, view, fields, people, may, change }: { node: st
   const asked = form.questions.filter((one) => !['files', 'relation', 'link'].includes(one.type)).map((one) => askedFrom(one, people));
   return (
     <>
-      <Headline>{form.name}</Headline>
-      {form.intro && <Text>{form.intro}</Text>}
+      <Canvas reason="What a form is about stands apart from its first question" label={form.name}>
+        <div className="tb-form-top"><Headline>{form.name}</Headline>{form.intro && <Text>{form.intro}</Text>}</div>
+      </Canvas>
       {thanks !== null ? (
         <><Text>{thanks}</Text><ActRow><Act do={{ label: 'Fill in another', does: () => setThanks(null) }} /></ActRow></>
       ) : (

@@ -1054,7 +1054,7 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 - A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
 - Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
 - Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
-- Conflicts can be solved in the browser, while merging or on the branch itself.
+- Conflicts are solved in the browser, on the branch of the pull request. `conflicts` cuts each text into what is settled and what is not, a page of files at a time, and names the two commits it looked at. An answer sends them back as `seen` and `seen_into`, and is refused if either branch has moved, because it may hold whole files. For each path it says what the file becomes, or `take` with `into`, `from` or `both`. `rest` is the same for every file it does not name, so thousands of conflicts are one short answer.
 
 **Releases** are a tag with a page and files to download. The tag of a release stays where it is. The text can start from the titles of what was merged since the last one.
 

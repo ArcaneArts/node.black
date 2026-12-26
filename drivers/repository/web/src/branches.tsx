@@ -6,6 +6,7 @@ import { GitBranch, Tag as TagIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { type Branch, type Tag as GitTag, useLook } from './data.ts';
 import { usePlaces } from './places.ts';
+import { Copied, Releases, Rules } from './releases.tsx';
 
 /** `3 ahead, 1 behind` */
 export function apart({ ahead, behind, default: main }: Pick<Branch, 'ahead' | 'behind' | 'default'>): string {
@@ -31,11 +32,14 @@ export function Branches({ node, main, branches: known }: { node: Entry; main: s
   return (
     <>
       <Browse label="Branches" things={branches} draw={draw} columns={COLUMNS} onOpen={(one) => places.open({ name: one.name, path: '' })} />
+      <Releases node={node} />
       {tags && tags.tags.length > 0 && (
         <Section title="Tags">
           <List label="Tags" rows={tags.tags.map((one) => ({ id: one.name, name: one.name, icon: TagIcon, note: one.message?.split('\n')[0] || one.commit?.title, ...(one.commit && { end: <Ago at={one.commit.committer.time} />, to: places.to({ name: one.commit.id, path: '' }) }) }))} />
         </Section>
       )}
+      <Rules node={node} />
+      <Copied node={node} />
     </>
   );
 }
