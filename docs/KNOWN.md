@@ -699,7 +699,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Computers in the same building that are in different networks, by their addresses, do not pass files to each other. Neither do those that only see each other through a VPN.
 - Files that are kept on another server, such as in S3, only come through our server. So do checkouts of repositories.
 - If the line to the server is so slow that a question takes more than a second to get there, such as while the same line is full of an upload, a computer stops giving now and then, and the rest comes from the server.
-- A person in the organization can say that their computer is in a network it is not in. They then hear the private addresses of computers there that have a file they may read, and nothing else.
+- A person in the organization can say that their computer is in a network it is not in. They then hear the private addresses of computers there that have a file they may read. And a computer that wants the same file may try once to connect to an address they made up, in its own network. It says nothing there that means anything to anybody.
 - On a Mac, the system asks once whether node.black may reach the local network, and the firewall may ask whether it may listen. After a no, everything comes from the server. `nbk sync` in a terminal counts as the terminal.
 - After a start of the server nobody knows who has what. For each file it then names six computers at most, so in a room with more of them it may miss the one that has it.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
