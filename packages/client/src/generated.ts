@@ -2130,6 +2130,8 @@ export interface Operations {
   /** Shows a node in a second place. The node itself still decides who can open it. */
   link: {
     input: {
+      /** The day it has in lists, if what it leads to is older than today. */
+      dated?: number | null | undefined;
       /** The folder to put the link in. */
       in: Target;
       /** Its name. Left out, the name of what it leads to. */

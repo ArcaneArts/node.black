@@ -1149,7 +1149,7 @@ impl Inner {
             also.push(To::Share { user, share });
         }
         let along = self.along();
-        let id = self.make_plain(&users, handle, &kind, also, by)?;
+        let id = self.make_plain(&users, handle, &kind, also, by, None)?;
         drop(along);
         self.meet_again(&id)
     }

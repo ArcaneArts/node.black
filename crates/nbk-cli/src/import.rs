@@ -154,7 +154,12 @@ impl Import {
     fn known(&self, server: &Remote) -> Result<Option<Told>> {
         let mut hash = None;
         for import in ask(server, op::Imports { id: None })? {
-            if matches!(import.state, ImportState::Done | ImportState::Failed) {
+            // One that nobody started is looked into again. Something may have been
+            // added to it.
+            if !matches!(
+                import.state,
+                ImportState::Running | ImportState::Stopped | ImportState::Reading
+            ) {
                 continue;
             }
             let get = op::Get {
