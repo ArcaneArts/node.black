@@ -172,6 +172,15 @@ export const CHECKS: readonly { id: string; pull: string; name: string; state: '
   { id: 'c1', pull: 'water', name: 'tests', state: 'passed', text: '14 tests in 3 seconds', ago: HOUR },
   { id: 'c2', pull: 'paper', name: 'tests', state: 'failed', text: 'There is no paper in the harbor', ago: 29 * DAY },
 ];
+export const RUNS: readonly { id: string; number: number; title: string; name: string; event: string; branch: string; on: string; state: 'passed' | 'failed' | 'running'; ago: number }[] = [
+  { id: 'r3', number: 3, title: 'Read the real water', name: 'Tests', event: 'pull_request', branch: 'tide/real-water', on: 'water', state: 'running', ago: 2 * MINUTE },
+  { id: 'r2', number: 2, title: 'Print the tides on paper', name: 'Tests', event: 'push', branch: 'paper', on: 'paper', state: 'failed', ago: 29 * DAY },
+  { id: 'r1', number: 1, title: 'Boats of up to twelve meters', name: 'Deploy to the harbor', event: 'workflow_dispatch', branch: 'main', on: 'port', state: 'passed', ago: 30 * DAY },
+];
+export const WORKFLOWS = [
+  { path: '.github/workflows/tests.yml', name: 'Tests', on: ['push', 'pull_request'], by_hand: false, inputs: [], jobs: ['tests'], uses: ['actions/checkout@v4'], notes: [] },
+  { path: '.github/workflows/deploy.yml', name: 'Deploy to the harbor', on: ['workflow_dispatch'], by_hand: true, inputs: [{ name: 'where', about: 'Where to', kind: 'choice', required: true, default: 'jetty', options: ['jetty', 'harbor'] }], jobs: ['deploy'], uses: [], notes: [{ line: 9, job: 'deploy', stops: false, text: 'there are no tokens here for signing in at a cloud (`id-token`)' }] },
+];
 export const THREADS: readonly { id: string; pull: string; path: string; line: number; remarks: readonly { who: string; ago: number; text: string }[] }[] = [
   { id: 'between', pull: 'water', path: 'src/tide.rs', line: 5, remarks: [{ who: 'dana', ago: HOUR, text: 'Where does this number come from?' }, { who: 'lee', ago: 50 * MINUTE, text: 'Half a lunar day, in seconds.' }] },
 ];

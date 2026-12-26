@@ -57,7 +57,7 @@ mod tree;
 mod undo;
 mod zones;
 
-pub use dials::{Asker, Dialer, Passed};
+pub use dials::{Asker, Dialer, Inside, Passed};
 pub use jobs::Asked;
 pub use post::Whose;
 pub use safe::Safekeeping;

@@ -204,6 +204,7 @@ mod tests {
             "start_job.files",
             "start_job.secrets",
             "tally.query",
+            "use_screen.acts",
         ];
         assert_eq!(json, want);
     }

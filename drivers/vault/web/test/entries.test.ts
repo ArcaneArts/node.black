@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codeAt, readCodes } from '../src/codes.ts';
-import { type Entry, fits, hiddenIn, hostOf, inOrder, join, linkOf, sectionOf, type Seen, sent, split } from '../src/entries.ts';
+import { about, type Entry, fits, hiddenIn, hiddenOf, hostOf, inOrder, join, linkOf, SORTS, sectionOf, type Seen, seenOf, sent, split } from '../src/entries.ts';
 import { newPassword } from '../src/password.ts';
 
 const WHOLE: Entry = {
@@ -60,4 +60,18 @@ test('a new password has what was asked for, and is never the same', () => {
   const counts = [...many.values()];
   assert.equal(many.size, 49);
   assert.ok(Math.max(...counts) / Math.min(...counts) < 1.25, `${Math.min(...counts)} to ${Math.max(...counts)}`);
+});
+
+test('an entry that somebody made with another program can still be shown', () => {
+  // The server cannot look into it, so anything can be in there.
+  for (const odd of [null, 5, 'x', [], {}, { title: { a: 1 }, sort: 'constructor', addresses: 'x', fields: 7, has: { password: true } }, { fields: [null, { name: 3, value: {} }], has: ['password', 'evil', 1], addresses: [1, 'https://harbor.example.org'] }]) {
+    const seen = seenOf(odd);
+    assert.ok(typeof seen.title === 'string' && SORTS.includes(seen.sort));
+    for (const one of [...(seen.addresses ?? []), ...(seen.fields ?? []).flatMap((field) => [field.name, field.value ?? '']), ...seen.has]) assert.equal(typeof one, 'string');
+    assert.ok(fits(seen, '') && typeof about(seen) === 'string');
+    assert.equal(typeof join(seen, hiddenOf(odd)).title, 'string');
+  }
+  const whole: Entry = { sort: 'login', title: 'Harbor', section: 'Work', user: 'sam', addresses: ['harbor.example.org'], password: 'p', totp: 't', notes: 'n', fields: [{ name: 'PIN', value: '1', hidden: true }, { name: 'Berth', value: '2', hidden: false }], passkey: { site: 'harbor.example.org', key: 'k' } };
+  const { show, hide } = split(whole);
+  assert.deepEqual([seenOf(show), hiddenOf(hide)], [show, hide]);
 });

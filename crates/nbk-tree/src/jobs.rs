@@ -9,6 +9,7 @@ use nbk_core::{Bytes, Crumb, Error, Hidden, Level, NodeId, Result};
 use nbk_driver::{JobAsk, JobOver, Query};
 use nbk_store::{By, JOBS, Keep};
 use serde::Deserialize;
+use std::path::PathBuf;
 
 /// The shape of a computer. It has the tags that people gave it.
 const MACHINES: &str = "machines";
@@ -118,19 +119,44 @@ impl Tree {
             .await
     }
 
-    /// Tells the driver of a node how a job went.
-    pub async fn job_over(&self, node: &NodeId, runner: &str, over: &JobOver) -> Result<()> {
+    /// Tells the driver of a node how a job went that ran for `who`. `files` are what it
+    /// left, one for each of [`JobOver::left`].
+    pub async fn job_over(
+        &self,
+        node: &NodeId,
+        runner: &str,
+        over: &JobOver,
+        who: &Asker,
+        files: Vec<PathBuf>,
+    ) -> Result<()> {
         let it = serde_json::to_value(over)
             .map_err(|e| Error::broken(format!("a job that cannot be written: {e}")))?;
-        let (node, runner) = (node.clone(), runner.to_owned());
+        let (node, runner, who) = (node.clone(), runner.to_owned(), who.clone());
+        let place = |(at, file)| (format!("/left/{at}/blob"), file);
+        let files = files.into_iter().enumerate().map(place).collect();
         self.wait(move |tree, _| {
             let (_, entry) = tree.place(&node)?;
             let known = tree.drivers.get(&entry.kind)?;
             if known.kind.runners.iter().all(|def| def.id != runner) {
                 return Err(Error::unsupported(format!("runner {runner}")));
             }
-            let node = node.to_string();
-            tree.tell_runner(Told { node, runner, it })
+            // A node that acts for somebody has its own way to do so. Whoever cannot
+            // write any more cannot go on with anything here, and the driver still has
+            // to hear of it.
+            let itself = crate::errands::acts_as(who.through.as_deref()).is_some();
+            let there = match tree.myself(&who.user, who.through.as_deref()) {
+                Ok(me) => me.level(&tree.place(&node)?.0) >= Some(Level::Write),
+                Err(Error::SignedOut | Error::CutOff) => false,
+                Err(e) => return Err(e),
+            };
+            let user = (there && !itself).then(|| (who.user.to_string(), who.through));
+            tree.tell_runner(Told {
+                node: node.to_string(),
+                runner,
+                it,
+                user,
+                files,
+            })
         })
         .await
     }
@@ -148,6 +174,32 @@ impl Tree {
         let (node, name) = (node.clone(), name.to_owned());
         self.wait(move |tree, _| Ok(tree.owned(node.as_str(), &name)?.secret))
             .await
+    }
+
+    /// Whether a request in a protocol of a node's own needs Write there. An error if its
+    /// driver does not answer it.
+    pub async fn needs_write(
+        &self,
+        node: &NodeId,
+        method: String,
+        path: String,
+        query: String,
+    ) -> Result<bool> {
+        let ask = nbk_driver::Ask {
+            method,
+            path,
+            query,
+            headers: vec![],
+            body: nbk_driver::Body::empty(),
+        };
+        let node = node.clone();
+        self.wait(move |tree, _| {
+            let known = tree.drivers.get(&tree.place(&node)?.1.kind)?;
+            let needs = known.driver.answers(&ask);
+            let needs = needs.ok_or_else(|| Error::not_found(ask.path.clone()))?;
+            Ok(needs >= nbk_driver::Level::Write)
+        })
+        .await
     }
 
     /// The tags that people gave a computer.

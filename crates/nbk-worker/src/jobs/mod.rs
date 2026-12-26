@@ -12,9 +12,9 @@
 
 #[cfg(target_os = "linux")]
 mod fence;
-mod files;
-mod keeper;
-mod mask;
+pub(crate) mod files;
+pub(crate) mod keeper;
+pub(crate) mod mask;
 
 #[cfg(target_os = "linux")]
 pub(crate) use fence::keep_out;
@@ -23,6 +23,7 @@ pub use keeper::serve_if_asked;
 pub use mask::SHORTEST;
 
 use crate::rules::Allowed;
+use crate::steps::{REPORT, listen};
 use crate::{Asked, Gives, Home, Result, Say};
 use async_trait::async_trait;
 use keeper::{How, Task};
@@ -61,6 +62,13 @@ const NOBODY: (u32, u32) = (65534, 65534);
 
 type Which = (String, u32);
 
+/// Where the jobs of a computer have their folders.
+pub(crate) fn folder_of(home: &Home) -> PathBuf {
+    let mut beside = home.path().file_name().unwrap_or_default().to_os_string();
+    beside.push("-jobs");
+    home.path().with_file_name(beside)
+}
+
 /// Runs jobs.
 pub struct Jobs(Arc<Here>);
 
@@ -83,6 +91,8 @@ struct Here {
 /// One try of one job.
 struct One {
     which: Which,
+    /// Connections from the job back to the server, for whoever carries them.
+    calls: Option<listen::Calls>,
     folder: PathBuf,
     spec: Spec,
     /// How many bytes it printed so far.
@@ -138,10 +148,7 @@ impl Jobs {
     /// first, and what had ended by itself is kept for the server.
     pub async fn open(home: &Home, program: PathBuf, say: Say) -> Result<Self> {
         // Next to our own folder and not in it, because nobody gets to see that.
-        let name = home.path().file_name().unwrap_or_default().to_os_string();
-        let mut beside = name;
-        beside.push("-jobs");
-        let folder = home.path().with_file_name(beside);
+        let folder = folder_of(home);
         if !folder.is_dir() {
             new_folder(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
@@ -166,6 +173,10 @@ impl Here {
         while let Some(Ok(entry)) = found.next() {
             let folder = entry.path();
             self.free(&folder).await?;
+            // A keeper that was killed the hard way could not end a command it ran.
+            // Its processes would go on, and the server would give the job to another
+            // computer: so end them before this one takes anything new.
+            end_leftover_group(&folder);
             match Self::left_before(&folder) {
                 Some(one) => {
                     hold(&self.all).insert(one.which.clone(), Arc::new(one));
@@ -193,6 +204,7 @@ impl Here {
                 let ended = end.stderr(Stdio::null()).status().await;
                 ended.map_err(|e| format!("containers from before: {e}"))?;
             }
+            listen::clear(program, "nbk-", &self.label).await;
         }
         Ok(())
     }
@@ -226,6 +238,7 @@ impl Here {
         let printed = folder.join(PRINTED).metadata().ok()?.len();
         Some(One {
             which: (job.to_owned(), turn.parse().ok()?),
+            calls: None,
             folder: folder.to_owned(),
             spec,
             printed: watch::Sender::new(printed),
@@ -241,6 +254,7 @@ impl Here {
         spec: Spec,
         allowed: &Allowed,
         asked: &Asked,
+        calls: Option<listen::Calls>,
     ) -> Result<Arc<One>> {
         if let Some(path) = spec.keep.iter().find(|path| !is_below(path)) {
             return Err(format!("{path:?} is no path below the folder of a job"));
@@ -265,10 +279,12 @@ impl Here {
         // Without what is secret, which nobody needs any more after this.
         let kept = Spec {
             secrets: BTreeMap::new(),
+            door: None,
             ..spec
         };
         let one = Arc::new(One {
             which: which.clone(),
+            calls,
             folder,
             spec: kept,
             printed: watch::Sender::new(0),
@@ -298,6 +314,51 @@ fn remove(folder: &Path) {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// Ends what a command left running when its keeper could not. The keeper wrote down
+/// which process that is.
+///
+/// The number alone says little. After a restart of the computer, or much later, it
+/// belongs to something else, which is none of our business. So only a process that
+/// was there before the number was written down is ended.
+#[cfg(unix)]
+fn end_leftover_group(folder: &Path) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    // Its keeper came to the end, and leaves nothing behind.
+    if folder.join(keeper::ENDED).exists() {
+        return;
+    }
+    let Ok(mut file) = files::read(&folder.join(keeper::GROUP)) else {
+        return;
+    };
+    let mut text = String::new();
+    if file.read_to_string(&mut text).is_err() {
+        return;
+    }
+    let written = file.metadata().and_then(|about| about.modified());
+    let written = written.map(|at| at.duration_since(SystemTime::UNIX_EPOCH));
+    let (Ok(Ok(written)), Ok(number)) = (written, text.trim().parse::<i32>()) else {
+        return;
+    };
+    let is_the_same = began(number).is_some_and(|began| began <= written.as_secs() + 1);
+    if let Some(group) = Pid::from_raw(number).filter(|_| number > 1 && is_the_same) {
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+}
+
+/// When the process with this number began, in seconds since 1970.
+#[cfg(unix)]
+fn began(number: i32) -> Option<u64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let pid = Pid::from_u32(u32::try_from(number).ok()?);
+    let mut all = System::new();
+    let only = ProcessesToUpdate::Some(&[pid]);
+    all.refresh_processes_specifics(only, true, ProcessRefreshKind::nothing());
+    all.process(pid).map(sysinfo::Process::start_time)
+}
+
+#[cfg(not(unix))]
+fn end_leftover_group(_folder: &Path) {}
+
 /// What to start for a job, or why it cannot be started here.
 fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
     let script = |shell: &[&str]| -> Vec<String> {
@@ -311,6 +372,9 @@ fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
     };
     let settings = &asked.allowed.settings.jobs;
     let who = nbk_link::words::tidy(&asked.open.who.handle);
+    if spec.steps {
+        return steps(here, which, spec, asked, &who);
+    }
     if let Some(image) = &spec.image {
         if !settings.containers {
             return Err("containers are switched off on this computer".into());
@@ -351,6 +415,40 @@ fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
         hide: settings.hide_key.then(|| asked.home.path().to_owned()),
         user,
     })
+}
+
+/// The same for a job with steps.
+fn steps(here: &Here, which: &Which, spec: &Spec, asked: &Asked, who: &str) -> Result<How> {
+    let settings = &asked.allowed.settings.jobs;
+    let program = asked.facts.containers.split(' ').next().unwrap_or("");
+    let program = if settings.containers { program } else { "" };
+    if spec.image.is_some() && program.is_empty() {
+        return Err("containers are switched off on this computer, or nothing runs them".into());
+    }
+    let commands = asked.allowed.commands && spec.image.is_none();
+    if spec.image.is_none() && !commands {
+        return Err(format!(
+            "this computer runs steps without a container for others, and not for {who}"
+        ));
+    }
+    Ok(How::Steps(Box::new(keeper::Steps {
+        program: program.to_owned(),
+        name: format!("nbk-{}", named(which)?).replace('.', "-"),
+        label: here.label.clone(),
+        cores: spec.cores.max(1),
+        memory: spec.memory,
+        commands,
+        hide: settings.hide_key.then(|| asked.home.path().to_owned()),
+        user: if commands {
+            user(settings.user.as_deref())?
+        } else {
+            None
+        },
+        secrets: BTreeMap::new(),
+        door: None,
+        gateway: "host-gateway".into(),
+        computer: asked.facts.host.clone(),
+    })))
 }
 
 /// Who a command runs as. Only root can choose, and as root the key would be open
@@ -402,6 +500,17 @@ impl Gives for Jobs {
                 let one = one.ok_or("this computer does not have that job any more")?;
                 stream.out.note(&Said::Yes).await.map_err(words)?;
                 one.tell(here, stream, have).await
+            }
+            Ask::Door { .. } => {
+                let one = here.find(&which);
+                let one = one.ok_or("this computer does not have that job any more")?;
+                let calls = one.calls.as_ref().ok_or("this job has no door")?;
+                stream.out.note(&Said::Yes).await.map_err(words)?;
+                let mut over = one.ended.subscribe();
+                tokio::select! {
+                    done = calls.carry(stream) => done,
+                    _ = over.wait_for(Option::is_some) => Ok(()),
+                }
             }
             Ask::Drop { .. } => {
                 stream.out.note(&Said::Yes).await.map_err(words)?;
@@ -468,17 +577,31 @@ impl Here {
         asked: &Asked,
         stream: &mut Stream,
     ) -> Result<Arc<One>> {
-        let how = how(self, which, &spec, asked)?;
-        let mask = Mask::new(spec.secrets.values().map(String::as_str));
+        let mut how = how(self, which, &spec, asked)?;
+        let hidden = spec.secrets.values().chain(&spec.door);
+        let mask = Mask::new(hidden.map(String::as_str));
         let mut env = spec.env.clone();
-        env.extend(spec.secrets.clone());
+        let mut calls = None;
+        match &mut how {
+            // They are no variables there, unless a step makes one of them.
+            How::Steps(steps) => {
+                steps.secrets.clone_from(&spec.secrets);
+                if let Some(key) = &spec.door {
+                    let contained = spec.image.is_some();
+                    let door = listen::open(steps, contained).await?;
+                    steps.door = Some((door.port, key.clone()));
+                    calls = Some(door);
+                }
+            }
+            _ => env.extend(spec.secrets.clone()),
+        }
         let task = Task {
             folder: self.folder.join(named(which)?),
             limit: Duration::from_millis(spec.limit.max(1)),
             env,
             how,
         };
-        let one = self.begin(which, spec, &asked.allowed, asked)?;
+        let one = self.begin(which, spec, &asked.allowed, asked, calls)?;
         let ready = self.get_ready(&one, &task, stream).await;
         if let Err(why) = ready {
             self.forget(which);
@@ -497,6 +620,7 @@ impl Here {
         let (folder, spec) = (one.folder.clone(), one.spec.clone());
         let user = match &task.how {
             How::Command { user, .. } => *user,
+            How::Steps(steps) => steps.user.filter(|_| steps.commands),
             How::Container { .. } => None,
         };
         disk(move || {
@@ -622,7 +746,9 @@ impl One {
         let mut pipe = keeper.stdin.take().ok_or("the keeper has no pipe")?;
         pipe.write_all(line.as_bytes()).await.map_err(words)?;
 
-        let mut file = File::create(self.folder.join(PRINTED)).map_err(words)?;
+        // Not through a link: a plain command runs as the same account and could
+        // point this at the key of the computer.
+        let mut file = files::make(&self.folder.join(PRINTED)).map_err(words)?;
         let printed = self.printed.clone();
         let (done, mut all) = tokio::sync::oneshot::channel();
         std::thread::spawn(move || {
@@ -700,17 +826,11 @@ impl One {
                     .stderr(Stdio::null());
                 let _ = end.status().await;
             }
-            How::Command { .. } => {
-                #[cfg(unix)]
-                {
-                    use rustix::process::{Pid, Signal, kill_process_group};
-                    let group = std::fs::read_to_string(self.folder.join(keeper::GROUP));
-                    let group = group.ok().and_then(|text| text.trim().parse().ok());
-                    if let Some(group) = group.and_then(Pid::from_raw) {
-                        let _ = kill_process_group(group, Signal::KILL);
-                    }
-                }
+            How::Steps(steps) => {
+                let (program, name, label) = (&steps.program, &steps.name, &steps.label);
+                listen::clear(program, name, label).await;
             }
+            How::Command { .. } => end_leftover_group(&self.folder),
         }
     }
 
@@ -761,7 +881,7 @@ impl One {
             let size = *printed.borrow_and_update();
             while have < size {
                 if file.is_none() {
-                    let mut opened = File::open(self.folder.join(PRINTED)).map_err(gone)?;
+                    let mut opened = files::read(&self.folder.join(PRINTED)).map_err(gone)?;
                     opened.seek(SeekFrom::Start(have)).map_err(gone)?;
                     file = Some(opened);
                 }
@@ -780,6 +900,12 @@ impl One {
             }
         };
         out.note(&Said::Over(ended)).await?;
+        let report = self.folder.join(REPORT);
+        if let Some(text) = std::fs::read(report).ok().filter(|_| self.spec.steps) {
+            let bytes = text.len() as u64;
+            out.note(&Said::Report { bytes }).await?;
+            out.send(&text).await?;
+        }
         let from = match self.spec.image {
             Some(_) => self.folder.join("out"),
             None => self.folder.join(keeper::WORK),
@@ -828,5 +954,41 @@ async fn stopped(into: &mut In) -> Result<(), Line> {
     match into.over_early().await {
         Err(e) => Err(e),
         Ok(()) => std::future::pending().await,
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::CommandExt as _;
+
+    /// The number of a process that somebody else has by now, such as after the
+    /// computer was started again, ends nothing.
+    #[test]
+    fn only_what_the_job_started_is_ended() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = folder.path().join(keeper::GROUP);
+        let start = || {
+            let mut sleep = std::process::Command::new("sleep");
+            sleep.arg("60").process_group(0).spawn().unwrap()
+        };
+        let note = |number: u32, ago: u64| {
+            std::fs::write(&place, number.to_string()).unwrap();
+            let at = SystemTime::now() - Duration::from_secs(ago);
+            File::open(&place).unwrap().set_modified(at).unwrap();
+        };
+
+        let mut other = start();
+        note(other.id(), 3600);
+        end_leftover_group(folder.path());
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(
+            other.try_wait().unwrap().is_none(),
+            "it ended somebody else"
+        );
+
+        note(other.id(), 0);
+        end_leftover_group(folder.path());
+        assert!(!other.wait().unwrap().success());
     }
 }

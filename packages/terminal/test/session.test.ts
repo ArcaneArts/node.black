@@ -58,6 +58,7 @@ test('it opens a shell, prints, and says what is on the screen', () => {
   assert.equal(last().sent, 'cd ls\r');
   last().hears.note({ over: { code: 3, why: null } });
   assert.deepEqual(it.phase, { at: 'over', code: 3, why: null });
+  assert.deepEqual(last().notes.at(-1), { known: {} });
   assert.ok(last().closed);
 });
 

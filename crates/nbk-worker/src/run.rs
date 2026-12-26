@@ -168,6 +168,13 @@ impl Worker {
             "this computer has not joined yet. Get a code from its page, and then: \
              nbk worker join <address> <code>",
         )?;
+        if let Some(open) = home.open_to_others() {
+            say(&format!(
+                "Warning: {} can be changed by others on this computer, who could then \
+                 open it to themselves. Close it to your account alone.",
+                open.display()
+            ));
+        }
         Ok(Self {
             rules: Arc::new(Rules::open(home)?),
             home: home.clone(),
@@ -351,7 +358,12 @@ impl One {
                 .write(&open, "refused: this program cannot do that");
             return stream.stop(format!("the program on this computer has no {name} yet"));
         };
-        self.log.write(&open, "began");
+        // A job asks for something of the server many times a second. That it runs is in
+        // the log already.
+        let quiet = open.what == what::JOBS && open.ask["do"] == "door";
+        if !quiet {
+            self.log.write(&open, "began");
+        }
         let asked = Asked {
             open: open.clone(),
             allowed: allowed.clone(),
@@ -381,9 +393,12 @@ impl One {
             }
         };
         match done {
+            Ok(()) if quiet => {}
             Ok(()) => self.log.write(&open, "ended"),
             Err(why) => {
-                self.log.write(&open, &format!("ended: {why}"));
+                if !quiet {
+                    self.log.write(&open, &format!("ended: {why}"));
+                }
                 stream.stop(why);
             }
         }
@@ -398,7 +413,10 @@ impl One {
             }
             what::TERMINAL => before.full == now.full,
             what::FILES => old.files.folders == new.files.folders,
-            what::DESKTOP => old.desktop.control == new.desktop.control,
+            what::DESKTOP => {
+                (old.desktop.control, old.desktop.clipboard)
+                    == (new.desktop.control, new.desktop.clipboard)
+            }
             _ => false,
         }
     }

@@ -275,6 +275,7 @@ pub fn start_with(
             Side::Computer => 0,
         },
         they_may_open,
+        refused: 0,
         tell,
     };
     tokio::spawn(reading.run());
@@ -351,8 +352,14 @@ struct Reading {
     /// What is left of the numbers of their streams, divided by two.
     theirs: u32,
     they_may_open: usize,
+    /// How many streams they tried to open and may not have. Too many, and the line
+    /// ends, so refusals we owe them cannot pile up unbounded.
+    refused: usize,
     tell: mpsc::Sender<Heard>,
 }
+
+/// How many refused opens end the line. A right program never reaches this.
+const SPURNED: usize = 512;
 
 impl Reading {
     async fn run(mut self) {
@@ -445,6 +452,13 @@ impl Reading {
         let open = read(rest)?;
         let theirs = |id: &&u32| **id % 2 == self.theirs;
         if hold(&self.shared.streams).keys().filter(theirs).count() >= self.they_may_open {
+            // Each refusal is one small frame we owe them. Whoever opens far more than
+            // they may and never reads the answers is piling those up in us, so after
+            // enough of them the whole connection is over.
+            self.refused += 1;
+            if self.refused > SPURNED {
+                return Err(Error::Nonsense("opened far more streams than allowed"));
+            }
             let why = write(&"too many things are open at once")?;
             let _ = self.shared.urgent.send(frame(STOP, id, &why));
             return Ok(());

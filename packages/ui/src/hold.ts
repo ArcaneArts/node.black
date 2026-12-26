@@ -41,8 +41,9 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
   const more = useRef(given.onNewer !== undefined);
   /** Every message in sight and how far it is from the top, to hold on to. */
   const seen = useRef<{ id: string; top: number }[]>([]);
-  /** How far it was scrolled then. */
+  /** How far it was scrolled then, and how much there was. */
   const scrolled = useRef(0);
+  const tall = useRef(0);
   /** Follows the end, because that is where somebody is reading. */
   const follows = useRef(true);
   /** Where to go once it is there. */
@@ -73,9 +74,13 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
     }
     seen.current = next;
     // Whoever is at the end leaves it by scrolling. If it only grew, such as by a
-    // picture that arrived, they are still there and it goes along.
-    const stays = follows.current && outer.scrollTop === scrolled.current;
+    // picture that arrived, they are still there and it goes along. It may have been
+    // a little shorter in between, such as with another font, and then the browser
+    // moved it, which looks like scrolling.
+    const up = scrolled.current - outer.scrollTop;
+    const stays = follows.current && (up === 0 || (outer.scrollHeight !== tall.current && up > 0 && up < NEAR));
     scrolled.current = outer.scrollTop;
+    tall.current = outer.scrollHeight;
     follows.current = (stays || outer.scrollHeight - outer.scrollTop - outer.clientHeight < NEAR) && !more.current;
     return lastWhole;
   }, []);

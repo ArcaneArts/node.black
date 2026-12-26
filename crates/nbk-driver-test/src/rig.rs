@@ -460,6 +460,15 @@ impl Rig {
         self.run_with(Caller::nobody(), runner).await
     }
 
+    /// The same as somebody, such as how a job went that ran for them. As nobody if they
+    /// have no Write.
+    pub async fn tell_as(&self, user: &str, runner: &str, it: Value) -> Result<()> {
+        let level = hold(&self.host.people).get(user).copied();
+        let level = level.filter(|level| *level >= Level::Write);
+        let caller = level.map_or_else(Caller::nobody, |level| self.cx(user, level).caller);
+        self.run_told(caller, runner, Some(it)).await
+    }
+
     /// Lets a runner run once, as the person who asked for it with
     /// [`Wake::mine`]. Nothing happens if they have no access.
     pub async fn run_as(&self, user: &str, runner: &str) -> Result<()> {
@@ -1466,6 +1475,19 @@ impl Host for Eyes {
     async fn secret(&self, _node: &str, name: &str) -> Result<Option<String>> {
         let known = hold(&self.of.secrets).contains_key(name);
         Ok(known.then(|| stand_in(name)))
+    }
+
+    async fn name_secret(&self, _node: &str, field: &str, name: &str) -> Result<()> {
+        let mut secrets = hold(&self.of.secrets);
+        let typed = secrets.remove(field);
+        let typed = typed.ok_or_else(|| Error::broken("nobody typed anything there"))?;
+        secrets.insert(name.to_owned(), typed);
+        Ok(())
+    }
+
+    async fn forget_secret(&self, _node: &str, name: &str) -> Result<()> {
+        hold(&self.of.secrets).remove(name);
+        Ok(())
     }
 
     async fn connect(&self, _node: &str, to: &Server) -> Result<Box<dyn Wire>> {

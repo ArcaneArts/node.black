@@ -65,7 +65,7 @@ const play = (proved: () => number | undefined, clock: () => number): PlayedDriv
         const mine = holder(me);
         const keys = sealed && {
           gen: about.fields.gen, people: about.fields.people, me: mine ? { key: mine.fields.key, box: mine.fields.box ?? null, gen: mine.fields.gen ?? null } : null,
-          holders: holders.map((one) => ({ user: one.id, key: one.fields.key, gen: one.fields.box ? one.fields.gen : null })), links: all('link').map((one) => one.fields),
+          holders: holders.map((one) => ({ user: one.id, key: one.fields.key, gen: one.fields.box ? one.fields.gen : null, had: one.fields.gen ?? null })), links: all('link').map((one) => one.fields),
           file: about.fields.file_key ? { key: about.fields.file_key, box: about.fields.file_box } : null,
         };
         return { reply: { sealed, asks: about.fields.asks !== false, within: within / 1000, left: about.fields.asks === false ? null : Math.max(0, (since ?? 0) + within - clock()), entries: all('entry').map(seen), ...(keys && { keys }) } };

@@ -9,6 +9,7 @@
 use crate::hold;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -184,6 +185,8 @@ impl From<Fault> for nbk_core::Error {
 /// The open file: one connection that writes and a few that read.
 pub(crate) struct Db {
     path: PathBuf,
+    /// The folder it is in, open from the start. Windows opens no folders.
+    folder: Option<File>,
     writer: Mutex<Connection>,
     idle: Mutex<Vec<Connection>>,
 }
@@ -223,8 +226,10 @@ impl Db {
         // index, because the pages it changes are all over the file. Done after
         // 64 MB and not after 4, each page is copied far less often.
         let _: i64 = conn.query_row("PRAGMA wal_autocheckpoint = 16000", (), |row| row.get(0))?;
+        let folder = path.parent().and_then(|folder| File::open(folder).ok());
         Ok(Self {
             path: path.to_owned(),
+            folder,
             writer: Mutex::new(conn),
             idle: Mutex::default(),
         })
@@ -258,6 +263,7 @@ impl Db {
 
     /// Looks at everything as it is at one moment.
     pub fn read<T>(&self, look: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        self.is_on_its_disk()?;
         let idle = hold(&self.idle).pop();
         let mut conn = match idle {
             Some(conn) => conn,
@@ -271,6 +277,18 @@ impl Db {
             idle.push(conn);
         }
         Ok(seen)
+    }
+
+    /// If the disk was pulled out, nothing is read here any more, also once it is
+    /// back. SQLite would go on with what it remembers of the file, and another
+    /// computer may have changed that. See `ours.rs` in the store.
+    fn is_on_its_disk(&self) -> Result<()> {
+        match self.folder.as_ref().map(File::metadata) {
+            Some(Err(e)) => Err(Fault::Broken(format!(
+                "the search index is on a disk that is or was gone: {e}"
+            ))),
+            _ => Ok(()),
+        }
     }
 }
 

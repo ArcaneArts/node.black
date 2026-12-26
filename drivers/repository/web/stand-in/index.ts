@@ -8,7 +8,7 @@ import { type Acting, type PlayedDriver, Problem, type World } from '@node-black
 import { type answersFor, type Conflict, type Part, resultOf, type Side } from '../src/conflict.ts';
 import type { Branch, Commit, FileChange, PullState, Spot, Tag } from '../src/model.ts';
 import manifest from './manifest.json' with { type: 'json' };
-import { BRANCHES, CHECKS, type Made, MADE, PULLS, RELEASES, REVIEWS, RULES, TAGS, THREADS, UNFINISHED } from './seeds.ts';
+import { BRANCHES, CHECKS, type Made, MADE, PULLS, RELEASES, REVIEWS, RULES, RUNS, TAGS, THREADS, UNFINISHED, WORKFLOWS } from './seeds.ts';
 
 type Files = ReadonlyMap<string, string>;
 interface Known { commit: Commit; files: Files; changes: FileChange[] }
@@ -237,6 +237,7 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
         for (const name of [into ?? '', id]) list(name);
         return { changes: patch({ state: 'merged', ended: at_, by: me, base, head, merged: id, how: input.how }), said: 'merged pull request {number}, {title}', values, reply: { commit: id } };
       }
+      case 'workflows': return { reply: { at: 'main', workflows: WORKFLOWS } };
       case 'pull_state': return on ? { reply: stands(on, records) } : {};
       case 'conflicts': {
         const { from = '', into = '' } = (on?.fields ?? {}) as Record<string, string>;
@@ -346,6 +347,8 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
     records: [
       ...PULLS.map(({ id, head, base, ago, ended, ...fields }): NodeRecord => ({ kind: 'pull', id, fields: { ...fields, head: idOf(head), ...(base && { base: idOf(base) }), opened: now - ago, changed: now - ago, ...(ended && { ended: now - ended }) } })),
       ...REVIEWS.map(({ id, pull, ago, ...fields }): NodeRecord => ({ kind: 'review', id, fields: { ...fields, pull, commit: idOf(headOf(pull)), counts: true, at: now - ago } })),
+      { kind: 'runs', id: 'runs', fields: { on: true, github: true, cores: 2 } },
+      ...RUNS.map(({ id, on, ago, event, ...fields }): NodeRecord => ({ kind: 'run', id, fields: { ...fields, event, path: '.github/workflows/tests.yml', ref: `refs/heads/${fields.branch}`, commit: idOf(headOf(on)), source: idOf(headOf(on)), who: 'sam', at: now - ago, attempt: 1, began: now - ago, ended: fields.state === 'running' ? null : now - ago + 74_000, notes: [] } })),
       ...RELEASES.map(({ id, on, ago, files: _, ...fields }): NodeRecord => ({ kind: 'release', id, fields: { ...fields, commit: idOf(on), at: now - ago } })),
       ...RELEASES.flatMap(({ id, ago, files }) => files.map((name): NodeRecord => ({ kind: 'release_file', id: `${id}.${name}`, fields: { release: id, name, file: `blob ${name}`, at: now - ago } }))),
       ...RULES.map(({ id, ...fields }): NodeRecord => ({ kind: 'rule', id, fields })),

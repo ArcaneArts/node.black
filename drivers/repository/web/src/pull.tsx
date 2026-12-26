@@ -194,6 +194,7 @@ function askReview(says: 'changes' | 'comment', { head }: Pull, does: Does): voi
  * missing. */
 function Checks({ node, pull, state }: { node: Entry; pull: Pull; state: PullState | undefined }) {
   const { records } = useRecords(node.ref, { kind: 'check', only: [{ field: 'commit', is: 'equal', value: pull.head }], limit: 100 });
+  const places = usePlaces(node);
   const missing = (state?.missing ?? []).filter((one) => one.what !== 'how' && one.what !== 'draft' && !(one.what === 'check' && records.some(({ fields }) => one.why.startsWith(`${String(fields.name)} is `))));
   if (pull.state !== 'open' || (records.length === 0 && missing.length === 0)) return null;
   return (
@@ -206,6 +207,7 @@ function Checks({ node, pull, state }: { node: Entry; pull: Pull; state: PullSta
             const { icon, text } = CHECKS[fields.state as keyof typeof CHECKS] ?? CHECKS.waiting;
             return {
               id, name: String(fields.name ?? ''), icon, note: [fields.text, fields.link].filter((one) => typeof one === 'string' && one).join(', ') || undefined,
+              ...(typeof fields.run === 'string' && { to: places.toRun(fields.run, typeof fields.job === 'string' ? fields.job : undefined) }),
               end: fields.state === 'failed' ? <Status live={{ tone: 'trouble', text }} /> : text,
             };
           }),

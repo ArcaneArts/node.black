@@ -3,6 +3,7 @@
 
 mod acts;
 mod backup;
+mod copy;
 mod demo;
 mod drivers;
 mod export;
@@ -64,6 +65,9 @@ enum What {
     Mkdir(acts::Mkdir),
     /// Moves or renames something
     Mv(acts::Mv),
+    /// Copies files and folders, from a computer into the tree, from the tree to a
+    /// computer, or anywhere else: nbk cp /workshop/sam/notes /projects
+    Cp(copy::Cp),
     /// Puts something in the trash
     Rm(acts::Rm),
     /// Brings in what another service gave you when you took your things out:
@@ -116,6 +120,8 @@ fn main() -> ExitCode {
     nbk_worker::jobs::serve_if_asked();
     // And for one that hides the key of this computer before it is a shell.
     nbk_worker::terminal::serve_if_asked();
+    // And for one that shows somebody the screen, so that it can only take itself along.
+    nbk_worker::desktop::serve_if_asked();
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
@@ -129,6 +135,7 @@ fn main() -> ExitCode {
         What::Export(it) => it.run(),
         What::Mkdir(it) => it.run(),
         What::Mv(it) => it.run(),
+        What::Cp(it) => it.run(),
         What::Rm(it) => it.run(),
         What::Import(it) => it.run(),
         What::Find(it) => it.run(),

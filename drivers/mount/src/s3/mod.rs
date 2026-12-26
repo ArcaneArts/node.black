@@ -627,6 +627,11 @@ struct Page {
 impl Page {
     fn read(text: &str) -> Result<Self> {
         let doc = Document::parse(text).map_err(|_| silent())?;
+        // Anything else, such as a page to sign in to a network, would look like a
+        // bucket with nothing in it.
+        if doc.root_element().tag_name().name() != "ListBucketResult" {
+            return Err(silent());
+        }
         let encoded = field(&doc, "EncodingType").as_deref() == Some("url");
         let key = |text: &str| match encoded {
             // A space can come as a plus as well.
@@ -686,6 +691,7 @@ impl Speaks for S3<'_> {
         Ok(Listed {
             things,
             next: page.next,
+            unsure: vec![],
         })
     }
 
@@ -885,6 +891,12 @@ mod tests {
             (page.folders, page.next),
             (vec!["photos/".into()], Some("1/2=".into()))
         );
-        assert!(Page::read("<html>").is_err());
+        for other in [
+            "<html>",
+            "<html/>",
+            "<Error><Code>InternalError</Code></Error>",
+        ] {
+            assert!(Page::read(other).is_err(), "{other}");
+        }
     }
 }

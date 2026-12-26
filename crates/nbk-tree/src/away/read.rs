@@ -18,7 +18,7 @@ use std::io::{self, Read};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use tokio::io::{AsyncRead, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 use tokio::runtime::Handle;
 
 /// Versions that the other server keeps, by the mark or the hash of what is in
@@ -152,11 +152,14 @@ impl Inner {
             Ok(answer) => answer.map_err(Error::from),
             Err(_) => Err(silent()),
         };
+        // One more than there should be is enough to see that it is something else, and
+        // a server that never stops does not fill the disk here.
+        let most = blob.bytes.saturating_sub(from) + 1;
         match self.hear_back(&way, answer) {
             Ok(body) => Ok(Some(Body {
                 bytes: body.bytes,
                 from: Box::new(Coming {
-                    from: body.from,
+                    from: Box::new(body.from.take(most)),
                     _way: way,
                 }),
             })),

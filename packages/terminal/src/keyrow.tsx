@@ -2,7 +2,10 @@
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Keyboard } from 'lucide-react';
 import { type PointerEvent, type ReactNode, useEffect, useRef } from 'react';
-import { type Holding, pressed, type Special } from './keys.ts';
+import { after, type Holding, NOTHING_HELD, pressed, type Special } from './keys.ts';
+import './keyrow.css';
+
+export { after, type Holding, NOTHING_HELD, type Special };
 
 const SIGNS = ['|', '/', '~', '-', '_', '$', '*', '&', '"', "'", '`', '<', '>', '=', ':', ';', '\\', '{', '}', '[', ']', '(', ')', '#', '!'];
 /** How long before a key that is held down comes again, and how often. */

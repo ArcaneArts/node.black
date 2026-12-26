@@ -62,7 +62,7 @@ fn title_for(spec: &Spec) -> String {
 /// Checks everything about a job that is the same whoever asks for it.
 fn check(spec: &Spec) -> Result<()> {
     let bad = |field: &str, why: &str| Err(Error::bad_input(field, why));
-    if spec.image.is_none() && spec.run.is_none() && spec.args.is_empty() {
+    if spec.image.is_none() && spec.run.is_none() && spec.args.is_empty() && !spec.steps {
         return bad(
             "run",
             "is needed, or an image that does something by itself",
@@ -166,8 +166,11 @@ impl Inner {
             }
             None => new_id()?,
         };
-        if let Some(job) = self.store.job(&id)? {
-            return self.job(caller, job).await;
+        // The same request again is the same job, but only for somebody who may
+        // still see it. It can belong to another node than this one asks about, and
+        // whoever lost access to that must not get it back through the same request.
+        if self.store.job(&id)?.is_some() {
+            return self.one(caller, &id).await;
         }
         let mut spec = Spec {
             image: ask
@@ -186,6 +189,8 @@ impl Inner {
             cores: ask.cores.unwrap_or(1).max(1),
             memory: ask.memory,
             limit: 1000 * u64::from(ask.limit.unwrap_or(LIMIT).clamp(1, LONGEST_LIMIT)),
+            steps: false,
+            door: None,
         };
         check(&spec)?;
         let secrets = std::mem::take(&mut spec.secrets);
@@ -269,6 +274,7 @@ impl Inner {
             over: None,
             borrowed: BTreeMap::new(),
             secrets: secrets.keys().cloned().collect(),
+            door: None,
         };
         let sealed = self.seal(&id, &secrets).await?;
         self.store
@@ -286,7 +292,22 @@ impl Inner {
     /// The same for one that a driver asked for.
     pub async fn take_in(&self, asked: &Asked) -> Result<()> {
         let id = &asked.job.id;
-        if self.store.job(id)?.is_some() {
+        let known = self.store.job(id)?;
+        if asked.job.stop {
+            // Only one of the same node.
+            if let Some(job) = known.filter(|job| job.node == asked.node) {
+                let why = format!("{} stopped it", asked.who.name);
+                match hold(&self.live).get(id).cloned() {
+                    Some(live) => live.stop(&why, State::Stopped),
+                    None if !job.state.is_over() => {
+                        self.is_over(&job, State::Stopped, Some(why))?;
+                    }
+                    None => {}
+                }
+            }
+            return Ok(());
+        }
+        if known.is_some() {
             return Ok(());
         }
         let mut files = Vec::new();
@@ -337,6 +358,8 @@ impl Inner {
             tries,
             wait,
             over,
+            steps,
+            door,
             ..
         } = asked.job.clone();
         let node = |it: Option<String>| it.and_then(|it| it.parse::<Ref>().ok()).map(|it| it.node);
@@ -350,6 +373,8 @@ impl Inner {
             cores: cores.max(1),
             memory,
             limit: 1000 * u64::from(limit.unwrap_or(LIMIT).clamp(1, LONGEST_LIMIT)),
+            steps,
+            door: None,
         };
         let title = nbk_link::words::tidy(&title);
         Wanted {
@@ -370,6 +395,7 @@ impl Inner {
             over,
             secrets: secrets.keys().cloned().collect(),
             borrowed: secrets,
+            door,
         }
     }
 

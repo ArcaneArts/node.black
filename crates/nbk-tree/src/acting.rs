@@ -293,6 +293,7 @@ impl Inner {
                     self.tell();
                     self.live.told(told);
                     self.keep_secrets(by, node, eyes.typed())?;
+                    self.forget_secrets(by, node, &eyes.forgotten())?;
                     if in_folder {
                         self.measure_quietly(node);
                     }
@@ -783,6 +784,9 @@ impl Inner {
                     let why = format!("{} has no runner called {over} that is asked", kind.id);
                     return Err(Error::broken(why));
                 }
+            }
+            if job.stop {
+                continue;
             }
             for file in &job.files {
                 let here = held.iter().any(|held| held.blob().id == file.blob);

@@ -1,6 +1,7 @@
 // What somebody does with an event in a grid besides dragging it: keys while it
 // has the focus, and its menu.
 
+import { byFinger } from '@node-black/ui';
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import type { Placed } from '../events.ts';
 import { nudge, type Times } from './drag.ts';
@@ -44,9 +45,8 @@ export function hands({ find, byHand, onOpen, onMove, onMenu, onRemove }: {
       if (event.pointerType !== 'mouse') event.stopPropagation();
     },
     onContextMenu: (event) => {
-      const byFinger = (event.nativeEvent as globalThis.PointerEvent).pointerType === 'touch';
-      if (byFinger) event.preventDefault();
-      if (byFinger || under(event.target)) event.stopPropagation();
+      if (byFinger()) event.preventDefault();
+      if (byFinger() || under(event.target)) event.stopPropagation();
     },
   };
 }

@@ -31,8 +31,9 @@ export const SEARCH: Check[] = [
       // What was used last is there before anything is typed.
       await page.getByText('Lately', { exact: true }).last().waitFor();
       await page.keyboard.press('Escape');
-      // Focus goes back to where it was, a moment after the bar is gone.
-      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
+      // Focus goes back to where it was, a moment after the bar is gone. In Safari a
+      // button that was pressed never had it.
+      if (page.context().browser()?.browserType().name() !== 'webkit') await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
     },
   },
   {
