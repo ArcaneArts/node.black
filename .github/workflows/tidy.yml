@@ -7,9 +7,6 @@ name: Tidy
 
 on:
   workflow_dispatch:
-  # Once when it is changed.
-  pull_request:
-    paths: [.github/workflows/tidy.yml]
 
 permissions:
   contents: read
@@ -20,7 +17,6 @@ concurrency:
 jobs:
   tidy:
     name: Tidy
-    if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: [self-hosted, linux, x64, dans-builder]
     timeout-minutes: 10
     strategy:

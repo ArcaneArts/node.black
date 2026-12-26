@@ -113,7 +113,7 @@ test('a code is short, always the same, and different for every key', async () =
   const keys = await Promise.all(Array.from({ length: 50 }, async () => publicOf(await newIdentity())));
   const codes = keys.map(codeOf);
   assert.equal(new Set(codes).size, 50);
-  assert.ok(codes.every((code) => /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/.test(code)), codes[0]);
+  assert.ok(codes.every((code) => /^(?:[0-9A-HJKMNP-TV-Z]{4}-){2}[0-9A-HJKMNP-TV-Z]{4}$/.test(code)), codes[0]);
   // Written down, so that another version of this never shows another one.
-  assert.equal(codeOf('age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'), 'WMWS-J72C');
+  assert.equal(codeOf('age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'), 'WMWS-J72C-0XHY');
 });

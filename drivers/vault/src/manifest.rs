@@ -105,6 +105,11 @@ fn records() -> Vec<RecordDef> {
                 text("key", "Their public key").required(),
                 text("box", "The key of the vault, for them"),
                 number("gen", "Generation of the key in it"),
+                // Whoever had a key still knows it. So this outlives the box, also if
+                // somebody takes back that they were let in.
+                number("had", "Generation of the last key they had").keeps_count(),
+                // Somebody else may sign in to the same avatar later.
+                number("at", "When they left their public key"),
             ],
         )
         .of("user")
@@ -130,6 +135,8 @@ fn actions() -> Vec<ActionDef> {
     let look = |id: &str, name: &str| ActionDef::new(id, name).needs(Level::Read).now();
     let act = |id: &str, name: &str| ActionDef::new(id, name).now();
     let gen_of = || number("gen", "Generation of the key").required();
+    // There is one list for everybody, so nobody may write over a newer one.
+    let seen = || text("seen", "The list it was made from").required();
     vec![
         look("open", "Open"),
         look("reveal", "Show or copy").on("entry").input(vec![
@@ -185,10 +192,12 @@ fn actions() -> Vec<ActionDef> {
             text("key", "Their public key").required(),
             text("box", "The key of the vault, for them").required(),
             text("people", "Whose keys these are").required(),
+            seen(),
             gen_of(),
         ]),
-        act("turn", "Change the key").outside().input(vec![
+        act("turn", "Change the key").input(vec![
             gen_of(),
+            seen(),
             any("boxes", "The new key, for each user").required(),
             text("link", "The key before, encrypted").required(),
             text("people", "Whose keys these are").required(),
@@ -198,6 +207,7 @@ fn actions() -> Vec<ActionDef> {
             text("key", "Public key of the file").required(),
             text("box", "The key of the vault, for the file").required(),
             text("people", "Whose keys these are").required(),
+            seen(),
             gen_of(),
         ]),
     ]

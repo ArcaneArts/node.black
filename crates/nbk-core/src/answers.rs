@@ -632,6 +632,9 @@ answers! {
         pub name: String,
         /// Whether a person can sign in to it.
         pub person: bool,
+        /// Since when it is the person who signs in to it now, if one does. Before
+        /// that it was somebody else, or nobody.
+        pub since: Option<Time>,
         /// Whether something is connected to it over MCP.
         pub mcp: bool,
         /// Whether it can be used.

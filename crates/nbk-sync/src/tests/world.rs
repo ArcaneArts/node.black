@@ -434,6 +434,7 @@ impl World {
                     handle: user.to_string(),
                     name: user.to_string(),
                     person: true,
+                    since: Some(0),
                     mcp: false,
                     state: UserState::On,
                     picture: None,

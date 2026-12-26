@@ -21,6 +21,8 @@ pub(super) struct Opening {
     /// What had a list of its own on the way to it when it was made.
     within: BTreeSet<Id>,
     until: Option<i64>,
+    /// The AI or the script that made it.
+    through: Option<String>,
     ended: bool,
 }
 
@@ -39,7 +41,11 @@ impl Opening {
     /// Whether it opens anything at all right now.
     pub fn counts(&self, model: &Model) -> bool {
         let there = model.nodes.contains_key(&self.to) && !model.off.contains(&self.maker);
-        let over = self.ended || self.until.is_some_and(|end| model.now >= end);
+        let cut = self
+            .through
+            .as_ref()
+            .is_some_and(|id| model.cut.contains(id));
+        let over = cut || self.ended || self.until.is_some_and(|end| model.now >= end);
         there
             && !over
             && model.level_of(&self.maker, &self.to) == Some(Level::Admin)
@@ -77,7 +83,7 @@ impl World {
             return;
         };
         let mut say = has(&self.model, &who, &to, Level::Admin, true);
-        if say == Yes && (who.really.is_some() || who.mcp) {
+        if say == Yes && who.really.is_some() {
             say = Cannot;
         }
         let end = self.model.now + 1 + self.dice.below(6000) as i64;
@@ -102,6 +108,7 @@ impl World {
                 to,
                 maker: who.user,
                 until,
+                through: who.connection,
                 ended: false,
             });
             // From here on, and not only after the next step.

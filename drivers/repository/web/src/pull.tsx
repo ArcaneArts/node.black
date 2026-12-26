@@ -8,6 +8,7 @@ import { Act, ActMenu, ActRow, type Acts, Ago, type ComposeHandle, count, Dialog
 import { Check, CircleCheck, CircleDashed, CircleX, GitCommitHorizontal, Link2, MessageSquare, Pencil, RefreshCw, RotateCcw, ThumbsUp, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Changes } from './changes.tsx';
+import { Conflicts } from './conflicts.tsx';
 import { type Commit, missingIn, type Pull, pullOf, type PullState, type Review, reviewOf, short, type Spot, spotOf, useLook, type Way, whoIs, whyNot } from './data.ts';
 import { usePlaces } from './places.ts';
 import { usePeople } from './pulls.tsx';
@@ -80,14 +81,15 @@ export function PullPage({ node, id }: { node: Entry; id: string }) {
     <NodeScreen
       node={node} title={pull.title} back={back} acts={acts} panel={panel}
       {...(isOpen && { main: <Bring pull={pull} state={state} may={mayWrite} does={does} /> })}
-      strip={isOpen && state?.merges === 'conflicts' && <Strip tone="attention" title={`${whyNot({ ...state, missing: [] }, pull.into)}.`}>{`Bring ${pull.into} into ${pull.from} on your computer, choose what stays, and push.`}</Strip>}
+      strip={isOpen && state?.merges === 'conflicts' && <Strip tone="attention" title={`${whyNot({ ...state, missing: [] }, pull.into)}.`} {...(places.pullSide !== 'conflicts' && { act: { label: mayWrite ? 'Choose what stays' : 'Show them', does: () => go(places.toPull(id, 'conflicts')) } })} />}
     >
       <Tabs
         label="Pull request" at={places.pullSide} onGo={(side) => go(places.toPull(id, side))}
-        tabs={[{ id: 'talk', name: 'About' }, { id: 'changes', name: 'Changes' }, { id: 'commits', name: 'Commits', ...(state?.ahead !== undefined && { count: state.ahead }) }]}
+        tabs={[{ id: 'talk', name: 'About' }, { id: 'changes', name: 'Changes' }, { id: 'commits', name: 'Commits', ...(state?.ahead !== undefined && { count: state.ahead }) }, ...(isOpen && state?.merges === 'conflicts' ? [{ id: 'conflicts' as const, name: 'Conflicts', count: state.conflicts ?? 0 }] : [])]}
       />
       {places.pullSide === 'talk' ? <About node={node} pull={pull} state={state} reviews={reviews} does={does} may={mayWrite} />
         : !state ? <Loading />
+        : places.pullSide === 'conflicts' ? <Conflicts node={node} pull={pull} state={state} may={mayWrite} />
         : places.pullSide === 'commits' ? <Commits node={node} pull={pull} state={state} />
         : (
           <Changes

@@ -44,6 +44,8 @@ The tree says how things should be. For each node we remember how it was over th
 - **When a server stops answering, or answers again,** every open page hears of it.
 - **One folder shows 100,000 things.** Whatever is beyond that is found by its whole name.
 
+**An answer that is no list removes nothing.** A list with nothing in it is not believed before the server was asked for a few of the things by name. A page to sign in to a network, half of an answer, `failed to open directory` from vsftpd, and something that the server may not show all mean that nobody knows, and then everything stays. A list that has no end is read up to 100,000 things, and nothing counts as gone.
+
 **The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. A folder is known by what is in it, if most of that is the same and it is still in the same place. If two are alike, neither is taken for it.
 
 **What is gone goes to our trash,** with its comments and with who could open it. If it comes back, all of that does. So a disk that was not there for an hour costs nothing. If the connected folder itself is missing, nothing is believed at all.
@@ -53,6 +55,7 @@ The tree says how things should be. For each node we remember how it was over th
 Read, Write and Admin as everywhere, down to a single file. New things get what their folder gives.
 
 - **A limited folder that somebody renames over there stays limited.** The other server does not say that two names were one folder, so we go by what is in it. Whenever a new folder turns up in a connection that has a limited one, it is compared before anybody sees it. If a limited folder is gone, its Admins are told.
+- **Another name for it does not open it.** To Windows `private.` and `PRIVAT~1` are `private`. So with something limited in a connection, a path that nobody has seen yet is looked for in the list of its folder, and the server is not asked for the name.
 - **This cannot be certain.** If nobody ever looked into the limited folder, or somebody over there changed most of it while they moved it, it is a new folder and gets what its place gives. The same if they move a single file out of it. Whoever has the password over there decides what is where.
 - **A file is only followed into another folder if the same people can open both.** Otherwise what was said about it would come along.
 - **The settings are for Admins.** They have the address and the name. What goes wrong is told without either.
@@ -69,10 +72,11 @@ Before something is replaced or removed over there, a copy comes here. So undo, 
 - **In a folder that goes to the trash** nobody knows the sizes until somebody has looked. If it turns out to be too much, the folder comes back, nothing was removed, and whoever did it is told.
 - **A server that keeps every version** needs no copies, and then nothing is too large.
 - **What others do over there** cannot be taken back from here.
+- **A folder that is deleted for good** while the server is away goes when it is back, without what somebody put there later, going by the time of each file.
 
 ## Contents
 
-Nothing is downloaded until somebody opens it, and a film starts in its middle. What a preview needs is brought here once and stays for an hour, up to 64 MB for each file.
+Nothing is downloaded until somebody opens it, and a film starts in its middle. No more is read than the list said, so a server that never stops does not fill the disk here. What a preview needs is brought here once and stays for an hour, up to 64 MB for each file.
 
 A file that nobody has read has no hash. It has a mark, which changes whenever the contents do. A device that syncs it learns the hash when the file arrives.
 
@@ -102,7 +106,7 @@ They are in [`drivers/mount`](../drivers/mount/src/lib.rs), one kind for all of 
 - **FTP** often says nothing about why. A full disk and a forbidden folder can sound the same. A server that only lists for people, with no `MLSD`, tells the time to the minute, or to the day for older files.
 - **Renaming a large folder on S3** takes a request or two for each file. If it is interrupted it goes on, and until then a part of it is in each place.
 
-**What is left out.** A link on an SFTP server counts as the file it leads to. One that leads to a folder is skipped, because it could lead back up. So are names that are no text. A bucket can have both a file `a` and something in `a/`. Then we show the folder.
+**What is left out.** A link on an SFTP server counts as the file it leads to. One that leads to a folder is skipped, because it could lead back up, and so is one that leads nowhere or to itself. So are names that are no text. A bucket can have both a file `a` and something in `a/`. Then we show the folder.
 
 **Where it may go.** As with [every server](DESIGN.md#other-servers): on the internet only encrypted, so `http` and plain FTP only work in a private network, and only to a server that an Admin of the organization allowed. An SSH server shows a key, which is kept from the first time on. With another one nothing is sent until an Admin says that it is fine. With FTP the second connection goes to the same server as the first, whatever address it gives.
 

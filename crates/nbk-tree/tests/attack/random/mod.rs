@@ -358,7 +358,6 @@ impl World {
             name,
             caller: caller.clone(),
             user: id(&caller.user),
-            mcp: false,
             most: Level::Admin,
             only: None,
             connection: None,
@@ -420,7 +419,6 @@ impl World {
             let key = made["key"].as_str().unwrap();
             let caller = ground.tree.enter(key, None).await.unwrap();
             world.seats.push(Seat {
-                mcp: kind == "mcp",
                 most,
                 only: only.map(BTreeSet::from_iter),
                 connection: made["connection"]["id"].as_str().map(str::to_owned),

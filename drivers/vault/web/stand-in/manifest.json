@@ -290,6 +290,23 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "had",
+              "name": "Generation of the last key they had",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false,
+              "keeps_count": true
+            },
+            {
+              "id": "at",
+              "name": "When they left their public key",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -857,6 +874,14 @@
               "worked_out": false
             },
             {
+              "id": "seen",
+              "name": "The list it was made from",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "gen",
               "name": "Generation of the key",
               "holds": "number",
@@ -881,6 +906,14 @@
               "id": "gen",
               "name": "Generation of the key",
               "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The list it was made from",
+              "holds": "text",
               "required": true,
               "indexed": false,
               "worked_out": false
@@ -918,7 +951,7 @@
               "worked_out": false
             }
           ],
-          "undo": "never",
+          "undo": "automatic",
           "can_wait": false
         },
         {
@@ -949,6 +982,14 @@
             {
               "id": "people",
               "name": "Whose keys these are",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The list it was made from",
               "holds": "text",
               "required": true,
               "indexed": false,

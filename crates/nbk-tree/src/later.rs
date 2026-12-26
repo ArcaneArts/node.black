@@ -1,5 +1,5 @@
 //! How whoever asked for something is found again, for what goes on without them:
-//! a job, mail that waits, a node that acts for them.
+//! a job, something that is sent later, a node that acts for them.
 //!
 //! What they may do is never kept, only who it was. Being on an avatar is not
 //! enough for that. A person can leave one for another, and somebody else can sign

@@ -62,9 +62,6 @@ pub struct Seat {
     pub name: &'static str,
     pub caller: Caller,
     pub user: Id,
-    /// Whether an AI does this. It has what its avatar has, and opens nothing to
-    /// everybody.
-    pub mcp: bool,
     pub most: Level,
     pub only: Option<BTreeSet<Id>>,
     /// Its connection, if somebody can cut it off.

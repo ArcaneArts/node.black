@@ -2064,6 +2064,11 @@ export type User = {
    * a sound.
    */
   quiet: boolean;
+  /**
+   * Since when it is the person who signs in to it now, if one does. Before
+   * that it was somebody else, or nobody.
+   */
+  since: number | null;
   /** Whether it can be used. */
   state: UserState;
   /** What they say they are up to, until it ends. */

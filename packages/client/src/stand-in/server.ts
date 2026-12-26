@@ -55,6 +55,8 @@ export interface Seed {
   limited?: boolean | undefined;
   /** Nobody signs in to this avatar, so the Admins of its folder look after it. */
   free?: boolean | undefined;
+  /** Since when it is the person who signs in to it now. */
+  came?: number | undefined;
   /** What people call a user. The name of the node is their handle. */
   called?: string | undefined;
   status?: Answer<'get_status'> | undefined;
@@ -132,6 +134,7 @@ interface Node {
   shares: Map<string, Share>;
   limited: boolean;
   free: boolean;
+  came?: number | undefined;
   off?: boolean;
   /** Was removed. History still says their name. */
   gone?: boolean;
@@ -542,7 +545,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const userOf = (node: Node): Answer<'me'>['user'] => {
     const status = statuses.get(node.id);
     return {
-      id: node.id, handle: node.name, name: node.called ?? node.name, person: !node.free, mcp: mcpOf(node.id) !== undefined, state: node.gone ? 'gone' : node.off ? 'off' : node.free && !mcpOf(node.id) ? 'new' : 'on', picture: null, made: node.made,
+      id: node.id, handle: node.name, name: node.called ?? node.name, person: !node.free, since: node.free ? null : (node.came ?? 0), mcp: mcpOf(node.id) !== undefined, state: node.gone ? 'gone' : node.off ? 'off' : node.free && !mcpOf(node.id) ? 'new' : 'on', picture: null, made: node.made,
       status: status && (status.until === null || now() < status.until) ? status : null, quiet: (listens(node.id).until ?? 0) > now(),
       connects: node.free ? [...node.shares].filter(([, share]) => share.level === 'admin').map(([id]) => userName(id)) : [],
     };
@@ -959,6 +962,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         from.free = true;
         if (to) {
           to.free = false;
+          to.came = now();
           to.shares.clear();
           from.shares.set(to.id, { level: 'admin', only_here: false, until: null });
         }

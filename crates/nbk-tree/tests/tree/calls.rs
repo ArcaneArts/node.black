@@ -158,6 +158,38 @@ async fn losing_access_ends_a_call_for_them_and_nobody_else() {
     assert!(!is_in(&stage, &call, "d1"));
 }
 
+/// Sam signs in to another avatar in the middle of it, and the AI of Lee is taken off.
+/// Neither the one who was there nor whoever comes to Sam's avatar is in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_ends_with_the_way_in() {
+    let stage = Stage::new().await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    let list = stage.make("/", "list", "list").await;
+    for who in ["sam", "lee"] {
+        stage.share(&list, who, "write").await;
+    }
+    let ai = stage.ai(&lee, None).await;
+    let danas = screen(&list, "d1");
+    let call = stage.ok(&stage.dana, "join_call", danas).await;
+    stage.ok(&sam, "join_call", screen(&list, "s1")).await;
+    stage.ok(&ai, "join_call", screen(&list, "l1")).await;
+    assert_eq!(calls(&stage, &stage.dana).await, ["Dana, Sam, Lee"]);
+
+    let next = json!({ "name": "Next" });
+    stage.ok(&sam, "add_avatar", next).await;
+    let to = json!({ "way": "person", "to": "next" });
+    stage.ok(&sam, "take_way_in", to).await;
+    stage.ok(&lee, "take_way_in", json!({ "way": "mcp" })).await;
+    let code = json!({ "user": "sam" });
+    let code = stage.ok(&stage.dana, "invite", code).await["code"].clone();
+    crate::stage::enter(&stage.tree, code.as_str().unwrap()).await;
+    stage.tree.tend_once().await.unwrap();
+    assert_eq!(calls(&stage, &stage.dana).await, ["Dana"]);
+    for screen in ["s1", "l1"] {
+        assert!(!is_in(&stage, &call, screen), "{screen}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn what_one_browser_tells_another_reaches_nobody_else() {
     let stage = Stage::new().await;
@@ -166,7 +198,7 @@ async fn what_one_browser_tells_another_reaches_nobody_else() {
     for who in ["sam", "lee"] {
         stage.share(&list, who, "write").await;
     }
-    // An AI on Sam's account can open it as well, and is somebody else here.
+    // A script on Sam's avatar can open it as well, and is somebody else here.
     let ai = stage.key(&sam, "write", None).await;
     stage
         .ok(&stage.dana, "join_call", screen(&list, "d1"))
@@ -229,7 +261,7 @@ async fn who_may_be_in_a_call() {
         .run(&stage.dana, "join_call", screen(&folder, "d1"))
         .await;
     assert!(matches!(there, Err(Error::Unsupported { .. })), "{there:?}");
-    // Nobody is in one as somebody else, and an AI is not in one for a person.
+    // Nobody is in one as somebody else.
     let as_lee = Caller {
         really: Some(stage.dana.user.clone()),
         connection: stage.dana.connection.clone(),
@@ -237,12 +269,9 @@ async fn who_may_be_in_a_call() {
         zone: None,
         proved: None,
     };
-    let ai = stage.ai(&lee, None).await;
-    for who in [&as_lee, &ai] {
-        for op in ["join_call", "leave_call"] {
-            let answer = stage.run(who, op, screen_only(&list, op)).await;
-            assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
-        }
+    for op in ["join_call", "leave_call"] {
+        let answer = stage.run(&as_lee, op, screen_only(&list, op)).await;
+        assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
     }
     assert_eq!(calls(&stage, &stage.dana).await, ["Lee, Sam"]);
 

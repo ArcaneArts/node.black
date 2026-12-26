@@ -107,6 +107,7 @@ impl State {
             handle: handle.into(),
             name: name.into(),
             person: false,
+            since: None,
             mcp: false,
             state: if on { UserState::On } else { UserState::New },
             picture: None,

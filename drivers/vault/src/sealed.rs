@@ -3,7 +3,7 @@
 //! nothing is saved with one that is over.
 
 use crate::entry::Parts;
-use crate::{ABOUT, ENTRY, Vault, changed, input};
+use crate::{ABOUT, ENTRY, PAST, Vault, changed, input};
 use nbk_driver::*;
 
 const HOLDER: &str = "holder";
@@ -34,10 +34,11 @@ fn public(fields: &Fields) -> Result<&str> {
     }
 }
 
-fn holder(user: &str, key: &str) -> Record {
+fn holder(cx: &Cx, user: &str, key: &str) -> Record {
     Record::new(HOLDER, user)
         .with("user", user)
         .with("key", key)
+        .with("at", cx.now)
 }
 
 /// The person who is asking. There is always one, because a runner never proved
@@ -53,18 +54,49 @@ pub(crate) async fn begin(cx: &Cx, about: Record, input: &Fields) -> Result<Outc
     let their_box = sent(input, "box", LONGEST_BOX)?;
     let people = sent(input, "people", LONGEST_PEOPLE)?;
     let about = about.with("gen", 1).with("people", people);
-    let first = holder(me(cx)?, key).with("box", their_box).with("gen", 1);
+    let first = holder(cx, me(cx)?, key).with("box", their_box);
+    let first = first.with("gen", 1).with("had", 1);
     Ok(Outcome::default().put(about).put(first))
 }
 
-/// A key that was made stays, also if somebody takes back the step that made it.
-/// Otherwise the next entry would be saved with one that somebody without access
-/// still knows.
-pub(crate) fn check(edits: &[Edit]) -> Result<()> {
-    let is_link = |edit: &&Edit| edit.before.as_ref().is_some_and(|it| it.kind == LINK);
-    match edits.iter().find(is_link) {
-        None => Ok(()),
-        Some(_) => Err(Error::bad_input("gen", "a new key is never taken back")),
+/// A new key can be taken back as long as nothing was saved with it, because
+/// somebody may have sent boxes that nobody can open. The next app that saves
+/// something looks again at who has to be shut out.
+///
+/// Whoever had a key is never forgotten that way, or nobody would know that there
+/// has to be a new one once they lose access.
+pub(crate) async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
+    let gone = |kind: &'static str| {
+        let gone = edits.iter().filter(|edit| edit.after.is_none());
+        let gone = gone.filter_map(|edit| edit.before.as_ref());
+        gone.filter(move |it| it.kind == kind)
+    };
+    let nobody = cx.caller.user.is_none();
+    if nobody && gone(HOLDER).any(|it| it.number("had").is_some()) {
+        return Err(Error::bad_input("user", "had a key, and still knows it"));
+    }
+    let Some(back) = gone(LINK).filter_map(|it| it.number("gen")).min() else {
+        return Ok(());
+    };
+    let mut left: Vec<_> = edits.iter().filter_map(|edit| edit.after.clone()).collect();
+    for kind in [ENTRY, PAST] {
+        for one in cx.all(Query::of(kind, 0)).await? {
+            let is_it = |edit: &&Edit| {
+                let it = edit.record();
+                it.is_some_and(|it| it.kind == one.kind && it.id == one.id)
+            };
+            if !edits.iter().any(|edit| is_it(&edit)) {
+                left.push(one);
+            }
+        }
+    }
+    let needs = |it: &Record| [ENTRY, PAST].contains(&&*it.kind) && it.number("gen") >= Some(back);
+    match left.iter().any(needs) {
+        true => Err(Error::bad_input(
+            "gen",
+            "is needed for what was saved with it",
+        )),
+        false => Ok(()),
     }
 }
 
@@ -89,6 +121,17 @@ impl Vault<'_> {
         }
     }
 
+    /// Whether the list of who has a key was made from the one there is now. Two who
+    /// let somebody in at the same moment would take out each other's otherwise.
+    fn goes_on(&self, call: &Call) -> Result<()> {
+        match input(call, "seen") == self.about.text("people") {
+            true => Ok(()),
+            false => Err(Error::Conflict {
+                what: "who has a key".into(),
+            }),
+        }
+    }
+
     /// Everything about keys that whoever opens the vault needs.
     pub(crate) async fn keys(&self) -> Result<Value> {
         let user = me(self.cx)?;
@@ -102,6 +145,9 @@ impl Vault<'_> {
                 "key": one.text("key"),
                 // Whether they can open it. Their box is only for them.
                 "gen": one.number("gen").filter(|_| has(one)),
+                // They still know that one, whatever became of the box.
+                "had": one.number("had"),
+                "at": one.number("at"),
             })
         };
         Ok(json!({
@@ -130,16 +176,21 @@ impl Vault<'_> {
     pub(crate) async fn knock(&self, call: &Call) -> Result<Outcome> {
         let key = public(&call.input)?;
         let user = me(self.cx)?;
-        let mut next = holder(user, key);
+        let mut next = holder(self.cx, user, key);
         let opened = call.input.get("box").is_some_and(|it| !it.is_null());
         if opened {
             let now = self.goes_with(call)?;
             next = next.with("box", sent(&call.input, "box", LONGEST_BOX)?);
-            next = next.with("gen", now);
+            next = next.with("gen", now).with("had", now);
         } else if !self.is_sealed() {
             self.goes_with(call)?;
         }
         let there = self.cx.find(HOLDER, user).await?;
+        if let Some(had) = there.as_ref().and_then(|it| it.number("had"))
+            && !opened
+        {
+            next = next.with("had", had);
+        }
         let same = |it: &Record| it.text("key") == key;
         if !opened && there.as_ref().is_some_and(same) {
             return Ok(Outcome::default());
@@ -166,6 +217,7 @@ impl Vault<'_> {
 
     pub(crate) async fn let_in(&self, call: &Call) -> Result<Outcome> {
         let now = self.goes_with(call)?;
+        self.goes_on(call)?;
         let user = input(call, "user");
         let there = self.cx.record(HOLDER, user).await?;
         // Whoever pressed the button compared another key.
@@ -176,7 +228,8 @@ impl Vault<'_> {
         }
         let next = Record::new(HOLDER, user)
             .with("box", sent(&call.input, "box", LONGEST_BOX)?)
-            .with("gen", now);
+            .with("gen", now)
+            .with("had", now);
         let people = sent(&call.input, "people", LONGEST_PEOPLE)?;
         let about = Record::new(ABOUT, ABOUT).with("people", people);
         Ok(Outcome::default()
@@ -189,6 +242,7 @@ impl Vault<'_> {
     /// Whoever gets no box has to be let in again.
     pub(crate) async fn turn(&self, call: &Call) -> Result<Outcome> {
         let next = self.goes_with(call)? + 1;
+        self.goes_on(call)?;
         let boxes = call.input.get("boxes").and_then(Value::as_object);
         let boxes = boxes.ok_or_else(|| Error::bad_input("boxes", "has one for each user"))?;
         if boxes.get(me(self.cx)?).is_none() {
@@ -215,7 +269,7 @@ impl Vault<'_> {
             known += 1;
             let their_box = sent(boxes, &one.id, LONGEST_BOX)?;
             let patch = Record::new(HOLDER, &*one.id).with("box", their_box);
-            out = out.patch(patch.with("gen", next));
+            out = out.patch(patch.with("gen", next).with("had", next));
         }
         if known != boxes.len() {
             return Err(Error::Conflict {
@@ -227,6 +281,7 @@ impl Vault<'_> {
 
     pub(crate) async fn keep_file(&self, call: &Call) -> Result<Outcome> {
         self.goes_with(call)?;
+        self.goes_on(call)?;
         let about = Record::new(ABOUT, ABOUT)
             .with("file_key", public(&call.input)?)
             .with("file_box", sent(&call.input, "box", LONGEST_BOX)?)

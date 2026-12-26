@@ -17,13 +17,13 @@ export function useLook<T>(ref: string, action: string, input: Input | null, on?
 }
 
 /** A long answer in parts. `next` says what to ask for the part after one, or
- * null if that was the last. */
-export function usePages<T>(ref: string, action: string, first: Input, next: (part: T, had: number) => Input | null): { parts: readonly T[]; loading: boolean; error: Error | undefined; onEnd: () => void } {
-  const about = JSON.stringify([ref, action, first]);
+ * null if that was the last. `on` is as for `useLook`. */
+export function usePages<T>(ref: string, action: string, first: Input, next: (part: T, had: number) => Input | null, on?: string): { parts: readonly T[]; loading: boolean; error: Error | undefined; onEnd: () => void } {
+  const about = JSON.stringify([ref, action, first, on]);
   const [asked, setAsked] = useState<{ about: string; inputs: readonly Input[] }>({ about, inputs: [first] });
   // Another file or branch begins at its beginning.
   const inputs = asked.about === about ? asked.inputs : [first];
-  const answers = useAskAll('call', useMemo(() => inputs.map((input) => askFor(ref, action, input)), [about, inputs.length]));
+  const answers = useAskAll('call', useMemo(() => inputs.map((input) => askFor(ref, action, input, on)), [about, inputs.length]));
   const parts = useMemo(() => answers.flatMap((one) => (one.data ? [one.data.reply as T] : [])), [answers]);
   const last = parts.length === inputs.length ? parts.at(-1) : undefined;
   const onEnd = useCallback(() => {

@@ -46,9 +46,9 @@ export class MyKey {
     await this.client.do('set_choices', { values } as never, { quiet: true, waits: false }).done;
   }
 
-  private async here(): Promise<string | undefined> {
+  private async here(name = 'key'): Promise<string | undefined> {
     try {
-      const kept = (await this.place.get('key')) as Kept | undefined;
+      const kept = (await this.place.get(name)) as Kept | undefined;
       if (!kept) return undefined;
       return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: kept.iv.slice() }, kept.by, kept.text));
     } catch {
@@ -58,6 +58,9 @@ export class MyKey {
   }
 
   private async keep(identity: string): Promise<void> {
+    // The one before stays, or a vault that only it opens would be lost.
+    const was = await this.here();
+    if (was && was !== identity) await this.place.set(`key ${await publicOf(was)}`, await this.place.get('key'));
     const by = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const text = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, by, utf8.encode(identity));
@@ -83,6 +86,17 @@ export class MyKey {
       if (choices[name] === undefined || known === undefined) await this.choose({ [name]: lockIdentity(passkey.secret, this.client.me, mine) });
     }
     return mine;
+  }
+
+  /** A key that this browser has or had, by its public half. What the account says
+   * can be changed by whatever may use it, such as an AI. So as long as a vault
+   * opens for a key that is here, that one counts. */
+  async before(key: string): Promise<string | undefined> {
+    for (const name of ['key', `key ${key}`]) {
+      const one = await this.here(name);
+      if (one && (await publicOf(one)) === key) return one;
+    }
+    return undefined;
   }
 
   /** A new one. Every vault has to let them in again. */

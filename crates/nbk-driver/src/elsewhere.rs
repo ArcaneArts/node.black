@@ -93,6 +93,9 @@ pub struct Listed {
     pub things: Vec<There>,
     /// How to ask for the next page, if there is one.
     pub next: Option<String>,
+    /// Names of what is there although the server does not say what it is, such as
+    /// one that it may not show. What is in neither list counts as gone.
+    pub unsure: Vec<String>,
 }
 
 /// A file or a folder over there.

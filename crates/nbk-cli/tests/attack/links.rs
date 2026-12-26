@@ -122,29 +122,38 @@ fn a_link_tells_nothing_of_the_people_behind_it() {
     assert!(wrong.is_empty(), "{many}:\n{}", wrong.join("\n"));
 }
 
-/// "An AI cannot make one." Not beside a person, and not as an avatar of its own that
-/// is an Admin of the folder either.
+/// "An AI can do what its avatar can", and that is all. "A link that it made ends with
+/// it."
 #[test]
-fn no_ai_opens_something_to_everybody() {
+fn a_link_of_an_ai_ends_with_the_ai() {
     let (_server, sam) = start();
     let work = sam.make("/", "work", "folder", json!({}));
     let text = json!({ "in": work, "name": "plan.md", "text": "Not for all" });
     sam.ok("create", text);
     sam.ok("add_avatar", json!({ "name": "Claude" }));
-    let share = json!({ "ref": work, "user": "claude", "level": "admin" });
-    sam.ok("share", share);
+    let share = |level: &str| {
+        sam.ok(
+            "share",
+            json!({ "ref": work, "user": "claude", "level": level }),
+        )
+    };
+    share("write");
     let new = json!({ "user": "claude", "name": "Claude", "kind": "mcp" });
+    let made = sam.ok("connect", new);
     let claude = Person {
-        key: sam.ok("connect", new)["key"].as_str().unwrap().to_owned(),
+        key: made["key"].as_str().unwrap().to_owned(),
         ..sam.clone()
     };
-    for (name, ai) in [
-        ("an avatar", claude),
-        ("an AI beside Sam", sam.connect("mcp", "admin")),
-    ] {
-        let got = ai.run("make_link", json!({ "ref": work }));
-        assert_eq!(got.status, 409, "{name}: {got:?}");
-    }
+    let got = claude.run("make_link", json!({ "ref": work }));
+    assert_eq!(got.status, 403, "{got:?}");
+    share("admin");
+    let link = link(&claude, &work);
+    let look = || stranger(&sam, &link, "list", &json!({ "ref": "/" })).status;
+    assert_eq!(look(), 200);
+    let cut = json!({ "id": made["connection"]["id"], "on": false });
+    sam.ok("set_connection", cut);
+    // The same answer as for one that never was.
+    assert_eq!(look(), 404);
 }
 
 /// "The server takes such a key at `/open/link_…` and at no other address, because

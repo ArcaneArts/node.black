@@ -1,5 +1,6 @@
 //! What somebody chose for themselves, such as their colors. It goes with the
-//! account and not with a device, and only they ever see it.
+//! avatar and not with a device, and only they ever see it. It is over when somebody
+//! else signs in to that avatar.
 //!
 //! Every name is kept by itself, with the moment it was chosen. So two devices
 //! that were both away can each bring what they have, and for the same name the
@@ -146,7 +147,7 @@ impl Inner {
                 continue;
             }
             let chosen = Chosen { value, at };
-            keep.push(self.as_kept(me, &name, Some(&chosen))?);
+            keep.push(self.as_kept(me.id(), &name, Some(&chosen))?);
             all.insert(name, chosen);
         }
         if keep.is_empty() {
@@ -156,7 +157,7 @@ impl Inner {
             return Err(Error::bad_input("values", "are too many"));
         }
         for name in forgotten(&all, me.now) {
-            keep.push(self.as_kept(me, &name, None)?);
+            keep.push(self.as_kept(me.id(), &name, None)?);
             all.remove(&name);
         }
         self.storage.keep(keep).map_err(|e| self.wrong(e))?;
@@ -175,12 +176,25 @@ impl Inner {
         Ok(read.collect())
     }
 
-    fn as_kept(&self, me: &Me, name: &str, chosen: Option<&Chosen>) -> Result<Keep> {
+    /// Somebody else signs in to an avatar now. What the one before liked is not
+    /// theirs, and neither are the keys that only the passkeys of that one open.
+    pub fn forget_choices(&self, user: &NodeId) -> Result<()> {
+        let one_at_a_time = hold(&self.choosing);
+        let all = self.chosen(user)?;
+        let gone = all.keys().map(|name| self.as_kept(user, name, None));
+        let gone = gone.collect::<Result<_>>()?;
+        self.storage.keep(gone).map_err(|e| self.wrong(e))?;
+        drop(one_at_a_time);
+        self.live.ring(Bell::Chose(user.clone()));
+        Ok(())
+    }
+
+    fn as_kept(&self, user: &NodeId, name: &str, chosen: Option<&Chosen>) -> Result<Keep> {
         let wrong = |e| Error::broken(format!("a choice cannot be written: {e}"));
         Ok(Keep {
             kind: CHOICE.into(),
-            key: format!("{}/{name}", me.id()),
-            owner: Some(me.id().to_string()),
+            key: format!("{user}/{name}"),
+            owner: Some(user.to_string()),
             value: chosen
                 .map(serde_json::to_value)
                 .transpose()

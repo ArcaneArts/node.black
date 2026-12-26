@@ -2,7 +2,7 @@
 
 Start with `nbk demo --reset`. It has two: `Team` in `launch`, with sign-ins and a note, and `Booking service` in `booking`, with variables only. The demo never asks twice who somebody is (A162), so where it says "show who you are", press "It is me". To see the real question, use a server of your own at `http://localhost:4747`: passkeys belong to a name, and `127.0.0.1` is none.
 
-VAULT-1 to VAULT-17 were done on 25 December by [a script that moves a browser](../../apps/web/tools/check-vault.ts), in the engines of Chrome and Safari, on made-up data. VAULT-20 to VAULT-28 are what [another one](../../apps/web/tools/check-server-vault.ts) does on a real server with four people. VAULT-30 and VAULT-31 were tried in a simulator of an iPhone with iOS 27, and not on Android. [VAULT.md](../VAULT.md) says how it works.
+VAULT-1 to VAULT-17 were done on 25 December by [a script that moves a browser](../../apps/web/tools/check-vault.ts), in the engines of Chrome and Safari, on made-up data. VAULT-20 to VAULT-28 and VAULT-34 are what [another one](../../apps/web/tools/check-server-vault.ts) does on a real server with four people. VAULT-30 and VAULT-31 were tried in a simulator of an iPhone with iOS 27, and not on Android. [VAULT.md](../VAULT.md) says how it works.
 
 ## Every day
 
@@ -55,6 +55,10 @@ On a server of your own, at `localhost` or over HTTPS, with three people.
 | VAULT-26 | Sign in with another browser, with a code that you kept. Open the vault, and press "Get it from another device" | Both browsers show the same code. Once you say so in the first, the second one opens it. |
 | VAULT-27 | As somebody with Read who was not let in: "Open it with its file" | It opens |
 | VAULT-28 | Connect an AI to your account and let it open any vault that asks | It hears that a person has to show who they are |
+| VAULT-29 | Let somebody in. As them, add a second browser and choose "I lost all of them". Take their access away before anybody lets them in again, and change a password | The history of the vault says that its key was changed |
+| VAULT-32 | Open the history of an encrypted vault right after it says "changed its key", with nothing saved since. Press Undo there | It opens as before. After something was saved with the new key, it says that this cannot be undone. |
+| VAULT-33 | Make a backup, take somebody's access away, change a password, and bring the backup back into a new folder. Open the vault in the same browser | It is locked and says why. "It was brought back from a backup" opens it. |
+| VAULT-34 | Put a variable with a section into it, open that section, and look at the address | An ID, and not the name of the section |
 
 ## On a phone
 

@@ -193,14 +193,16 @@ async fn only_an_admin_opens_something_to_everybody() {
         needs: Level::Admin,
     });
     assert_eq!(stage.run(&sam, "make_link", link.clone()).await, no);
-    // An AI neither, although its avatar is Admin.
-    let ai = stage.ai(&stage.dana, None).await;
-    let got = stage.run(&ai, "make_link", link.clone()).await;
-    assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
+    // An AI can do what its avatar can, and no more.
     let bot = stage.avatar("Bot").await;
+    stage.share("/work", "bot", "write").await;
+    assert_eq!(stage.run(&bot, "make_link", link.clone()).await, no);
     stage.share("/work", "bot", "admin").await;
-    let got = stage.run(&bot, "make_link", link.clone()).await;
-    assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
+    let ai = stage.ai(&stage.dana, None).await;
+    for ai in [&bot, &ai] {
+        let (anybody, _) = open(&stage, ai, link.clone()).await;
+        assert_eq!(stage.names(&anybody, "/").await, ["a.txt", "deep"]);
+    }
     // Nor is there another way to one, or to a larger one.
     let new = json!({ "name": "x", "kind": "link", "level": "read" });
     let got = stage.run(&stage.dana, "connect", new).await;
@@ -213,6 +215,35 @@ async fn only_an_admin_opens_something_to_everybody() {
         assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
     }
     assert_eq!(stage.names(&anybody, "/").await, ["a.txt", "deep"]);
+}
+
+/// An AI is out once it is cut off. A link that it made is not a way to stay.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_ends_with_the_ai_that_made_it() {
+    for (op, input) in [
+        ("take_way_in", json!({ "way": "mcp" })),
+        ("take_way_in", json!({ "way": "mcp", "to": "other" })),
+        ("set_connection", json!({ "on": false })),
+        ("connect", json!({ "name": "Another", "kind": "mcp" })),
+    ] {
+        let stage = office().await;
+        let other = json!({ "name": "Other" });
+        stage.ok(&stage.dana, "add_avatar", other).await;
+        let ai = stage.ai(&stage.dana, None).await;
+        let (its, _) = open(&stage, &ai, json!({ "ref": "/work" })).await;
+        let (own, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
+        let mut input = input;
+        if op == "set_connection" {
+            input["id"] = json!(ai.connection);
+        }
+        stage.ok(&stage.dana, op, input.clone()).await;
+        let look = async |who| stage.run(who, "list", json!({ "ref": "/" })).await;
+        assert_eq!(look(&its).await, Err(Error::SignedOut), "{op} {input}");
+        look(&own).await.unwrap();
+        let access = json!({ "ref": "/work" });
+        let access = stage.ok(&stage.dana, "get_access", access).await;
+        assert_eq!(access["links"].as_array().unwrap().len(), 1, "{access}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

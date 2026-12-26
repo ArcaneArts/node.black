@@ -182,6 +182,7 @@ impl Inner {
                     connections: vec![],
                     way_in: WayIn::default(),
                     came: by.at,
+                    before: None,
                     secrets: BTreeMap::new(),
                 };
                 let handle = handle_for(first);

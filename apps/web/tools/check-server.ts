@@ -684,7 +684,7 @@ try {
     await second.close();
   });
   await step('what an account can open is a list one can read', sam, async () => {
-    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/avatars')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
     const was = sam.url();
     await sam.goto(`${origin}/node/${id}`);
     const all = sam.getByRole('list', { name: 'What Lee can open' });
@@ -782,6 +782,8 @@ try {
     await sam.locator(row('On the train')).waitFor();
     await sam.context().setOffline(false);
     await has('/avatars/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+    // It is asked for once more under the ID that the server gave it.
+    await sam.waitForTimeout(1000);
   });
   await step('what is typed offline in a page that is closed again arrives by itself', sam, async () => {
     await sam.locator(row('Winter storage')).click();

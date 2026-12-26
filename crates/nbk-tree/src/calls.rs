@@ -139,9 +139,6 @@ fn as_themselves(me: &Me) -> Result<()> {
     if me.really.is_some() {
         return Err(Error::refused("nobody is in a call as somebody else"));
     }
-    if me.beside_a_person() {
-        return Err(Error::refused("an AI is not in a call for a person"));
-    }
     me.may_change_own()
 }
 

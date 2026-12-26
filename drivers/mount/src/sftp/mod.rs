@@ -19,6 +19,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub type Pool = crate::pool::Pool<Talk>;
 
+/// How much of a folder is read, in names and in bytes of names. The core shows a
+/// little less than this, and a list may have no end.
+const NAMES: usize = 120_000;
+const BYTES: usize = 64 << 20;
+
 pub struct Sftp<'a> {
     pub cx: &'a Cx,
     pub place: &'a Place,
@@ -121,7 +126,8 @@ impl Sftp<'_> {
         }))
     }
 
-    async fn list_all(&self, talk: &mut Talk, at: &str) -> Result<Vec<There>> {
+    /// What is in a folder, and whether that is all of it.
+    async fn list_all(&self, talk: &mut Talk, at: &str) -> Result<(Vec<There>, bool)> {
         let path = self.place.path(at);
         let handle = talk
             .handle(asks::OPENDIR, |p| p.text(path.as_bytes()))
@@ -133,10 +139,18 @@ impl Sftp<'_> {
             handle => handle?,
         };
         let (mut out, mut links) = (Vec::new(), Vec::new());
+        let (mut count, mut bytes, mut whole) = (0, 0, true);
         loop {
+            if count > NAMES || bytes > BYTES {
+                whole = false;
+                break;
+            }
             match talk.ask(asks::READDIR, |p| p.text(&handle)).await? {
                 Said::Names(names) => {
+                    // An answer with nothing in it counts as well.
+                    count += names.len().max(1);
                     for (name, attrs) in names {
+                        bytes += name.len();
                         // A name that is no text cannot be written back the same way.
                         let Ok(name) = String::from_utf8(name) else {
                             continue;
@@ -160,11 +174,15 @@ impl Sftp<'_> {
         talk.close(&handle).await?;
         // A link to a folder could lead back up, and then there would be no end.
         for name in links {
-            if let Some(attrs) = self.find(talk, &join(at, &name)).await? {
-                out.push(thing(name, &attrs));
+            match self.find(talk, &join(at, &name)).await {
+                Ok(Some(attrs)) => out.push(thing(name, &attrs)),
+                // One that leads to itself, or to where nobody may look, is no reason
+                // not to show the rest.
+                Ok(None) | Err(Error::BadInput { .. }) => {}
+                Err(e) => return Err(e),
             }
         }
-        Ok(out)
+        Ok((out, whole))
     }
 
     async fn write_all(&self, talk: &mut Talk, put: &Put) -> Result<There> {
@@ -353,13 +371,20 @@ impl Sftp<'_> {
 
 #[async_trait]
 impl Speaks for Sftp<'_> {
-    async fn list(&self, at: &str, _next: Option<&str>) -> Result<Listed> {
+    async fn list(&self, at: &str, next: Option<&str>) -> Result<Listed> {
+        if next.is_some() {
+            // A list cannot go on where it stopped.
+            let why = "there is more in this folder than can be listed";
+            return Err(Error::bad_input("file", why));
+        }
         let mut talk = self.talk().await?;
         let all = self.list_all(&mut talk, at).await;
         self.give(talk, &all);
+        let (things, whole) = all?;
         Ok(Listed {
-            things: all?,
-            next: None,
+            things,
+            next: (!whole).then(|| "more".into()),
+            ..Listed::default()
         })
     }
 
@@ -459,7 +484,7 @@ impl Speaks for Sftp<'_> {
                     match removed {
                         // There is no word for a folder that is not empty.
                         Err(Error::BadInput { .. })
-                            if !self.list_all(&mut talk, at).await?.is_empty() =>
+                            if !self.list_all(&mut talk, at).await?.0.is_empty() =>
                         {
                             Err(Error::conflict("the folder"))
                         }

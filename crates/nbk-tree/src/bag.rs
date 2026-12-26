@@ -67,18 +67,30 @@ pub(crate) struct Account {
     /// this is over.
     #[serde(default)]
     pub came: Time,
+    /// The ID of what the last person signed in with, if there was one before.
+    #[serde(default)]
+    pub before: Option<String>,
     /// What doors remember about them. Never shown.
     #[serde(default)]
     pub secrets: BTreeMap<String, Value>,
 }
 
 impl Account {
-    /// How a person signs in from now on.
-    pub fn signs_in(&mut self, way: WayIn, now: Time) {
-        if way.id != self.way_in.id {
+    /// How a person signs in from now on. Says whether it is another person than the
+    /// last one there was.
+    pub fn signs_in(&mut self, way: WayIn, now: Time) -> bool {
+        // Somebody who signed in before each way in had an ID gets one now.
+        let same = way.id == self.way_in.id || (self.way_in.opens() && self.way_in.id.is_empty());
+        if !same {
             self.came = now;
+            if !self.way_in.id.is_empty() {
+                self.before = Some(self.way_in.id.clone());
+            }
         }
+        let is_new = |before: &String| !way.id.is_empty() && *before != way.id;
+        let other = !same && self.before.as_ref().is_some_and(is_new);
         self.way_in = way;
+        other
     }
 }
 
@@ -101,6 +113,10 @@ pub(crate) struct Conn {
     /// made. It ends if there is another one by now.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub within: BTreeSet<NodeId>,
+    /// For a link: the AI or the script that made it. It ends with that, or whoever had
+    /// that could go on looking after they were cut off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
 }
 
 impl Bag {

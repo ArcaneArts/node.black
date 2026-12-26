@@ -332,7 +332,7 @@ async fn the_code_has_a_history_and_open_work(stage: &Stage) {
     let pulls = stage.ok(&sam, "query", pulls).await["items"].clone();
     let states = pulls.as_array().unwrap().iter();
     let states: Vec<_> = states.map(|p| p["fields"]["state"].clone()).collect();
-    assert_eq!(states, ["merged", "merged", "open", "open"]);
+    assert_eq!(states, ["merged", "merged", "open", "open", "open"]);
     // What was merged is there, and what is open is not.
     let read = async |path: &str| {
         let at = format!("/booking/boathouse/main/src/{path}");

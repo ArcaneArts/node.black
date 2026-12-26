@@ -610,10 +610,11 @@ impl Inner {
                 until: None,
                 on: true,
                 within: BTreeSet::new(),
+                through: None,
             }),
             // What it does was not them. So they hear of it, it is signed with the
             // name of the node, and what goes outside waits. That is about this node
-            // and not about an AI, and stays when there are only avatars (S52, A129).
+            // and not about an AI, which is its avatar.
             ai: true,
             rounds: way.rounds,
             links: Some(grant.links),

@@ -35,6 +35,7 @@ impl Person {
             handle: self.handle.clone(),
             name: self.account.name.clone(),
             person: self.account.way_in.opens(),
+            since: (self.account.way_in.opens()).then_some(self.account.came),
             mcp: self.mcp().is_some(),
             state: match self.account.left {
                 Some(_) => UserState::Gone,
@@ -679,8 +680,19 @@ impl Inner {
     /// Whether a link still counts. Whoever made it let everybody in, and that ends
     /// when they could not do it any more. It also ends when what it shows gets into
     /// a folder with a list of its own, or the folder it is in gets one. Nobody
-    /// decided that strangers are on that list.
+    /// decided that strangers are on that list. And it ends with the AI or the script
+    /// that made it.
     fn may_still_show(&self, person: &Person, link: &Conn, now: Time) -> bool {
+        let is_there = |id: &String| {
+            let maker = person.connection(id).filter(|one| works(one, now));
+            maker.is_some_and(|one| {
+                let may = self.may_still_connect(person, &one.made_by, now);
+                may.unwrap_or(false)
+            })
+        };
+        if !link.through.as_ref().is_none_or(is_there) {
+            return false;
+        }
         let to = leads_to(link).and_then(|to| self.place(to).ok());
         to.is_some_and(|(to, _)| {
             let admin = to.reach(&person.id).here.level(now) >= Some(Level::Admin);
@@ -804,8 +816,10 @@ impl Inner {
             Some(to) => self.place(to)?.0.lists().cloned().collect(),
             None => BTreeSet::new(),
         };
+        let is_link = new.kind == ConnectionKind::Link;
         let one = Conn {
             within,
+            through: by.through.clone().filter(|_| is_link),
             id: format!("c{}", ids::record(by.at)?),
             name: new.name,
             kind: new.kind,
@@ -1150,12 +1164,14 @@ impl Inner {
         }
         let Some(to) = to else { return Ok(()) };
         self.arrive_at(alone, &to.id, &quiet, Some(me.id()))?;
-        self.change_account_alone(alone, &to.id, &quiet, |account| {
-            account.signs_in(way, by.at);
+        let done = self.change_account_alone(alone, &to.id, &quiet, |account| {
             account.invited = None;
             account.state = UserState::On;
-            Ok(())
-        })?;
+            Ok(account.signs_in(way, by.at))
+        });
+        if done?.1 {
+            self.forget_choices(&to.id)?;
+        }
         // The one they leave is still theirs to look after, and they answer for what
         // is connected to it. It ends when they do not look after it any more.
         self.change_account_alone(alone, &from.id, &quiet, |account| {
@@ -1349,10 +1365,12 @@ impl Accounts for Tree {
             let done = tree.change_account_alone(&alone, &person.id, &by, |account| {
                 account.invited = None;
                 account.state = UserState::On;
-                account.signs_in(way, by.at);
-                Ok(())
+                Ok(account.signs_in(way, by.at))
             });
-            let (person, ()) = done?;
+            let (person, other) = done?;
+            if other {
+                tree.forget_choices(&person.id)?;
+            }
             tree.live.people_changed();
             Ok(person.user())
         })
@@ -1472,6 +1490,7 @@ impl Inner {
             connections: vec![],
             way_in: WayIn::default(),
             came: by.at,
+            before: None,
             secrets: BTreeMap::new(),
         };
         let person = self.make_user(&handle, account, Some(me.id()), by)?;
@@ -1701,12 +1720,6 @@ impl Inner {
     ) -> Result<Connected> {
         at.whole()?;
         self.as_themselves(me)?;
-        // Also not an avatar that is Admin here. Somebody could talk it into it
-        // with a text, and then the folder is open to everybody.
-        if me.ai {
-            let why = "an AI cannot make a link for anybody. Ask a person to do it";
-            return Err(Error::refused(why));
-        }
         // Not what the node is called: whoever is Admin of one file in a folder
         // reads this name, and may not know what the folder is called.
         let name = ask.name.unwrap_or_else(|| "A link".into());
