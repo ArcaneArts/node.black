@@ -302,9 +302,11 @@ async fn a_shell_does_what_is_typed_and_says_how_it_ended() {
     // that its end has arrived.
     let (id, since) = (it.id.unwrap(), Instant::now());
     let gone = loop {
+        assert!(since.elapsed() < PATIENCE, "it is still there");
         match at.again("sam", &id, None).await {
             Err(why) => break why,
-            Ok(_) => assert!(since.elapsed() < PATIENCE, "it is still there"),
+            // Coming back was faster than saying so. Then it ends once more.
+            Ok(mut it) => assert_eq!(it.ends().await, over(7)),
         }
         sleep(Duration::from_millis(50)).await;
     };
