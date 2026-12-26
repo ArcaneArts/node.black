@@ -65,6 +65,8 @@ pub struct World {
     pub unread: BTreeSet<(NodeId, String)>,
     /// Every value a record ever had.
     pub values: BTreeSet<(NodeId, String, String, String, String)>,
+    /// The other computers in the same network, if there is one.
+    pub room: Option<super::near::Room>,
     pub now: Time,
 }
 
@@ -927,6 +929,18 @@ impl Server for Line {
 
     fn watch(&self, _: op::Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         Ok(Box::new(std::iter::empty()))
+    }
+
+    fn near(&self, node: &NodeId, blob: &nbk_driver::Blob) -> Option<Box<dyn crate::Near>> {
+        crate::hold(&self.world).room.as_ref()?;
+        // The server is asked first, and the connection can end there as well.
+        let asked = self.over(|_| Ok(Answer::Trash(nbk_core::Done {})));
+        asked.ok()?;
+        super::near::look(self, node, blob)
+    }
+
+    fn shelf(&self, shelf: Option<crate::Shelf>) {
+        super::near::put_out(self, shelf);
     }
 }
 

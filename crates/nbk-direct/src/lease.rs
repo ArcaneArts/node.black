@@ -97,6 +97,8 @@ pub(crate) struct Leases {
     all: Mutex<All>,
     new: Notify,
     asking: Arc<Semaphore>,
+    /// Rings if the server does not know this computer any more.
+    pub out: Notify,
 }
 
 /// What one of them may have, for as long as somebody holds this.
@@ -119,6 +121,7 @@ impl Leases {
             all: Mutex::default(),
             new: Notify::new(),
             asking: Arc::new(Semaphore::new(ASKING)),
+            out: Notify::new(),
         })
     }
 
@@ -185,6 +188,7 @@ impl Leases {
                 for (_, tell) in all.going.values() {
                     tell.send_modify(|now| now.over = true);
                 }
+                self.out.notify_one();
                 return;
             }
             // Nobody knows. That is no yes.

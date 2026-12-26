@@ -11,7 +11,7 @@ use nbk_near::Nears;
 use nbk_sync::{Device, Server, Settings};
 use nbk_tree::{Kinds, Tree};
 use serde_json::{Value, json};
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -256,6 +256,14 @@ impl Computer {
         };
         let state = office.place(&format!("{name}-state"));
         let device = Device::open(&state, direct.clone(), settings).unwrap();
+        if std::env::var("NBK_TRACE").is_ok() {
+            let (heard, name, began) = (device.hear(), name.to_owned(), Instant::now());
+            std::thread::spawn(move || {
+                for it in heard {
+                    eprintln!("{:?} {name}: {it:?}", began.elapsed());
+                }
+            });
+        }
         device.start(2);
         let folder = office.place(name);
         std::fs::create_dir(&folder).unwrap();

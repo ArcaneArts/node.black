@@ -113,6 +113,8 @@ struct Now {
     state: State,
     /// Whether somebody else was in the same network the last time.
     near: bool,
+    /// Do not wait before saying again where we are.
+    soon: bool,
     /// Ends the work.
     works: Option<AbortHandle>,
 }
@@ -189,7 +191,10 @@ impl Direct {
     /// Turns it on or off on this computer. Off, it neither listens nor asks, and what
     /// is on its way ends at once and comes from the server.
     pub fn turn(&self, on: bool) {
-        hold(&self.it.now).state.on = on;
+        {
+            let mut now = hold(&self.it.now);
+            (now.state.on, now.soon) = (on, true);
+        }
         if !on {
             self.it.ways.hang_up();
         }
@@ -261,7 +266,7 @@ impl Inner {
         let gives = Arc::new(Gives {
             key: self.key.clone(),
             shelf: shelf.clone(),
-            leases,
+            leases: leases.clone(),
             arriving: self.arriving.clone(),
         });
         let looking = async {
@@ -271,7 +276,11 @@ impl Inner {
             // The last thing the server heard was that we are somewhere.
             let mut there = false;
             loop {
-                let on = hold(&self.now).state.on && !shelf.rests();
+                let (on, soon) = {
+                    let mut now = hold(&self.now);
+                    (now.state.on, std::mem::take(&mut now.soon))
+                };
+                let on = on && !shelf.rests();
                 let at = if on { self.networks() } else { Vec::new() };
                 let moved = at != before;
                 if moved {
@@ -284,7 +293,7 @@ impl Inner {
                     before.clone_from(&at);
                 }
                 self.ways.tidy();
-                if (moved || clock::now() >= next) && (there || !at.is_empty()) {
+                if (moved || soon || clock::now() >= next) && (there || !at.is_empty()) {
                     let port = listens.as_ref().map(|one| one.port);
                     let mut met = self.meet(&at, port).await;
                     let wants = met.as_ref().is_ok_and(|met| met.on && met.near);
@@ -302,6 +311,13 @@ impl Inner {
                         }
                         // It does not know any of this, or does not want us to.
                         Err(Error::NotFound { .. } | Error::Unsupported { .. }) => (false, OLD),
+                        // Nobody gets anything from somebody whom nobody knows. The device
+                        // finds that out by itself a little later.
+                        Err(Error::SignedOut | Error::CutOff) => {
+                            listens = None;
+                            self.say(vec![]);
+                            (false, LOOKS)
+                        }
                         // What was there may still be. Whoever is asked decides.
                         Err(_) => (hold(&self.now).near, LOOKS),
                     };
@@ -314,6 +330,7 @@ impl Inner {
                 tokio::select! {
                     () = sleep(LOOKS) => {}
                     () = self.changed.notified() => {}
+                    () = leases.out.notified() => next = Duration::ZERO,
                 }
             }
         };

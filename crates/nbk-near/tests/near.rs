@@ -182,6 +182,7 @@ async fn whoever_is_in_the_same_network_hears_of_each_other() {
     let [giver] = &found.from[..] else {
         panic!("{found:?}")
     };
+    // Dana's computer wrote it, so it is sure to have it.
     assert_eq!((&*giver.key, giver.whole), (&*key('d'), false));
     assert_eq!(giver.at, ["192.168.1.20:1000"]);
     // It is good for this giver and this key, and as often as somebody asks.
@@ -194,7 +195,7 @@ async fn whoever_is_in_the_same_network_hears_of_each_other() {
     assert_eq!(stage.may(&stage.dana, "nonsense", 'a').await, None);
     // Sam looked at it, whichever way it came.
     let opened = stage
-        .ok(&stage.dana, "opened", json!({ "ref": film }))
+        .ok(&stage.dana, "opened", json!({ "ref": Ref::from(film) }))
         .await;
     let who = opened["items"].as_array().unwrap().iter();
     let mut who = who.map(|one| &one["who"]["user"]["id"]);
@@ -250,7 +251,7 @@ async fn a_guest_in_the_same_room_learns_nothing() {
 async fn a_permit_is_worth_nothing_once_access_is_gone() {
     // What happens, and who does it.
     let ways = [
-        "unshare", "limit", "trash", "write", "move", "off", "cut", "all off", "giver",
+        "unshare", "trash", "write", "move", "off", "cut", "all off", "giver",
     ];
     for way in ways {
         let (stage, sam, film, blob) = two().await;
@@ -258,19 +259,18 @@ async fn a_permit_is_worth_nothing_once_access_is_gone() {
         let permit = found.from[0].permit.clone();
         let yes = stage.may(&stage.dana, &permit, 'a').await;
         assert_eq!(yes, Some(blob.clone()), "{way}");
-        let dana = &stage.dana;
+        let (dana, at) = (&stage.dana, Ref::from(film.clone()));
         match way {
             "unshare" => stage.unshare("/Work", &sam).await,
-            "limit" => drop(stage.ok(dana, "limit", json!({ "ref": "/Work", "on": true })).await),
-            "trash" => drop(stage.ok(dana, "trash", json!({ "ref": film })).await),
+            "trash" => drop(stage.ok(dana, "trash", json!({ "ref": at })).await),
             "write" => {
-                let new = json!({ "ref": film, "text": "another one" });
+                let new = json!({ "ref": at, "text": "another one" });
                 stage.ok(dana, "write", new).await;
             }
             "move" => {
                 let own = json!({ "in": "/", "name": "Own", "kind": "folder" });
                 stage.ok(dana, "create", own).await;
-                let to = json!({ "ref": film, "to": "/Own" });
+                let to = json!({ "ref": at, "to": "/Own" });
                 stage.ok(dana, "move", to).await;
                 stage.ok(dana, "limit", json!({ "ref": "/Own", "on": true })).await;
             }
@@ -364,12 +364,12 @@ async fn each_takes_it_from_one_who_began_before() {
     let mut first = Vec::new();
     for (i, one) in all.iter().enumerate() {
         let found = stage.near(one, &film, &blob.id).await.unwrap();
-        // Those who began before may still be getting it. From the others, only all
-        // of it counts, and they have not begun.
-        let sure = found.from.iter().take_while(|one| !one.whole).count();
-        assert!(sure >= i, "{found:?}");
+        // Those who began before may still be getting it. From everybody else only all
+        // of it counts, or two could wait for each other.
+        let sure = found.from.iter().filter(|one| !one.whole).count();
+        assert_eq!(sure, i, "{found:?}");
         first.push(found.from.first().map(|one| one.key.clone()));
-        if let Some(best) = found.from.first() {
+        if let Some(best) = found.from.first().filter(|one| !one.whole) {
             let giver = all.iter().zip("1234".chars());
             let giver = giver.clone().find(|(_, of)| key(*of) == best.key).unwrap();
             let of = "1234".chars().nth(i).unwrap();
@@ -403,7 +403,8 @@ async fn a_large_film_has_its_pieces() {
             break;
         }
     }
-    let read = Op::parse("read", json!({ "ref": film })).unwrap();
+    let at = Ref::from(film.clone());
+    let read = Op::parse("read", json!({ "ref": at })).unwrap();
     let Op::Read(read) = read else { unreachable!() };
     let (_, mut bytes) = stage.nears.open(&sam, read).await.unwrap();
     let hashed = tokio::task::spawn_blocking(move || {

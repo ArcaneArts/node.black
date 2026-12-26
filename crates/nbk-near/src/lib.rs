@@ -123,8 +123,8 @@ struct Permit {
     hash: String,
     /// When somebody last asked about it, or it was made.
     used: Instant,
-    /// Whether it counts as work for the giver.
-    going: bool,
+    /// How often. Somebody who was asked once and had nothing is not busy with it.
+    asks: u32,
 }
 
 /// Who somebody is, without what they showed at the door a moment ago.
@@ -206,7 +206,9 @@ impl Known {
 
     /// How much a device is giving to others at this moment.
     fn load(&self, conn: &str) -> usize {
-        let going = |one: &&Permit| one.giver == conn && one.going && one.used.elapsed() < GOING;
+        let going = |one: &&Permit| {
+            one.giver == conn && one.asks > 1 && one.used.elapsed() < GOING
+        };
         self.permits.values().filter(going).count()
     }
 }

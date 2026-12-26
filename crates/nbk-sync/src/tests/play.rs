@@ -11,7 +11,7 @@ use super::faults::{self, Killed};
 use super::world::{Line, TOP, World, id};
 use crate::cache::hash_of;
 use crate::nodes::{self, Keep};
-use crate::{Clock, Device, Note, Ran, Settings, Step, waiting};
+use crate::{Clock, Device, Note, Ran, Server, Settings, Step, waiting};
 use nbk_core::op::{self, Op};
 use nbk_core::{Error, Level, NodeId, Ref, Request, Target, Time};
 use nbk_driver::{Change, Record, Value};
@@ -96,6 +96,8 @@ impl Actor {
             )
             .unwrap()
         });
+        // Whoever is in the same room can get something from it from now on.
+        self.line.shelf(Some(device.shelf()));
         device.clone()
     }
 
@@ -235,6 +237,8 @@ pub struct Trouble {
     /// Files are changed on another server too, and all that is known of them is
     /// that they are different.
     pub elsewhere: bool,
+    /// All of them are in one room, and pass things to each other. Some lie.
+    pub room: bool,
 }
 
 pub const EVERYTHING: Trouble = Trouble {
@@ -243,6 +247,7 @@ pub const EVERYTHING: Trouble = Trouble {
     access: true,
     alone: false,
     elsewhere: false,
+    room: false,
 };
 
 impl Play {
@@ -724,7 +729,11 @@ impl Play {
                 self.actors[i].settle()?;
                 let device = self.actors[i].device();
                 let top = Target::from(id(TOP));
-                device.always(&top, true).map_err(|e| format!("top: {e}"))?;
+                match device.always(&top, true) {
+                    // In a room, it can be taken away while something is on its way.
+                    Ok(()) | Err(Error::NoAccess { .. } | Error::NotFound { .. }) => {}
+                    Err(e) => return Err(format!("top: {e}")),
+                }
             }
         }
         // What one sends is news for the others.
@@ -990,6 +999,10 @@ fn texts(value: &Value, out: &mut BTreeSet<String>) {
 /// Plays once from start to end.
 pub fn play(seed: u64, rounds: usize, trouble: Trouble) -> Result<(), String> {
     let mut play = Play::new(seed);
+    if trouble.room {
+        let room = super::near::Room::new(seed, trouble.access);
+        crate::hold(&play.world).room = Some(room);
+    }
     let done = catch_unwind(AssertUnwindSafe(|| {
         play.begin()?;
         for round in 0..rounds {
@@ -1097,6 +1110,26 @@ fn many_plays_with_files_from_elsewhere() {
     }
 }
 
+/// The same with all of them in one room, where they pass files to each other. Some
+/// lie or break off, and access goes away while something is on its way.
+#[test]
+fn many_plays_in_one_room() {
+    let trouble = Trouble {
+        room: true,
+        ..EVERYTHING
+    };
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    let before = super::near::passed_on();
+    if let Err(e) = play_many(from..from + seeds, rounds, trouble, None) {
+        panic!("{e}");
+    }
+    // Otherwise this would be the same as the others.
+    let passed = super::near::passed_on() - before;
+    println!("{passed} bytes went from one to another");
+    assert!(passed > 0);
+}
+
 /// Copies of the engine that each do one thing wrong.
 const FLAWS: &[&str] = &[
     "writes over what somebody else wrote",
@@ -1150,6 +1183,7 @@ fn nothing_goes_wrong_when_nothing_goes_wrong() {
         access: false,
         alone: false,
         elsewhere: false,
+        room: false,
     };
     for seed in 0..number("NBK_SEEDS", 8) as u64 {
         play(1000 + seed, 100, trouble).unwrap();

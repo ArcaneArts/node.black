@@ -365,8 +365,8 @@ answers! {
         /// What to show it. It is for this file, you and that device, and worth
         /// nothing to anybody else.
         pub permit: String,
-        /// Take it only if it has all of it. It began to look for it after you did,
-        /// and may be waiting for you.
+        /// Take it only if it has all of it. Otherwise it may have begun to look for
+        /// it after you did, and be waiting for you.
         pub whole: bool,
     }
 

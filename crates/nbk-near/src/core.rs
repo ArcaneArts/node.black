@@ -166,7 +166,9 @@ impl Inner {
                 key: one.device.key,
                 at: at.map(|it| it.with_port(port).to_string()).collect(),
                 permit: permit.clone(),
-                whole: one.rank == 1,
+                // Also of whom nobody knows. They could begin at this very moment, and
+                // then all of them would wait for each other.
+                whole: one.rank > 0,
             });
             let new = Permit {
                 giver: one.conn,
@@ -175,8 +177,9 @@ impl Inner {
                 node: node.clone(),
                 hash: hash.clone(),
                 used: Instant::now(),
-                // The others are only asked if this one does not have it.
-                going: i == 0,
+                // This is the one who gives it, most likely. The others are only asked
+                // if they have to be.
+                asks: if i == 0 && one.rank == 0 { 2 } else { 0 },
             };
             known.permits.insert(permit, new);
         }
@@ -245,7 +248,10 @@ impl Inner {
         let yes = theirs.filter(|theirs| ours.as_ref() == Some(theirs));
         let mut known = hold(&self.known);
         match (&yes, known.permits.get_mut(&shown.permit)) {
-            (Some(_), Some(permit)) => (permit.used, permit.going) = (Instant::now(), true),
+            (Some(_), Some(permit)) => {
+                permit.used = Instant::now();
+                permit.asks = permit.asks.saturating_add(1);
+            }
             // Whoever gets access back asks for a new one.
             (None, Some(_)) => drop(known.permits.remove(&shown.permit)),
             (_, None) => {}
