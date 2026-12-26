@@ -684,6 +684,47 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }
 
+/// Dana renames a folder, and the answer gets lost. Somebody else gives it another name,
+/// and Dana makes something with that very name. Once the answer from before is there, the
+/// folder has the name that it got last, and Dana's new file steps aside.
+#[test]
+fn a_name_from_others_counts_once_ours_was_sent() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    desk.settle();
+    let name = |name: &str| op::Move {
+        r#ref: docs.clone().into(),
+        to: None,
+        name: Some(name.into()),
+        base: None,
+        rename: false,
+    };
+    desk.on(DANA).line.plug(false);
+    desk.do_it(DANA, name("ours")).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    desk.on(DANA).step().unwrap();
+    desk.on(DANA).line.breaks_in(0, true);
+    desk.on(DANA).step().unwrap();
+    desk.on(MAC).settle().unwrap();
+    assert_eq!(desk.names(MAC, &id(TOP)), ["ours"]);
+    desk.do_it(MAC, name("theirs")).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.file(DANA, &id(TOP), "theirs", "Dana's");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    for _ in 0..200 {
+        let more = desk.on(DANA).step().unwrap();
+        assert_eq!(desk.on(DANA).twice(), None);
+        if !more {
+            break;
+        }
+    }
+    desk.settle();
+    let names = ["theirs", "theirs (from Dana's PC)"];
+    assert_eq!(desk.names(DANA, &id(TOP)), names);
+}
+
 /// On the phone, Sam moves a file from one folder to another and throws that one away.
 /// Others threw away both. The phone hears of the first, forgets it, and only then hears
 /// of the second. The file is in the trash, and the phone does not go on showing it.

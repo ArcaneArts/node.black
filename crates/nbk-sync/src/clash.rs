@@ -498,7 +498,7 @@ fn is_where_it_was(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
 
 /// Something is where it was before, or can be seen again. Something new may have its
 /// name by now.
-fn has_its_name(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+pub(crate) fn has_its_name(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
     if let Some(node) = find(tx, node)?
         && let Some(folder) = &node.parent
         && !node.gone

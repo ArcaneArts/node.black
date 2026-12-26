@@ -130,7 +130,11 @@ impl Inner {
             crate::about::set_sent(tx)?;
             then(tx, &here)?;
             if let Some(node) = &wait.node {
-                nodes::refresh(tx, &nodes::resolve(tx, node)?)?;
+                let node = nodes::resolve(tx, node)?;
+                nodes::refresh(tx, &node)?;
+                // Somebody else may have given it another name by now, and until this was
+                // sent, ours was in front of that.
+                clash::has_its_name(tx, &here, &node)?;
             }
             hear::sweep(tx)
         })?;
