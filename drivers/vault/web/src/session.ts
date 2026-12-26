@@ -173,9 +173,21 @@ export class Session {
     this.said = said;
     const hasFile = said.file !== null;
     if (!canEncrypt()) throw new Error('This vault is encrypted, and that needs a page over HTTPS');
-    const identity = await this.key.find(this.passkey);
+    const now = await this.key.find(this.passkey);
+    const { me } = said;
+    const mine = now && (await publicOf(now));
+    const old = me?.box && me.key !== mine ? await this.key.before(me.key) : undefined;
+    const identity = old ?? now;
     if (!identity) return { at: 'no-key', hasFile };
-    const sealed = await Sealed.open(this.client, this.ref, said, identity, this.does);
+    let sealed = await Sealed.open(this.client, this.ref, said, identity, this.does);
+    if (old && sealed && mine) {
+      // They began again with a new key, and this browser still has the one before.
+      // Nobody else has to let them in then, if they may change something here.
+      await sealed.becomes(mine);
+      const again = await this.use<Answer>('open', {}, { reads: true, asks: false });
+      if (again !== LEFT && again.keys) sealed = (await Sealed.open(this.client, this.ref, this.said = again.keys, now, this.does)) ?? sealed;
+      await sealed.letIn({ user: this.client.me, key: mine }).catch((e: unknown) => { if (!(e instanceof Problem)) throw e; });
+    }
     if (!sealed) return { at: 'waiting', code: codeOf(await publicOf(identity)), hasFile };
     const items = answer.entries.map((one) => item(shown(sealed, one.id, String(one.show)), one));
     return { at: 'open', until, asks, within, sealed, items };

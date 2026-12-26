@@ -149,6 +149,13 @@ export class Sealed {
     return this.does('let_in', { user, key, gen, seen: this.said.people, box: await makeBox(key, { vault: this.vault, for: user }, gen, this.key), people: this.list(people) });
   }
 
+  /** Opens for another key of the same person from now on, whom nobody has to let
+   * in for that. */
+  async becomes(key: string): Promise<void> {
+    const { gen } = this.said;
+    await this.does('knock', { key, gen, box: await makeBox(key, { vault: this.vault, for: this.me }, gen, this.key) });
+  }
+
   /** Before something is saved: if somebody who has the key has no access any more,
    * there is a new key first. True if there is one now, so look again. */
   async turnIfSomebodyLeft(): Promise<boolean> {

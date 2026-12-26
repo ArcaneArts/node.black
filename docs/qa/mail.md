@@ -55,6 +55,7 @@ As **Jo**, with **Dana** in the other window.
 | --- | --- | --- |
 | MAIL-25 | As Jo, open Spam under More, then "Your account is limited". | Two warnings: the name is not where it comes from, and the mail server found that it is not from there either. |
 | MAIL-26 | As Sam, open "Backups you have never restored are wishes". | A newsletter with its own looks. Its pictures stay out until you ask for them. |
+| MAIL-47 | `pnpm --dir apps/web check:hostile-mail`, after `cargo build -p nbk-cli`. | Nine letters full of tricks, in the engines of Chrome and Safari. Each line says `ok`: nothing ran, nothing was asked of another server, and the app around them was not covered. |
 
 ## With the other apps, and by itself
 

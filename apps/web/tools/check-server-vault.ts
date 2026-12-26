@@ -336,6 +336,33 @@ try {
     must(!keys.holders.some((one) => one.user === mika.id && one.gen === 3), 'Mika got the new key');
     nothingInTheOpen();
   });
+  await step('somebody who begins again by mistake loses nothing', me, async () => {
+    // Such as an AI on the account, which can change what the account says.
+    const { key } = await run<{ key: string }>(me, 'connect', { name: 'An AI', kind: 'ai', level: 'write' });
+    const chose = await fetch(`http://127.0.0.1:${there.port}/v1/set_choices`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ values: { 'vault/public': 'age1other' } }) });
+    must(chose.ok, `the AI could not change it, so this tries nothing: ${await chose.text()}`);
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    const mine = (await asSam()).reply.keys.me!.key;
+    // They believe it and make a new one. The browser has both then.
+    await me.evaluate(async (its) => {
+      const asks = <T>(it: IDBRequest<T>) => new Promise<T>((done, no) => { it.onsuccess = () => done(it.result); it.onerror = () => no(it.error); });
+      for (const { name } of await indexedDB.databases()) {
+        const db = await asks(indexedDB.open(name!));
+        const all = db.transaction('kept', 'readwrite').objectStore('kept');
+        const key = await asks(all.get('vault:key'));
+        if (key) { await asks(all.put(key, `vault:key ${its}`)); await asks(all.delete('vault:key')); }
+        db.close();
+      }
+    }, mine);
+    await run(me, 'set_choices', { values: { 'vault/public': null } });
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    const now = (await run<Opened & { reply: { keys: { me: { key: string; box: string | null } } } }>(me, 'call', { ref, action: 'open', input: {} })).reply.keys.me;
+    must(now.key !== mine && now.box !== null, 'the new key was not let in by the one before');
+    await me.reload();
+    await seeAsSam();
+  });
   await step('one entry that nobody can open does not close the vault', me, async () => {
     // Whoever has Write can send anything, and the server cannot look into it.
     await run(me, 'call', { ref, action: 'write', input: { gen: 3, entries: [{ id: '0123456789abcdef', show: 'v1.3.AAAA', hide: 'v1.3.AAAA' }] } });

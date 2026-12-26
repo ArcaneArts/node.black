@@ -188,3 +188,16 @@ test('after the server came back from a backup, somebody has to say so', async (
   await Sealed.believe(sam!.client, VAULT);
   assert.equal((await sam!.must()).said.gen, 1);
 });
+
+test('whoever began again and still has the key before needs nobody to let them in', async () => {
+  const { server, people: [sam] } = await world();
+  const old = await sam!.must();
+  sam!.identity = await newIdentity();
+  const mine = await publicOf(sam!.identity);
+  await old.becomes(mine);
+  const now = await sam!.must();
+  // The list inside has the old key until they write the new one down.
+  await now.letIn({ user: 'sam', key: mine });
+  assert.deepEqual(await (await sam!.must()).knocking(), []);
+  assert.equal(server.holders.get('sam')?.key, mine);
+});
