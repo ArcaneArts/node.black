@@ -10,6 +10,13 @@ use url::Url;
 const OURS: [&str; 2] = ["nodeblack", "nbk-main"];
 /// The pages a link may lead to, by the first part of the address.
 const PAGES: [&str; 3] = ["at", "apps", "node"];
+/// What else addresses of a server begin with, as in `route.ts`. Any other word there is the name
+/// of the organization, with a path in the tree behind it.
+const OTHERS: [&str; 22] = [
+    "search", "shared", "notices", "call", "trash", "settings", "invite", "in", "open", "connect",
+    "let-in", "sync", "v1", "auth", "dav", "dial", "git", "mcp", "uploads", "assets", "frames",
+    ".well-known",
+];
 /// Longer than any path in the tree can be.
 const LONGEST: usize = 8 << 10;
 
@@ -56,7 +63,7 @@ pub fn read_link(text: &str, server: Option<&Url>) -> Option<Link> {
     if starts("https:") || starts("http:") {
         return on_a_server(inner, server);
     }
-    Some(address(inner).map_or(Link::Home, Link::Here))
+    Some(address(inner, false).map_or(Link::Home, Link::Here))
 }
 
 fn on_a_server(text: &str, ours: Option<&Url>) -> Option<Link> {
@@ -68,7 +75,7 @@ fn on_a_server(text: &str, ours: Option<&Url>) -> Option<Link> {
     if let Some(query) = url.query() {
         inner = format!("{inner}?{query}");
     }
-    let to = address(&inner);
+    let to = address(&inner, true);
     if ours.is_some_and(|ours| ours.origin() == url.origin()) {
         return Some(to.map_or(Link::Home, Link::Here));
     }
@@ -79,12 +86,14 @@ fn on_a_server(text: &str, ours: Option<&Url>) -> Option<Link> {
 }
 
 /// An address in the app, put together again from its parts, so that nothing strange in it
-/// survives. Nothing if it leads to no page of ours.
-fn address(text: &str) -> Option<String> {
+/// survives. Nothing if it leads to no page of ours. With `named`, it may begin with the name of
+/// the organization, as in the browser.
+fn address(text: &str, named: bool) -> Option<String> {
     let text = text.split('#').next().unwrap_or_default();
     let (path, query) = text.split_once('?').unwrap_or((text, ""));
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    if !PAGES.contains(parts.first()?) {
+    let first = parts.first()?;
+    if !PAGES.contains(first) && (!named || OTHERS.contains(first)) {
         return None;
     }
     let bad = |part: &&str| {
@@ -136,6 +145,16 @@ mod tests {
             here("/at/projects/a%20plan.md?line=12-20")
         );
         assert_eq!(read("nodeblack:/apps/calendar"), here("/apps/calendar"));
+        // As a browser has it. Without a server it could be anything.
+        assert_eq!(
+            read("https://files.example.org/tidewater/projects/a%20plan.md"),
+            here("/tidewater/projects/a%20plan.md")
+        );
+        assert_eq!(read("nodeblack:/tidewater/projects"), Some(Link::Home));
+        assert_eq!(
+            read("https://files.example.org/settings"),
+            Some(Link::Home)
+        );
     }
 
     #[test]

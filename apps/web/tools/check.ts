@@ -19,6 +19,7 @@ import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
+import { QUICK } from './check-quick.ts';
 import { SEARCH } from './check-search.ts';
 import { SETTINGS } from './check-settings.ts';
 import { SIDE } from './check-side.ts';
@@ -32,7 +33,7 @@ import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
+const FOLDER = ['Open', 'Quick look', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -49,11 +50,11 @@ const CHECKS: Check[] = [
       // have something happen in it.
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
-      await page.waitForURL(/\/at\/projects$/);
+      await page.waitForURL(/\/tidewater\/projects$/);
       await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
-      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+      same(new URL(page.url()).pathname, '/tidewater/projects', 'the address');
     },
   },
   {
@@ -192,7 +193,7 @@ const CHECKS: Check[] = [
       await heading(page, 'contracts');
       await other(page, 'dana', 'move', { ref: 'node:contracts', name: 'papers' });
       await heading(page, 'papers');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/papers');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/papers');
       await page.locator(row('lease 2026.pdf')).waitFor();
     },
   },
@@ -295,7 +296,7 @@ const CHECKS: Check[] = [
     name: 'links: a ref leads to the path, and what is shared alone has none', at: '/node/brief', on: desktop,
     async run(page) {
       await heading(page, 'launch brief.md');
-      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/at/projects/api/launch brief.md');
+      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/tidewater/projects/api/launch brief.md');
       await page.goto(new URL('/node/brief?me=claude', page.url()).href);
       await heading(page, 'launch brief.md');
       must(page.url().includes('/node/brief'), 'it made up a path');
@@ -319,7 +320,7 @@ const CHECKS: Check[] = [
       await page.locator(row('main.rs')).dblclick();
       await heading(page, 'main.rs');
       await page.getByText('let boats = harbor::boats()').waitFor();
-      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(new URL(page.url()).pathname, '/tidewater/projects/api/code/main/src/main.rs', 'address');
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();
@@ -327,10 +328,10 @@ const CHECKS: Check[] = [
       await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
       await heading(page, 'tide table, 2027 & later.md');
       await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
-      await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
+      await page.waitForFunction(() => location.pathname.startsWith('/tidewater/projects/api/code/main/docs/') && location.search === '?line=3');
       await page.goto(new URL('/node/code%23pull/water', page.url()).href);
       await heading(page, 'Let the water rise and fall');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/water');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/code' && location.search === '?on=pull/water');
       await page.reload();
       await heading(page, 'Let the water rise and fall');
     },
@@ -626,14 +627,14 @@ const CHECKS: Check[] = [
   {
     name: 'notices: say who, lead there, and stop counting once seen', at: '/notices', on: desktop,
     async run(page) {
-      const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
-      same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
+      const place = page.locator('.nb-you').getByRole('link', { name: /^Notices/ });
+      same(await place.getAttribute('aria-label'), 'Notices, 3 new', 'count');
       await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
       await page.goBack();
-      await page.waitForFunction(() => /Notices\s*2/.test(document.querySelector('.nb-side')?.textContent ?? ''));
+      await page.waitForFunction(() => document.querySelector('.nb-you-bell .nb-count')?.textContent === '2');
       await page.getByRole('button', { name: 'Mark all as seen' }).click();
       await page.getByRole('button', { name: 'Mark all as seen' }).waitFor({ state: 'detached' });
       await page.locator('[role=option], [role=row]').filter({ hasText: 'mentioned you' }).click({ button: 'right' });
@@ -691,6 +692,7 @@ const ALL = [
   ENTER,
   ALONE,
   WAY_BACK,
+  QUICK,
   SEARCH,
   CALENDAR,
   FILE,

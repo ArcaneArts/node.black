@@ -463,7 +463,7 @@ try {
     });
     await step('it goes on while somebody looks at other pages', async () => {
       const before = await mika.page.evaluate(() => (window as unknown as { all: unknown[] }).all.length);
-      await mika.page.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
+      await mika.page.locator('.nb-you').getByRole('link', { name: /Notices/ }).click();
       await mika.page.getByRole('heading', { name: 'Notices' }).waitFor();
       const got = await received(mika);
       if (!hears(got, DANA) || !hears(got, JO)) throw new Error(`Mika hears ${JSON.stringify(got.heard)}`);

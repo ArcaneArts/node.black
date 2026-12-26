@@ -9,6 +9,7 @@
 // nobody has been to, ?number an address that passkeys do not work at, and
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
+// ?mac leaves room for the buttons of a window.
 // ?only=chat is the app that is only that one, and ?app what every app for a
 // phone has. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
 // says which others are on the phone.
@@ -157,4 +158,4 @@ const inApp = asked.has('app') ? {
   onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
 } : { share: null };
 if (!asked.has('cold')) void bringAhead(DRIVERS);
-export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} {...(asked.has('mac') && { titlebar: 'mac' as const })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

@@ -134,6 +134,9 @@ Found by going through every screen as somebody new. Each of these was broken so
 - **A line about people begins with who and what they did.** "Mika mentioned you", and below it where, when and the words. Not a name by itself.
 - **A menu is for what somebody would look for there**, about ten entries at most. `menu` in a driver's `web/index.ts` names the actions that belong in it. The rest stays in the command line and in MCP.
 - **A column that is empty for everybody is left out.**
+- **What stands still is not in what scrolls.** The bar of a page, and both ends of the sidebar, stand over the contents, or a Mac moves them along when the contents bounce. `useBar` gives them the wheel and leaves the scrollbar its place. Where a head has to be in what scrolls, such as the names of columns, `overscroll-behavior: none` ends the bouncing.
+- **The top of the sidebar is where everything begins, and its bottom is about you.** Places are in between.
+- **No address in the corner.** A link of the app gives its address away while the mouse is on it (`corner.ts`). Links in what people wrote, and those that leave the app, say where they lead. Make the first kind with `useLink`, the other with `useWrittenLink`.
 - **The same thing has one word.** `Open`, `Put back`, `Add`. A person reads Note, not Document in one menu and Note in the next.
 - **Nobody reads our words.** No driver, node, ref or kind on a screen.
 - **Only what cannot be taken back asks first.** That is deleting for good, and nothing else.

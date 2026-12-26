@@ -21,6 +21,23 @@ const until = async (page: Page, name: string, wanted: readonly string[], why: s
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const pins = { 'pins/launch': 1, 'pins/budget': 2, 'pins/scans': 3 };
 
+/** An app in the sidebar, and what has opened up below it. */
+const app = (page: Page, name: string) => page.locator('.nb-side').getByRole('link', { name: new RegExp(`^${name}( \\d+)?$`) }).first();
+const below = (page: Page, name: string) => page.locator(`.nb-fold[data-open][aria-label="${name}"]`);
+const insideOf = (page: Page, name: string) => below(page, name).locator('a.nb-place > span:not(.nb-face, .nb-count)').allInnerTexts();
+const opens = async (page: Page, name: string, wanted: readonly string[], why: string) => {
+  let now: string[] = [];
+  for (let i = 0; i < 100; i++) {
+    now = await insideOf(page, name);
+    if (now.join() === wanted.join()) return;
+    await page.waitForTimeout(50);
+  }
+  same(now, [...wanted], why);
+};
+const marked = (page: Page) => page.locator('.nb-side a[aria-current]').evaluateAll((all) => all.map((one) => `${one.querySelector('span:not(.nb-face)')?.textContent}: ${one.getAttribute('aria-current')}`));
+const where = (page: Page) => page.evaluate(() => decodeURIComponent(location.pathname + location.search));
+const events = (page: Page) => page.locator('.cal-event[data-uid]').evaluateAll((all) => [...new Set(all.map((one) => (one.getAttribute('aria-label') ?? '').split(',')[0] ?? ''))]);
+
 export const SIDE: Check[] = [
   {
     name: 'side: pinning from a menu, on every device, and nothing is downloaded', at: '/at/projects/api', on: desktop,
@@ -160,6 +177,187 @@ export const SIDE: Check[] = [
       for (let i = 0; i < 40 && Object.keys((await run<{ values: object }>(page, 'get_choices')).values).length === 0; i++) await page.waitForTimeout(50);
       same((await run<{ values: object }>(page, 'get_choices')).values, { 'pins/contracts': 1 }, 'on the server');
       same(await names(page, 'Pinned'), ['contracts'], 'still there');
+    },
+  },
+  {
+    name: 'side: Calendar opens up, goes to one, and back to all of them in the same week', at: '/apps/notes', on: desktop,
+    async run(page) {
+      await app(page, 'Calendar').waitFor();
+      same(await page.locator('.nb-fold[data-open]').count(), 0, 'open before anybody was there');
+      same(await app(page, 'Calendar').getAttribute('aria-expanded'), 'false', 'and it says so');
+      same(await app(page, 'Notes').getAttribute('aria-expanded'), null, 'Notes does not open up');
+      await app(page, 'Calendar').click();
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'every calendar');
+      same(await marked(page), ['Calendar: page'], 'all of them together');
+      same(await app(page, 'Calendar').getAttribute('aria-expanded'), 'true', 'open');
+      await page.locator('.cal-event[aria-label^="Check the engines,"]').first().waitFor();
+      const drawn = (await page.locator('.cal-event[aria-label^="Check the engines,"], .cal-event[aria-label^="Lunch with Dana,"]').evaluateAll((all) => all.map((one) => one.getAttribute('data-tint') ?? one.outerHTML.match(/--tint-(\w+)/)?.[1] ?? '')));
+      const shown = await page.locator('.nb-fold[data-open] .nb-swatch').evaluateAll((all) => all.map((one) => one.getAttribute('style') ?? ''));
+      must(shown.length === 3 && shown.slice(0, 2).every((one, i) => drawn[i] !== '' && one.includes(`--tint-${drawn[i]}`)), `the colors of the events: ${shown.join()} for ${drawn.join()}`);
+      await page.getByRole('button', { name: 'After', exact: true }).click();
+      await page.waitForURL(/2026-12-28/);
+      await below(page, 'Calendar').getByRole('link', { name: 'home' }).click();
+      await page.waitForURL(/open=/);
+      same(await where(page), '/apps/calendar/week/2026-12-28?open=node:home', 'the same week');
+      same((await marked(page)).slice(0, 2), ['Calendar: true', 'home: page'], 'both say where somebody is');
+      await page.getByRole('button', { name: 'Before', exact: true }).click();
+      await page.waitForURL(/2026-12-21/);
+      for (let i = 0; i < 60 && (await events(page)).includes('Standup'); i++) await page.waitForTimeout(50);
+      const alone = await events(page);
+      must(alone.includes('Lunch with Dana') && !alone.includes('Standup') && !alone.includes('Check the engines'), `only what is in it: ${alone.join()}`);
+      must((await where(page)).endsWith('?open=node:home'), 'the next week left it');
+      await app(page, 'Calendar').click();
+      await page.locator('.cal-event[aria-label^="Check the engines,"]').first().waitFor();
+      same(await where(page), '/apps/calendar/week/2026-12-21', 'all of them, where they were');
+      same(await marked(page), ['Calendar: page'], 'the app alone again');
+      // One that somebody hid among the others is there when they ask for it.
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'home' }).click();
+      for (let i = 0; i < 60 && (await events(page)).includes('Lunch with Dana'); i++) await page.waitForTimeout(50);
+      must(!(await events(page)).includes('Lunch with Dana'), 'it was not hidden');
+      await below(page, 'Calendar').getByRole('link', { name: 'home' }).click();
+      await page.locator('.cal-event[aria-label^="Lunch with Dana,"]').first().waitFor();
+    },
+  },
+  {
+    name: 'side: one app is open at a time, and what closed is gone', at: '/apps/calendar', on: desktop,
+    async run(page) {
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'at first');
+      await app(page, 'Mail').click();
+      await opens(page, 'Mail', ['mail', 'support'], 'the inboxes');
+      same(await below(page, 'Mail').locator('.nb-count').allInnerTexts(), ['1', '3'], 'with what is unread');
+      const calendars = page.locator('.nb-fold[aria-label="Calendar"]');
+      must(await calendars.evaluate((one) => (one as HTMLElement).inert), 'the keyboard still gets into what has closed');
+      for (let i = 0; i < 60 && (await calendars.locator('.nb-place').count()) > 0; i++) await page.waitForTimeout(50);
+      same(await calendars.locator('.nb-place').count(), 0, 'its names are still on the page');
+      same(await calendars.evaluate((one) => one.getBoundingClientRect().height), 0, 'its room');
+      await below(page, 'Mail').getByRole('link', { name: 'support' }).click();
+      await page.waitForURL(/open=node%3Asupport/);
+      await page.getByRole('tab', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Sent' }).click();
+      await page.waitForURL(/\/sent\?/);
+      await below(page, 'Mail').getByRole('link', { name: 'mail' }).click();
+      await page.waitForURL(/sams-mail/);
+      same(await where(page), '/apps/mail/sent?open=node:sams-mail', 'sent mail of the other one');
+      await page.goBack();
+      await page.waitForURL(/open=node%3Asupport/);
+      same((await marked(page)).slice(0, 2), ['Mail: true', 'support: page'], 'Back leads to the one before');
+      await app(page, 'Chat').click();
+      for (let i = 0; i < 60 && (await page.locator('.nb-fold .nb-place').count()) > 0; i++) await page.waitForTimeout(50);
+      same(await page.locator('.nb-fold .nb-place').count(), 0, 'Chat has a list of its own');
+    },
+  },
+  {
+    name: 'side: more than five calendars wait behind Show more, and one alone does not open up', at: '/apps/calendar', on: desktop,
+    async run(page) {
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'at first');
+      for (const name of ['tide 1', 'tide 2', 'tide 3', 'tide 10']) await run(page, 'create', { in: 'node:sam', name, kind: 'calendar' });
+      const first = ['boats', 'home', 'launch', 'tide 1', 'tide 2'];
+      await opens(page, 'Calendar', first, 'five of them, without looking again');
+      const more = below(page, 'Calendar').getByRole('button', { name: 'Show more' });
+      await more.click();
+      const visible = async (many: number, when: string) => { for (let i = 0; i < 60; i++) { if (await below(page, 'Calendar').locator('a.nb-place').evaluateAll((all) => all.filter((one) => !one.closest('[inert]')).length) === many) return; await page.waitForTimeout(50); } must(false, `${many} are not there ${when}`); };
+      await visible(7, 'after Show more');
+      await below(page, 'Calendar').getByRole('link', { name: 'tide 10' }).click();
+      await page.waitForURL(/open=/);
+      await below(page, 'Calendar').getByRole('button', { name: 'Show fewer' }).click();
+      await visible(5, 'after Show fewer');
+      // A link to the seventh shows where that is.
+      const at = page.url();
+      await app(page, 'Mail').click();
+      await opens(page, 'Mail', ['mail', 'support'], 'somewhere else');
+      await page.evaluate((to) => { history.pushState({}, '', to); dispatchEvent(new PopStateEvent('popstate')); }, at);
+      await visible(7, 'where the link leads');
+      const gone = (await run<{ items: { ref: string; name: string; kind: string }[] }>(page, 'find', { shape: 'events' })).items.filter((one) => one.kind === 'calendar' && one.name !== 'home');
+      for (const { ref } of gone) await run(page, 'trash', { ref });
+      for (let i = 0; i < 60 && (await page.locator('.nb-fold .nb-place').count()) > 0; i++) await page.waitForTimeout(50);
+      same(await page.locator('.nb-fold .nb-place').count(), 0, 'there is nothing to choose');
+      same(await app(page, 'Calendar').getAttribute('aria-expanded'), null, 'and it does not say that it opens');
+    },
+  },
+  {
+    name: 'side: arrows go through the places, into an app and out again', at: '/apps/notes', on: desktop,
+    async run(page) {
+      const focus = () => page.evaluate(() => document.activeElement?.querySelector('span:not(.nb-face)')?.textContent ?? '');
+      await app(page, 'Notes').focus();
+      await page.keyboard.press('ArrowDown');
+      same(await focus(), 'Mail', 'down');
+      await page.keyboard.press('ArrowRight');
+      await opens(page, 'Mail', ['mail', 'support'], 'right opens it');
+      same(await focus(), 'Mail', 'and stays there');
+      await page.keyboard.press('ArrowRight');
+      same(await focus(), 'mail', 'right again goes in');
+      await page.keyboard.press('ArrowDown');
+      same(await focus(), 'support', 'the next inbox');
+      await page.keyboard.press('ArrowDown');
+      same(await focus(), 'Calendar', 'and out at the end');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(/open=node%3Asupport/);
+      same(await focus(), 'support', 'the keyboard stays where it was');
+      await page.keyboard.press('ArrowLeft');
+      same(await focus(), 'Mail', 'left goes to the app');
+      await page.keyboard.press('Enter');
+      await page.waitForURL((to) => !to.search.includes('open'));
+      // The page has the same keys.
+      await app(page, 'Calendar').focus();
+      await page.keyboard.press('Enter');
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'Calendar');
+      const at = page.url();
+      await app(page, 'Calendar').focus();
+      await page.keyboard.press('ArrowRight');
+      same(page.url(), at, 'the week stays');
+    },
+  },
+  {
+    name: 'side: one below an app has the menu of a node, gets its name there, and leaves when it is removed', at: '/apps/calendar?open=node:home', on: desktop,
+    async run(page) {
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'at first');
+      await below(page, 'Calendar').getByRole('link', { name: 'home' }).click({ button: 'right' });
+      const all = await menu(page);
+      for (const one of ['Share', 'Pin to sidebar', 'Rename', 'Move to trash']) must(all.includes(one), `no ${one}: ${all.join()}`);
+      await below(page, 'Calendar').getByRole('link', { name: 'home' }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+      await page.keyboard.type('at home');
+      await page.keyboard.press('Enter');
+      await opens(page, 'Calendar', ['at home', 'boats', 'launch'], 'renamed');
+      await below(page, 'Calendar').getByRole('link', { name: 'at home' }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+      await opens(page, 'Calendar', ['boats', 'launch'], 'without it');
+      await page.waitForURL((to) => to.pathname.startsWith('/apps/calendar') && !to.search.includes('open'));
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await opens(page, 'Calendar', ['at home', 'boats', 'launch'], 'back again');
+    },
+  },
+  {
+    name: 'side: nothing is asked for apps that nobody opened, and one asks no question of its own', at: '/apps/notes', on: desktop,
+    async run(page) {
+      await app(page, 'Calendar').waitFor();
+      await page.waitForTimeout(600);
+      const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+      await page.evaluate(() => {
+        const { wire } = window as unknown as { wire: { run: (op: string, input: unknown, options?: unknown) => Promise<unknown> } };
+        const all: string[] = [];
+        const was = wire.run.bind(wire);
+        Object.assign(window, { asked: all });
+        wire.run = (op, input, options) => { all.push(`${op} ${JSON.stringify(input)}`); return was(op, input, options); };
+      });
+      await app(page, 'Calendar').click();
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'open');
+      await page.waitForTimeout(600);
+      const finds = (await asked()).filter((one) => one.startsWith('find '));
+      same(finds.filter((one) => one === 'find {"shape":"events"}').length, 1, `once, for the app and the sidebar: ${finds.join(' ')}`);
+      must(!(await asked()).some((one) => one.startsWith('get_status') || one.startsWith('suggest {"text":"","what":"nodes","kinds"')), 'more than the app asks');
+    },
+  },
+  {
+    name: 'side: nothing moves for somebody who does not want that', at: '/apps/notes', on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await app(page, 'Calendar').click();
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'open');
+      same(await page.evaluate(() => document.getAnimations().length), 0, 'moving');
+      await app(page, 'Mail').click();
+      await opens(page, 'Mail', ['mail', 'support'], 'the next one');
+      same(await page.locator('.nb-fold[aria-label="Calendar"] .nb-place').count(), 0, 'closed at once');
     },
   },
   {

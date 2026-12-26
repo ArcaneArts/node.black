@@ -15,7 +15,7 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-3 | As Lee, open "money", and then "invoices" in it | "money" opens. "You cannot open invoices", and a button to ask |
 | WHO-4 | As Mika, right-click "workshop" and press Share | "Dana and Lee decide who can open this. You have Write." Nothing can be changed |
 | WHO-5 | As Noor, sign in, and press "Shared with me" | Noor's own folder, and then the one folder that Noor was given, "photos". There is no Tidewater at the left |
-| WHO-6 | As Noor, change the end of the address to `/at/launch`, and then to `/at/nothing-like-this` | The same answer for both. A guest does not learn what there is |
+| WHO-6 | As Noor, change the end of the address to `/tidewater/launch`, and then to `/tidewater/nothing-like-this` | The same answer for both. A guest does not learn what there is |
 
 ## Asking and giving
 
@@ -97,7 +97,7 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-54 | Open your page in a second browser, and change a color in the first | The second follows by itself |
 | WHO-55 | Sign out, and sign in as Lee | The page to sign in is plain, and Lee sees nothing of yours |
 | WHO-59 | With a color of your own, open the link for anybody from LINK-1, and then `/invite/abc` | Both are plain, and your own pages still have your color |
-| WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
+| WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the bottom left goes away |
 
 ## Signing in
 

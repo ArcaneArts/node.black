@@ -4,6 +4,7 @@ import './screen.css';
 import { type Acts, ActMenu, useOffer } from './acts.tsx';
 import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
+import { Edge, useWide } from './edge.tsx';
 import { asBeside, asScreen } from './enter.ts';
 import { useBack } from './host.tsx';
 import { useBar, useUnder } from './lines.ts';
@@ -127,6 +128,7 @@ export function Screen<T = void>(props: {
   const first = alone?.first === true;
   // Without tabs, a page that every app has needs a way back too.
   const back = given ?? (alone && !first ? alone.home : undefined);
+  const wide = useWide('panel');
   const scroller = useRef<HTMLDivElement>(null);
   const [beside, setBeside] = useState(!panel?.closed);
   const [flyout, setFlyout] = useState(false);
@@ -142,7 +144,7 @@ export function Screen<T = void>(props: {
   useOffer(acts, on as T, name);
   useTitle(name);
   const bar = useRef<HTMLElement>(null);
-  useBar(bar, scroller, room === 'full');
+  useBar(bar, scroller, { still: room === 'full' });
   useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
   const pulled = usePull(scroller, bar, first && room !== 'full' ? (pull ?? alone.again) : undefined);
@@ -168,7 +170,7 @@ export function Screen<T = void>(props: {
   );
 
   return (
-    <div className="nb-screen" ref={asScreen} data-room={room} data-beside={showsPanel || undefined}>
+    <div className="nb-screen" ref={asScreen} data-room={room} data-beside={showsPanel || undefined} style={wide}>
       <div className="nb-screen-main" {...menu}>
         {pulled}
         <header className="nb-bar" ref={bar}>
@@ -199,6 +201,7 @@ export function Screen<T = void>(props: {
           </div>
         )}
       </div>
+      {showsPanel && <Edge side="panel" name={panel.name} />}
       {showsPanel && <aside className="nb-panel" ref={asBeside} aria-label={panel.name} data-scroll>{panel.children}</aside>}
       {panel && !roomy && narrow !== 'gone' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
     </div>
@@ -216,7 +219,8 @@ export function WithFoot({ foot, children }: { foot: ReactNode; children: ReactN
   );
 }
 
-/** How wide the list of a `Split` with a `title` is. The stylesheet has it too. */
+/** How wide the list of a `Split` with a `title` is, unless somebody has room to spare
+ * and made it wider. The stylesheet has it too. */
 const LIST = 264;
 
 /** A list with whatever is chosen from it next to it. On a phone it is one or
@@ -244,6 +248,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   children: ReactNode;
 }) {
   const open = children !== null && children !== undefined && children !== false;
+  const wide = useWide('list');
   const top = useRef<HTMLElement>(null);
   const bar = useRef<HTMLElement>(null);
   // What is chosen is a screen, and names the tab itself.
@@ -264,7 +269,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   // One name for the page: the list, or what was chosen from it.
   const Title = open ? 'h2' : 'h1';
   return (
-    <div className="nb-split" ref={asScreen} data-whole data-open={open || undefined}>
+    <div className="nb-split" ref={asScreen} data-whole data-open={open || undefined} style={wide}>
       <div className="nb-split-side">
         {pulled}
         <header className="nb-bar" ref={bar}>
@@ -277,6 +282,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
         </section>
         {first && main && <div className="nb-float">{main}</div>}
       </div>
+      <Edge side="list" name={title} />
       <div className="nb-split-page" data-none={!open || undefined}><Taken value={LIST}>{open ? children : none}</Taken></div>
     </div>
   );

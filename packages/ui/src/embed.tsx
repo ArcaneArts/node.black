@@ -4,7 +4,7 @@
 import { CloudOff, Lock } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import './embed.css';
-import { useHost, useLink } from './host.tsx';
+import { useHost, useWrittenLink } from './host.tsx';
 import { type Lead, LeadMark, Status, useBroken } from './marks.tsx';
 import type { Live } from './types.ts';
 
@@ -26,7 +26,7 @@ export function Embed({ name, note, to, live, lead, end, inline = false, childre
   /** Nothing, for a kind that has no more to show than its name. */
   children?: ReactNode;
 }) {
-  const link = useLink();
+  const link = useWrittenLink();
   return (
     <section className="nb-embed" data-inline={inline || undefined} aria-label={note ? `${name}, ${note}` : name}>
       <header>

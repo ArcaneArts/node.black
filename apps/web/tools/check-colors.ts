@@ -170,7 +170,7 @@ export const COLORS: Check[] = [
       await page.getByRole('textbox', { name: 'Name' }).fill('lee');
       await page.getByRole('textbox', { name: 'Code', exact: true }).fill('123456');
       await page.keyboard.press('Enter');
-      await page.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
+      await page.locator('.nb-you').getByRole('link', { name: 'Lee' }).waitFor();
       same(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]), [PLAIN], 'what Lee saw');
     },
   },

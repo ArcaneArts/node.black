@@ -95,9 +95,9 @@ fn whoever_comes_later_follows_the_one_who_is_there() {
     one.follow();
     wait("the server knows of it", || office.nears.users().len() == 1);
     one.line.is.pace.store(20 * MB as u64, Ordering::Relaxed);
-    let film = film(100 * MB);
+    let film = film(50 * MB);
     office.film("film.mp4", &film);
-    wait("some of it is there", || one.line.came() > 10 * MB as u64);
+    wait("some of it is there", || one.line.came() > 5 * MB as u64);
     let two = Computer::new(&office, "two", &office.dana, true);
     meet(&[&one, &two]);
     two.follow();

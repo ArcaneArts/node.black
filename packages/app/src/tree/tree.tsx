@@ -8,6 +8,7 @@ import { NodeScreen } from '../node-screen.tsx';
 import { useNodeActs } from '../node-acts.tsx';
 import { go, useRoute, withQuery } from '../route.ts';
 import { isMade, useAddress, useDevice, useKinds, useMe, useSetup } from '../setup.tsx';
+import { quickNode } from '../quick/node-quick.tsx';
 import { NodeLook } from './look.tsx';
 import { useNow } from './now.ts';
 import { arriving, bytesOf, changeOf, opens, sorted, unmade } from './rows.ts';
@@ -157,7 +158,7 @@ export function Tree({ node }: { node: Entry }) {
           <Nothing title={`Nothing in ${node.name} yet`} {...(canWrite && { act: { label: `Files from ${device.name}`, icon: Plus, does: pick } })}>{canWrite ? (phone ? 'Pick some to start.' : 'Drop files anywhere in this window, or pick some.') : 'What people add here shows up by itself.'}</Nothing>
         ) : (
           <Browse
-            label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks
+            label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks quick={quickNode}
             acts={nodeActs} many={[{ id: 'nodes.trash', label: 'Move to trash', keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); say(`${all.length} things are in the trash`, () => { for (const it of its) it.undo(); }); } }]}
             chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => { if (isMade(each)) go(address(each)); }}
             inside={inside} open={open} onOpenInside={(each, to) => { const next = new Set(open); if (to) next.add(each.ref); else next.delete(each.ref); set({ open: next }); }}

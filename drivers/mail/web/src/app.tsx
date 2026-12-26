@@ -42,8 +42,8 @@ export default function MailApp({ at, open }: AppScreen) {
   // One that somebody came for from the tree. It can also be a message in it.
   const came = open ? partOf(open) : undefined;
   const cameFor = open ? refOf(nodeOf(open)) : undefined;
-  const [only, setOnly] = useState<string | undefined>(cameFor);
-  useEffect(() => { if (cameFor) setOnly(cameFor); }, [cameFor]);
+  // One alone is in the address, so the sidebar and Back know it too.
+  const only = cameFor;
   const scope = useMemo(() => (only ? inboxes.filter((one) => one.ref === only) : inboxes), [inboxes, only]);
 
   const folderAnswers = useAskAll('query', scope.map((one) => ({ ref: one.ref, query: { kind: 'folder', limit: 500 } })));
@@ -73,16 +73,17 @@ export default function MailApp({ at, open }: AppScreen) {
   useEffect(() => { if (inList) setLast(inList); }, [inList]);
   const chosen = inList ?? (last && last.id === place.thread && last.inbox.ref === place.ref ? last : openIn && place.thread && chosenRecords[0] ? madeUp(openIn, place.thread, letterOf(openIn, chosenRecords[0])) : undefined);
 
-  const address = (to: string, talk?: Talk) => `${toApp('mail', talk ? `${to}/${talk.inbox.ref.replace('node:', '')}/${talk.id}` : to)}${only ? `?open=${encodeURIComponent(only)}` : ''}`;
+  const inOne = (to: string, inbox: string | undefined) => `${toApp('mail', to)}${inbox ? `?open=${encodeURIComponent(inbox)}` : ''}`;
+  const address = (to: string, talk?: Talk) => inOne(talk ? `${to}/${talk.inbox.ref.replace('node:', '')}/${talk.id}` : to, only);
   const show = (talk: Talk) => { (phone ? go : replace)(address(view.id, talk)); };
   // Somebody followed a link to one message or conversation.
   useEffect(() => {
     if (!came || came.kind !== 'record' || !cameFor) return;
-    if (came.type === 'thread') replace(`${toApp('mail', `all/${nodeOf(cameFor)}/${came.id}`)}`);
+    if (came.type === 'thread') replace(inOne(`all/${nodeOf(cameFor)}/${came.id}`, cameFor));
     if (came.type !== 'message') return;
     // Whoever has gone on by then stays where they are.
     let gone = false;
-    client.ask('get_record', { ref: open ?? '' }).then(({ record }) => { if (!gone) replace(toApp('mail', `all/${nodeOf(cameFor)}/${String(record.fields.thread)}`)); }, () => {});
+    client.ask('get_record', { ref: open ?? '' }).then(({ record }) => { if (!gone) replace(inOne(`all/${nodeOf(cameFor)}/${String(record.fields.thread)}`, cameFor)); }, () => {});
     return () => { gone = true; };
   }, [open]);
 
@@ -209,7 +210,7 @@ export default function MailApp({ at, open }: AppScreen) {
                 setOn({ ...on, ...more });
               }}
               on={only ? { ...on, in: only } : on}
-              onFilter={(next) => { const { in: inbox, ...rest } = next; setOn(rest); setOnly(inbox); }}
+              onFilter={(next) => { const { in: inbox, ...rest } = next; setOn(rest); if (inbox !== only) (phone ? replace : go)(inOne(view.id.startsWith('in:') ? '' : view.id, inbox)); }}
               filters={[
                 ...(inboxes.length > 1 ? [{ id: 'in', name: 'Inbox', options: inboxes.map((one) => ({ id: one.ref, name: one.name })) }] : []),
                 ...shared('from'), ...shared('when'), { id: 'is', name: 'Is', options: [{ id: 'unread', name: 'Unread' }] }, ...shared('has'), { id: 'for', name: 'Handled by', options: [{ id: 'me', name: 'Me' }, ...users.filter((one) => one.id !== client.me).map((one) => ({ id: one.id, name: one.name }))] },

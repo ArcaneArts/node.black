@@ -191,7 +191,10 @@ export function Picture({ src, name, instead, onInstead, pins = [], chosen = nul
     };
     const keys = (e: globalThis.KeyboardEvent) => {
       const on = e.target instanceof HTMLElement ? e.target : null;
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.closest('textarea, input, [contenteditable=true], [role=menu], [role=dialog]')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.closest('textarea, input, [contenteditable=true], [role=menu]')) return;
+      // Another dialog than the one it is in has the keyboard.
+      const inside = on?.closest('[role=dialog]') ?? null;
+      if (inside && inside !== over) return;
       const { s, x, y } = now.current;
       const far = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
       if (e.key === '+' || e.key === '=') carry(now.current, s * 1.5, middle(), middle(), true);
@@ -206,12 +209,15 @@ export function Picture({ src, name, instead, onInstead, pins = [], chosen = nul
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('gesturestart', pinch);
     el.addEventListener('gesturechange', pinch);
-    addEventListener('keydown', keys);
+    // In a quick look its keys come first, and those of the quick look after.
+    const over = el.closest<HTMLElement>('[role=dialog]');
+    const from: HTMLElement | Window = over ?? window;
+    from.addEventListener('keydown', keys as EventListener);
     return () => {
       el.removeEventListener('wheel', wheel);
       el.removeEventListener('gesturestart', pinch);
       el.removeEventListener('gesturechange', pinch);
-      removeEventListener('keydown', keys);
+      from.removeEventListener('keydown', keys as EventListener);
     };
   }, [ready]);
 

@@ -10,9 +10,9 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 
 | Step | Do | Then |
 | --- | --- | --- |
-| TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
+| TREE-1 | Before signing in, open the address with `/tidewater/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
 | TREE-2 | Type the code of Jo, which is the end of Jo's link in the terminal | You are in, and on that page, not at the top |
-| TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
+| TREE-3 | Sign out: press your name at the bottom left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
 
 ## Moving around
 
@@ -25,10 +25,15 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-8 | Press ⌘K, type `steam box`, press Enter | `steam box.yaml` opens, although you never said where it is |
 | TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
 | TREE-10 | In "workshop", in a wide window, press the word "Changed" above the list. In a narrow one the column is not there | The latest change is on top |
-| TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
-| TREE-41 | As Dana, press "Dana" in the sidebar, then a note, a chat and the calendar | The parts of each page fade in from the top, quickly and one after the other. No gray shapes and no empty page in between. The sidebar and the title stand still |
-| TREE-42 | In a folder with pictures, such as "photos", click one file and then go through the others with the arrow keys | After the click the panel on the right comes in part by part. With the keys it just changes, and no picture flashes |
-| TREE-43 | Limit your browser to a slow line in its developer tools ("3G"), and open a page you have not opened yet | Nothing for half a second, then three small dots, then the page |
+| TREE-11 | Change the end of the address to `/tidewater/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
+| TREE-43 * | On a Mac with a trackpad, scroll past the beginning and the end of a long folder, a note, a calendar and a table | The bar with the name stands still, and what is below it bounces. In the calendar and the table nothing bounces |
+| TREE-44 | Rest with the mouse on links in the sidebar, in a list and in the path. Press one and leave the mouse there. Then rest on a link in a note | No address in the corner of the browser, except for the one in the note |
+| TREE-45 | Right-click a place in the sidebar that has no menu of ours, such as Mail, and choose "Copy link address". Press Calendar with ⌘ | The address is the one of Mail. Calendar opens in a tab of its own |
+| TREE-47 | In a wide window, rest with the mouse on the left edge of what stands beside a page. Pull it to both sides as far as it goes, open another page, and then press the edge twice | A thin line comes in. It goes from a little narrower to about half as wide again, and the page always keeps its room. The width is the same on the other page. Pressed twice, it is as before |
+| TREE-46 | Make the window low, press "Show more" at the left, and scroll there | Search and Tidewater stay at the top, your name and the bell at the bottom, and the list goes under both |
+| TREE-48 | As Dana, press "Dana" in the sidebar, then a note, a chat and the calendar | The parts of each page fade in from the top, quickly and one after the other. No gray shapes and no empty page in between. The sidebar and the title stand still |
+| TREE-49 | In a folder with pictures, such as "photos", click one file and then go through the others with the arrow keys | After the click the panel on the right comes in part by part. With the keys it just changes, and no picture flashes |
+| TREE-50 | Limit your browser to a slow line in its developer tools ("3G"), and open a page you have not opened yet | Nothing for half a second, then three small dots, then the page |
 
 ## Adding and naming
 

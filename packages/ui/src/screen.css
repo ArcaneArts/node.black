@@ -2,7 +2,10 @@
  * it stays where it is when a Mac or a phone lets the contents bounce. */
 :root { --head: 64px; }
 .nb-screen { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; --edge: 26px; }
-.nb-screen[data-beside] { grid-template-columns: minmax(0, 1fr) 336px; }
+/* The panel can be made wider, and the page keeps 532px. `edge.tsx` has the same limits. */
+.nb-screen[data-beside] { grid-template-columns: minmax(0, 1fr) clamp(280px, var(--panel-wide, 336px), min(520px, 100% - 532px)); }
+.nb-screen > :is(.nb-screen-main, .nb-panel) { grid-row: 1; }
+.nb-screen > :is(.nb-edge, .nb-panel) { grid-column: 2; }
 .nb-screen-main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; padding: var(--head) 20px 40px var(--edge); scroll-padding-top: var(--head); container-type: inline-size; }
 .nb-screen[data-room='full'] .nb-scroll { display: flex; flex-direction: column; padding: var(--head) 0 0; overflow: hidden; }
@@ -68,7 +71,9 @@
 .nb-split-in > .nb-split-list { flex: 1; }
 
 /* A list with a bar of its own, and a whole screen beside it. */
-.nb-split[data-whole] { height: 100%; grid-template-columns: 264px minmax(0, 1fr); }
+.nb-split[data-whole] { height: 100%; grid-template-columns: clamp(220px, var(--list-wide, 264px), min(380px, max(264px, 100% - 868px))) minmax(0, 1fr); }
+.nb-split[data-whole] > * { grid-row: 1; }
+.nb-split[data-whole] > :is(.nb-edge, .nb-split-page) { grid-column: 2; }
 .nb-split-side { --edge: 18px; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .nb-split[data-whole] .nb-split-list { padding: var(--head) 6px 24px var(--edge); }
 .nb-split-side > .nb-bar { --end: 10px; }
@@ -79,6 +84,8 @@
 /* Too narrow for the sidebar, the list and the page. */
 @media (max-width: 960px) {
   .nb-split[data-whole] { grid-template-columns: minmax(0, 1fr); }
+  .nb-split[data-whole] > .nb-split-page { grid-column: 1; }
+  .nb-split[data-whole] > .nb-edge { display: none; }
   .nb-split[data-whole]:not([data-open]) > .nb-split-page, .nb-split[data-whole][data-open] > .nb-split-side { display: none; }
 }
 

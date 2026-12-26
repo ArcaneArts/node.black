@@ -2,7 +2,7 @@
 // screens are built from besides the components. See README.md.
 
 export { App, type AppProps } from './app.tsx';
-export { type AddressOf, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody } from './driver.ts';
+export { type AddressOf, type AppBeside, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody, type These } from './driver.ts';
 export { OwnColors, useOwnColors } from './colors.tsx';
 export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
@@ -30,7 +30,9 @@ export { type AsksPasskey, proven } from './sign-in/prove.tsx';
 export { Start } from './sign-in/start.tsx';
 export { Sharing } from './sharing/sharing.tsx';
 export { OpenedText } from './open/opened.tsx';
-export type { KindEmbed } from './driver.ts';
+export type { KindEmbed, KindQuick } from './driver.ts';
+export { NodeQuick, quickNode, quickRef } from './quick/node-quick.tsx';
+export { useLooked } from './quick/looked.ts';
 export { readLines } from './embed/address.ts';
 export { EmbedCode, sayLines } from './embed/embed-code.tsx';
 export { EmbedText } from './embed/embed-text.tsx';
@@ -38,7 +40,7 @@ export { NodeCard, NodeEmbed, type OfNode, useOfNode, Within } from './embed/emb
 export { plainly, type TextHosts, textHosts } from './text.tsx';
 export { headOf, nameFor, titleOf } from './text/names.ts';
 export { asFile, type Variable, variablesIn, withName, withNew, without, withValue, wrongName } from './variables.ts';
-export { TextPage, TextPart } from './text/lazy.tsx';
+export { TextPage, TextPart, TextQuick } from './text/lazy.tsx';
 export type { TextPageProps } from './text/text-page.tsx';
 export { type FileVersion, versionAt } from './text/versions.ts';
 export { useVersions, type Versions } from './text/use-versions.ts';
