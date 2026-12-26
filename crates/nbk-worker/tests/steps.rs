@@ -585,7 +585,7 @@ jobs:
         &[
             ("action.yml", "inputs: { who: {} }\nruns: { using: docker, image: Dockerfile, args: ['${{ inputs.who }}'] }"),
             ("Dockerfile", "FROM alpine:3\nCOPY run.sh /run.sh\nENTRYPOINT [\"sh\", \"/run.sh\"]\n"),
-            ("run.sh", "echo \"hello $1 $INPUT_WHO in $PWD\"; ls; echo \"said=$1\" >> \"$GITHUB_OUTPUT\"\n"),
+            ("run.sh", "echo \"hello $1 $INPUT_WHO in $PWD\"; ls; test -d /github/runner_temp || exit 7; echo \"said=$1\" >> \"$GITHUB_OUTPUT\"\n"),
         ],
     );
     let went = job.runs_for(None, true);

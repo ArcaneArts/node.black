@@ -479,6 +479,7 @@ impl Shop {
     ) -> Result<Running> {
         /// Where the actions of GitHub that are containers look for their files.
         const THEIRS: &str = "/github/workspace";
+        const THEIR_TEMP: &str = "/github/runner_temp";
         let docker = self.docker();
         let number = next();
         let name = format!("{}-step-{number}", self.conf.name);
@@ -504,9 +505,12 @@ impl Shop {
                     .trim_start_matches(INSIDE)
                     .trim_start_matches('/');
                 if docker.program == "docker" && version >= Some(26) {
-                    let mount =
-                        format!("type=volume,src={volume},dst={THEIRS},volume-subpath={below}");
-                    command.args(["--mount", &mount]);
+                    // Checking out writes down the second one, for these containers.
+                    for (place, below) in [(THEIRS, below), (THEIR_TEMP, "_temp")] {
+                        let mount =
+                            format!("type=volume,src={volume},dst={place},volume-subpath={below}");
+                        command.args(["--mount", &mount]);
+                    }
                 } else {
                     workspace = &self.workspace;
                 }
@@ -516,6 +520,7 @@ impl Shop {
                 let top = here.top.display().to_string();
                 command.args(["--volume", &format!("{top}:{top}")]);
                 command.args(["--volume", &format!("{}:{THEIRS}", self.workspace)]);
+                command.args(["--volume", &format!("{top}/_temp:{THEIR_TEMP}")]);
                 match cfg!(target_os = "linux") {
                     true => command.args(["--network", "host"]),
                     false => command.args([
