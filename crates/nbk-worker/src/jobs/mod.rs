@@ -302,26 +302,50 @@ fn remove(folder: &Path) {
     let _ = std::fs::remove_dir_all(folder);
 }
 
-/// Ends what a command left running when its keeper could not. The group is the one
-/// the keeper wrote down; a job can only ever point this at its own processes.
+/// Ends what a command left running when its keeper could not. The keeper wrote down
+/// which process that is.
+///
+/// The number alone says little. After a restart of the computer, or much later, it
+/// belongs to something else, which is none of our business. So only a process that
+/// was there before the number was written down is ended.
+#[cfg(unix)]
 fn end_leftover_group(folder: &Path) {
-    #[cfg(unix)]
-    {
-        use rustix::process::{Pid, Signal, kill_process_group};
-        let Ok(mut file) = files::read(&folder.join(keeper::GROUP)) else {
-            return;
-        };
-        let mut text = String::new();
-        if file.read_to_string(&mut text).is_err() {
-            return;
-        }
-        if let Some(group) = text.trim().parse().ok().and_then(Pid::from_raw) {
-            let _ = kill_process_group(group, Signal::KILL);
-        }
+    use rustix::process::{Pid, Signal, kill_process_group};
+    // Its keeper came to the end, and leaves nothing behind.
+    if folder.join(keeper::ENDED).exists() {
+        return;
     }
-    #[cfg(not(unix))]
-    let _ = folder;
+    let Ok(mut file) = files::read(&folder.join(keeper::GROUP)) else {
+        return;
+    };
+    let mut text = String::new();
+    if file.read_to_string(&mut text).is_err() {
+        return;
+    }
+    let written = file.metadata().and_then(|about| about.modified());
+    let written = written.map(|at| at.duration_since(SystemTime::UNIX_EPOCH));
+    let (Ok(Ok(written)), Ok(number)) = (written, text.trim().parse::<i32>()) else {
+        return;
+    };
+    let is_the_same = began(number).is_some_and(|began| began <= written.as_secs() + 1);
+    if let Some(group) = Pid::from_raw(number).filter(|_| number > 1 && is_the_same) {
+        let _ = kill_process_group(group, Signal::KILL);
+    }
 }
+
+/// When the process with this number began, in seconds since 1970.
+#[cfg(unix)]
+fn began(number: i32) -> Option<u64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let pid = Pid::from_u32(u32::try_from(number).ok()?);
+    let mut all = System::new();
+    let only = ProcessesToUpdate::Some(&[pid]);
+    all.refresh_processes_specifics(only, true, ProcessRefreshKind::nothing());
+    all.process(pid).map(sysinfo::Process::start_time)
+}
+
+#[cfg(not(unix))]
+fn end_leftover_group(_folder: &Path) {}
 
 /// What to start for a job, or why it cannot be started here.
 fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
@@ -855,5 +879,41 @@ async fn stopped(into: &mut In) -> Result<(), Line> {
     match into.over_early().await {
         Err(e) => Err(e),
         Ok(()) => std::future::pending().await,
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::CommandExt as _;
+
+    /// The number of a process that somebody else has by now, such as after the
+    /// computer was started again, ends nothing.
+    #[test]
+    fn only_what_the_job_started_is_ended() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = folder.path().join(keeper::GROUP);
+        let start = || {
+            let mut sleep = std::process::Command::new("sleep");
+            sleep.arg("60").process_group(0).spawn().unwrap()
+        };
+        let note = |number: u32, ago: u64| {
+            std::fs::write(&place, number.to_string()).unwrap();
+            let at = SystemTime::now() - Duration::from_secs(ago);
+            File::open(&place).unwrap().set_modified(at).unwrap();
+        };
+
+        let mut other = start();
+        note(other.id(), 3600);
+        end_leftover_group(folder.path());
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(
+            other.try_wait().unwrap().is_none(),
+            "it ended somebody else"
+        );
+
+        note(other.id(), 0);
+        end_leftover_group(folder.path());
+        assert!(!other.wait().unwrap().success());
     }
 }
