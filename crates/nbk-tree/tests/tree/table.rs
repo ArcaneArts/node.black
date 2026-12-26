@@ -232,11 +232,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
         ("meet", Anybody, json!({ "key": "0".repeat(64), "at": [] })),
-        (
-            "near",
-            Read,
-            json!({ "ref": page, "hash": "0".repeat(64) }),
-        ),
+        ("near", Read, json!({ "ref": page, "hash": "0".repeat(64) })),
         (
             "piece_hashes",
             Read,

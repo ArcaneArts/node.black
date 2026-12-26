@@ -24,13 +24,17 @@ fn a_film_comes_from_the_next_desk() {
     let sam = office.person("Sam");
     let pc = Computer::new(&office, "pc", &sam, true);
     mac.follow();
-    wait("the first has it", || mac.has("long.mp4", &long) && mac.has("short.mp4", &short));
+    wait("the first has it", || {
+        mac.has("long.mp4", &long) && mac.has("short.mp4", &short)
+    });
     let first = mac.line.came();
     assert!(first >= (long.len() + short.len()) as u64);
 
     meet(&[&mac, &pc]);
     pc.follow();
-    wait("the second has it", || pc.has("long.mp4", &long) && pc.has("short.mp4", &short));
+    wait("the second has it", || {
+        pc.has("long.mp4", &long) && pc.has("short.mp4", &short)
+    });
     assert_eq!(pc.line.came(), 0, "nothing of it came from the server");
 
     // And back: something that is new on the first goes to the server once.
@@ -53,9 +57,32 @@ fn the_line_of_the_server_carries_it_once() {
     }
     let film = film(12 * MB);
     office.film("film.mp4", &film);
-    wait("all of them have it", || all.iter().all(|one| one.has("film.mp4", &film)));
+    wait("all of them have it", || {
+        all.iter().all(|one| one.has("film.mp4", &film))
+    });
     let came: u64 = all.iter().map(|one| one.line.came()).sum();
     assert!(came < 13 * MB as u64, "{} MB came", came / MB as u64);
+}
+
+/// Somebody is alone and gets something large, and another computer comes in the
+/// middle of that.
+#[test]
+fn whoever_comes_later_follows_the_one_who_is_there() {
+    let office = Office::new();
+    let one = Computer::new(&office, "one", &office.dana, true);
+    one.follow();
+    wait("the server knows of it", || office.nears.users().len() == 1);
+    one.line.is.pace.store(20 * MB as u64, Ordering::Relaxed);
+    let film = film(100 * MB);
+    office.film("film.mp4", &film);
+    wait("some of it is there", || one.line.came() > 10 * MB as u64);
+    let two = Computer::new(&office, "two", &office.dana, true);
+    meet(&[&one, &two]);
+    two.follow();
+    wait("both have it", || {
+        one.has("film.mp4", &film) && two.has("film.mp4", &film)
+    });
+    assert_eq!(two.line.came(), 0);
 }
 
 /// The one that everybody follows is closed in the middle.
@@ -73,7 +100,9 @@ fn whoever_breaks_off_leaves_the_rest_to_the_server() {
     two.line.is.pace.store(30 * MB as u64, Ordering::Relaxed);
     let film = film(16 * MB);
     office.film("film.mp4", &film);
-    wait("the first got some", || one.line.came() + two.line.came() > 5 * MB as u64);
+    wait("the first got some", || {
+        one.line.came() + two.line.came() > 5 * MB as u64
+    });
     // Whichever was first, both ends of the way are gone.
     one.device.stop();
     wait("the second has all of it", || two.has("film.mp4", &film));
@@ -107,11 +136,15 @@ fn whoever_does_not_want_this_is_left_alone() {
     off.direct.turn(true);
     wait("both are closed", || {
         let state = [on.direct.state(), off.direct.state()];
-        state.iter().all(|it| it.off_for_all && it.listens.is_empty())
+        state
+            .iter()
+            .all(|it| it.off_for_all && it.listens.is_empty())
     });
     let second = stage::film(2 * MB + 1);
     office.film("second.mp4", &second);
-    wait("both have it", || on.has("second.mp4", &second) && off.has("second.mp4", &second));
+    wait("both have it", || {
+        on.has("second.mp4", &second) && off.has("second.mp4", &second)
+    });
     assert_eq!(on.line.came(), (film.len() + second.len()) as u64);
     assert_eq!(off.line.came(), (film.len() + second.len()) as u64);
 }
@@ -161,10 +194,16 @@ fn another_network_with_the_same_addresses_costs_a_moment() {
     };
     *mac.at.lock().unwrap() = vec![elsewhere];
     mac.direct.turn(true);
-    wait("nothing listens there any more", || mac.direct.state().listens.is_empty());
+    wait("nothing listens there any more", || {
+        mac.direct.state().listens.is_empty()
+    });
     let began = Instant::now();
     pc.follow();
     wait("the second has it", || pc.has("film.mp4", &film));
     assert_eq!(pc.line.came(), film.len() as u64);
-    assert!(began.elapsed() < Duration::from_secs(12), "{:?}", began.elapsed());
+    assert!(
+        began.elapsed() < Duration::from_secs(12),
+        "{:?}",
+        began.elapsed()
+    );
 }

@@ -158,20 +158,32 @@ fn one_that_gives(how: Gives, most: Duration) {
     let right = Arc::new(film.clone());
     office.run.spawn(giver(listener, key.clone(), right, how));
     let pc = Computer::new(&office, "pc", &office.dana, true);
-    wait("the PC knows that somebody is there", || !pc.direct.state().listens.is_empty());
+    wait("the PC knows that somebody is there", || {
+        !pc.direct.state().listens.is_empty()
+    });
     let began = Instant::now();
     pc.follow();
     wait("it has the film", || pc.has("film.mp4", &film));
     assert!(began.elapsed() < most, "{how:?}: {:?}", began.elapsed());
-    assert!(pc.line.came() >= 4 * MB as u64, "{how:?}: the server brought it");
+    assert!(
+        pc.line.came() >= 4 * MB as u64,
+        "{how:?}: the server brought it"
+    );
     // The next one does not wait for the same thing once more.
-    if matches!(how, Gives::Lies | Gives::Silence | Gives::Stalls | Gives::Crawls) {
+    if matches!(
+        how,
+        Gives::Lies | Gives::Silence | Gives::Stalls | Gives::Crawls
+    ) {
         line.run(Op::from(says()).into()).unwrap();
         let next = crate::stage::film(5 * MB + 1);
         let began = Instant::now();
         office.film("next.mp4", &next);
         wait("it has the next one", || pc.has("next.mp4", &next));
-        assert!(began.elapsed() < Duration::from_secs(5), "{how:?}: {:?}", began.elapsed());
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "{how:?}: {:?}",
+            began.elapsed()
+        );
     }
 }
 
@@ -259,7 +271,10 @@ fn nothing_more_goes_out_once_access_is_gone() {
     });
     let giver = giver.expect("Dana's computer").clone();
     let run = office.run.clone();
-    let (at, them) = (giver.at[0].parse().unwrap(), Public::parse(&giver.key).unwrap());
+    let (at, them) = (
+        giver.at[0].parse().unwrap(),
+        Public::parse(&giver.key).unwrap(),
+    );
     let link = run.block_on(dial(at, &odd.key, &them)).unwrap();
     let mut stream = run.block_on(take(&link, json!({ "permit": giver.permit, "from": 0 })));
     let mut got = Vec::new();
@@ -303,13 +318,22 @@ fn nothing_goes_out_while_the_server_says_nothing() {
     let odd = Odd::new(&office, &sam);
     let giver = odd.permit(&node, &hash_of(&film)).unwrap().remove(0);
     let run = office.run.clone();
-    let (at, them) = (giver.at[0].parse().unwrap(), Public::parse(&giver.key).unwrap());
+    let (at, them) = (
+        giver.at[0].parse().unwrap(),
+        Public::parse(&giver.key).unwrap(),
+    );
     let link = run.block_on(dial(at, &odd.key, &them)).unwrap();
     let ask = json!({ "permit": giver.permit, "from": 0 });
     let mut stream = run.block_on(take(&link, ask.clone()));
     let first = run.block_on(stream.into.next()).unwrap();
-    assert_eq!(first, Piece::Note(json!({ "whole": true, "have": film.len() })));
-    mac.line.is.cut.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        first,
+        Piece::Note(json!({ "whole": true, "have": film.len() }))
+    );
+    mac.line
+        .is
+        .cut
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(1200));
     let mut got = 0;
     run.block_on(async {
@@ -331,7 +355,12 @@ fn a_stranger_in_the_room_gets_nothing() {
     let run = office.run.clone();
     let at = mac.direct.state().listens[0];
     // Noise, in the usual sense of the word. It hangs up, and goes on.
-    for junk in [&b"GET / HTTP/1.1\r\n\r\n"[..], &[0; 4096], &[0, 2, 1, 1], &[0, 9]] {
+    for junk in [
+        &b"GET / HTTP/1.1\r\n\r\n"[..],
+        &[0; 4096],
+        &[0, 2, 1, 1],
+        &[0, 9],
+    ] {
         run.block_on(async {
             let mut socket = TcpStream::connect(at).await.unwrap();
             let _ = socket.write_all(junk).await;
@@ -350,7 +379,10 @@ fn a_stranger_in_the_room_gets_nothing() {
     // the key of the computer, and know the hash.
     let odd = Odd::new(&office, &sam);
     let givers = odd.permit(&node, &hash_of(&film)).unwrap();
-    let giver = givers.iter().find(|one| one.at[0] == at.to_string()).unwrap();
+    let giver = givers
+        .iter()
+        .find(|one| one.at[0] == at.to_string())
+        .unwrap();
     let them = Public::parse(&giver.key).unwrap();
     let link = run.block_on(dial(at, &me, &them)).unwrap();
     let answer = |link: &Link, ask: Value| {
@@ -370,7 +402,10 @@ fn a_stranger_in_the_room_gets_nothing() {
     // All of them hear the same, and nothing more than that.
     for ask in asks {
         let said = answer(&link, ask);
-        assert!(matches!(&said, Ok(Err(e)) if e.to_string() == "no"), "{said:?}");
+        assert!(
+            matches!(&said, Ok(Err(e)) if e.to_string() == "no"),
+            "{said:?}"
+        );
     }
     // The one it was made for gets it, and somebody without access to it nothing.
     let link = run.block_on(dial(at, &odd.key, &them)).unwrap();
@@ -387,12 +422,17 @@ fn a_computer_that_was_cut_off_gives_nothing() {
     let odd = Odd::new(&office, &sam);
     let giver = odd.permit(&node, &hash_of(&film)).unwrap().remove(0);
     let run = office.run.clone();
-    let (at, them) = (giver.at[0].parse().unwrap(), Public::parse(&giver.key).unwrap());
+    let (at, them) = (
+        giver.at[0].parse().unwrap(),
+        Public::parse(&giver.key).unwrap(),
+    );
     let link = run.block_on(dial(at, &odd.key, &them)).unwrap();
     mac.line.cut_off();
     let ask = json!({ "permit": giver.permit, "from": 0 });
     let mut stream = run.block_on(take(&link, ask));
     let said = run.block_on(async { timeout(Duration::from_secs(8), stream.into.next()).await });
     assert!(matches!(said, Ok(Err(_))), "{said:?}");
-    wait("the door is closed", || mac.direct.state().listens.is_empty());
+    wait("the door is closed", || {
+        mac.direct.state().listens.is_empty()
+    });
 }

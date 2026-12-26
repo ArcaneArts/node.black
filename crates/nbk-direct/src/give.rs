@@ -127,11 +127,18 @@ async fn guest(socket: TcpStream, gives: &Arc<Gives>, first: OwnedSemaphorePermi
     drop(first);
     let key = shaken.them.to_string();
     let (link, mut heard) = start_with(shaken, Side::Server, STREAMS, ROOM);
-    let (known, busy) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (known, busy) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicUsize::new(0)),
+    );
     let mut giving = JoinSet::new();
     loop {
         while giving.try_join_next().is_some() {}
-        let patience = if known.load(Ordering::Relaxed) { IDLE } else { ASKS };
+        let patience = if known.load(Ordering::Relaxed) {
+            IDLE
+        } else {
+            ASKS
+        };
         match timeout(patience, heard.recv()).await {
             Ok(Some(Heard::Opened(open, stream))) => {
                 let shown = |permit| Shown {

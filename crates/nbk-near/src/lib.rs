@@ -206,9 +206,7 @@ impl Known {
 
     /// How much a device is giving to others at this moment.
     fn load(&self, conn: &str) -> usize {
-        let going = |one: &&Permit| {
-            one.giver == conn && one.asks > 1 && one.used.elapsed() < GOING
-        };
+        let going = |one: &&Permit| one.giver == conn && one.asks > 1 && one.used.elapsed() < GOING;
         self.permits.values().filter(going).count()
     }
 }

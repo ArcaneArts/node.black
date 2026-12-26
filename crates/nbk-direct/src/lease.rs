@@ -156,7 +156,10 @@ impl Leases {
     fn ask(self: &Arc<Self>) {
         let shown: Vec<(u64, Shown)> = {
             let all = hold(&self.all);
-            let going = all.going.iter().filter(|(_, (_, tell))| !tell.borrow().over);
+            let going = all
+                .going
+                .iter()
+                .filter(|(_, (_, tell))| !tell.borrow().over);
             going.map(|(id, (shown, _))| (*id, shown.clone())).collect()
         };
         if shown.is_empty() {
@@ -265,7 +268,10 @@ mod tests {
     fn a_yes_counts_from_when_the_server_looked() {
         let mut fresh = Fresh::default();
         // Its clock is 10 seconds behind ours. The first question took 20 ms there.
-        assert_eq!(fresh.until(&said("a", 5_020), ms(15_000)), ms(15_000) + COUNTS);
+        assert_eq!(
+            fresh.until(&said("a", 5_020), ms(15_000)),
+            ms(15_000) + COUNTS
+        );
         // This one took a second to get there, and it counts from then on.
         assert_eq!(
             fresh.until(&said("a", 7_000), ms(16_000)),
@@ -286,7 +292,10 @@ mod tests {
     fn a_server_that_was_started_again_has_a_new_clock() {
         let mut fresh = Fresh::default();
         fresh.until(&said("a", 500_000), ms(600_000));
-        assert_eq!(fresh.until(&said("b", 10), ms(601_000)), ms(601_000) + COUNTS);
+        assert_eq!(
+            fresh.until(&said("b", 10), ms(601_000)),
+            ms(601_000) + COUNTS
+        );
         // An answer from before that arrives now is not taken for a new one.
         assert_eq!(
             fresh.until(&said("a", 500_100), ms(600_100)),

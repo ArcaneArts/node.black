@@ -56,6 +56,9 @@ const ROOM: usize = 1 << 20;
 pub const OFTEN: Duration = Duration::from_secs(30);
 /// How often to look whether the networks are other ones by now.
 const LOOKS: Duration = Duration::from_secs(5);
+/// From this size on the server hears that this computer gets something although nobody
+/// else is there. It takes so long that somebody could come.
+const LONG: u64 = 64 << 20;
 /// How long to wait with a server that does not know any of this.
 const OLD: Duration = Duration::from_secs(60 * 60);
 
@@ -114,6 +117,8 @@ pub(crate) struct Inner {
 #[derive(Default)]
 struct Now {
     state: State,
+    /// Whether the server knows where we are.
+    known: bool,
     /// Whether somebody else was in the same network the last time.
     near: bool,
     /// Do not wait before saying again where we are.
@@ -259,7 +264,10 @@ impl Inner {
         struct Closes(Arc<Inner>);
         impl Drop for Closes {
             fn drop(&mut self) {
-                hold(&self.0.now).near = false;
+                {
+                    let mut now = hold(&self.0.now);
+                    (now.near, now.known) = (false, false);
+                }
                 self.0.ways.hang_up();
                 self.0.say(vec![]);
             }
@@ -325,7 +333,11 @@ impl Inner {
                         // What was there may still be. Whoever is asked decides.
                         Err(_) => (hold(&self.now).near, LOOKS),
                     };
-                    hold(&self.now).near = near;
+                    {
+                        let mut now = hold(&self.now);
+                        now.near = near;
+                        now.known = there;
+                    }
                     if !near && met.is_ok() && listens.take().is_some() {
                         self.say(vec![]);
                     }
@@ -373,13 +385,7 @@ impl Server for Direct {
 
     fn open(&self, read: Read) -> Result<(Contents, Bytes)> {
         let (contents, from) = self.it.server.open(read)?;
-        let measured = Measured {
-            it: self.it.clone(),
-            from,
-            bytes: 0,
-            waited: Duration::ZERO,
-        };
-        Ok((contents, Box::new(measured)))
+        Ok((contents, Box::new(Measured::new(&self.it, from))))
     }
 
     fn watch(&self, watch: Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
@@ -387,15 +393,19 @@ impl Server for Direct {
     }
 
     fn near(&self, node: &NodeId, blob: &Blob) -> Option<Box<dyn Near>> {
-        // By yourself, this costs nothing at all.
-        let useful = {
+        let (on, near) = {
             let now = hold(&self.it.now);
-            now.near && now.state.on && !now.state.off_for_all
+            let on = now.known && now.state.on && !now.state.off_for_all;
+            (on && blob.bytes >= self.it.least, now.near)
         };
-        if !useful || blob.bytes < self.it.least {
-            return None;
+        match (on, near) {
+            (true, true) => Some(Box::new(Taking::begin(&self.it, node, blob)?)),
+            // By yourself, nobody waits for anything.
+            (true, false) if blob.bytes >= LONG => {
+                Some(Box::new(Taking::alone(&self.it, node, blob)))
+            }
+            _ => None,
         }
-        Some(Box::new(Taking::begin(&self.it, node, blob)?))
     }
 
     fn shelf(&self, shelf: Option<Shelf>) {
@@ -411,7 +421,9 @@ impl Server for Direct {
                 // So that nobody waits for us. If it does not arrive, that is over in a
                 // minute as well.
                 let it = self.it.clone();
-                self.it.runtime.spawn(async move { it.meet(&[], None).await });
+                self.it
+                    .runtime
+                    .spawn(async move { it.meet(&[], None).await });
             }
         }
     }

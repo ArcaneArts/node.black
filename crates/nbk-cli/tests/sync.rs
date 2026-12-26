@@ -503,7 +503,8 @@ fn a_film_goes_from_one_computer_to_the_next() {
     let first = film(1);
     all[0].write("film.mp4", &first);
     wait_until("all of them have the film", || {
-        all.iter().all(|one| one.all().get("film.mp4") == Some(&first))
+        all.iter()
+            .all(|one| one.all().get("film.mp4") == Some(&first))
     });
     let after = [0, 1, 2].map(|i| came(i) - before[i]);
     let small = 1 << 20;

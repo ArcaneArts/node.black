@@ -97,10 +97,10 @@ impl Ways {
         not.get(who).is_some_and(|until| clock::now() < *until)
     }
 
-    /// The server gave so many bytes, and so long somebody waited for them.
-    pub fn from_server(&self, bytes: u64, waited: Duration) {
+    /// The server gave so many bytes in this time.
+    fn from_server(&self, bytes: u64, took: Duration) {
         if bytes >= 4 << 20 {
-            self.server.store(pace(bytes, waited), Ordering::Relaxed);
+            self.server.store(pace(bytes, took), Ordering::Relaxed);
         }
     }
 
@@ -200,7 +200,11 @@ async fn ask(it: Arc<Inner>, at: Vec<Place>, giver: Giver, from: u64) -> Option<
 
 /// Finds the first who has it, in this order and without waiting long for anybody.
 /// Whoever is left over can be asked later.
-async fn find(it: Arc<Inner>, mut left: VecDeque<Giver>, from: u64) -> Option<(Found, VecDeque<Giver>)> {
+async fn find(
+    it: Arc<Inner>,
+    mut left: VecDeque<Giver>,
+    from: u64,
+) -> Option<(Found, VecDeque<Giver>)> {
     let at = it.networks();
     left.retain(|one| Public::parse(&one.key).is_some_and(|who| !it.ways.is_left(&who)));
     let mut tries = JoinSet::new();
@@ -324,9 +328,29 @@ pub(crate) struct Taking {
 impl Taking {
     /// Asks the server who has it. Nothing if this way is of no use right now.
     pub fn begin(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Option<Self> {
+        let mut new = Self::new(it, node, blob);
+        new.ask_who()?;
+        Some(new)
+    }
+
+    /// Nobody else is there, and it comes from the server. It only hears that, without
+    /// anybody waiting for it, so that whoever comes in the middle can follow.
+    pub fn alone(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Self {
+        let near = Near {
+            r#ref: node.clone().into(),
+            hash: blob.id.clone(),
+        };
+        let server = it.server.clone();
+        it.runtime.spawn_blocking(move || {
+            let _ = server.run(Request::from(nbk_core::Op::from(near)));
+        });
+        Self::new(it, node, blob)
+    }
+
+    fn new(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Self {
         // Before the server tells others that we are looking for it.
         let arriving = it.arriving.begin(&blob.id);
-        let mut new = Self {
+        Self {
             it: it.clone(),
             node: node.clone(),
             blob: blob.clone(),
@@ -336,9 +360,7 @@ impl Taking {
             hashes: Vec::new(),
             last: None,
             _arriving: arriving,
-        };
-        new.ask_who()?;
-        Some(new)
+        }
     }
 
     fn run<A: Ask>(&self, ask: A) -> Option<A::Answer> {
@@ -374,7 +396,11 @@ impl nbk_sync::Near for Taking {
                 hash: self.blob.id.clone(),
                 after: self.hashes.len() as u64,
             })?;
-            nothing = if more.hashes.is_empty() { nothing + 1 } else { 0 };
+            nothing = if more.hashes.is_empty() {
+                nothing + 1
+            } else {
+                0
+            };
             self.hashes.extend(more.hashes);
             if self.hashes.len() <= piece && (!more.more || nothing > 2) {
                 return None;
@@ -424,19 +450,30 @@ impl nbk_sync::Near for Taking {
     }
 }
 
-/// Reads from the server, and notes how fast that is.
+/// Reads from the server, and notes how fast that is. All of the time counts, also what
+/// this computer needs itself. From others only the waiting does. So when in doubt they
+/// are not taken for slow.
 pub(crate) struct Measured {
-    pub it: Arc<Inner>,
-    pub from: nbk_core::Bytes,
-    pub bytes: u64,
-    pub waited: Duration,
+    it: Arc<Inner>,
+    from: nbk_core::Bytes,
+    bytes: u64,
+    began: Instant,
+}
+
+impl Measured {
+    pub fn new(it: &Arc<Inner>, from: nbk_core::Bytes) -> Self {
+        Self {
+            it: it.clone(),
+            from,
+            bytes: 0,
+            began: Instant::now(),
+        }
+    }
 }
 
 impl Read for Measured {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        let began = Instant::now();
         let read = self.from.read(into)?;
-        self.waited += began.elapsed();
         self.bytes += read as u64;
         Ok(read)
     }
@@ -444,6 +481,7 @@ impl Read for Measured {
 
 impl Drop for Measured {
     fn drop(&mut self) {
-        self.it.ways.from_server(self.bytes, self.waited);
+        let took = self.began.elapsed();
+        self.it.ways.from_server(self.bytes, took);
     }
 }

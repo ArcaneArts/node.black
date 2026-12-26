@@ -77,7 +77,9 @@ impl Stage {
 
     /// Somebody new, with a device of theirs.
     async fn person(&self, name: &str) -> Caller {
-        let user = self.ok(&self.dana, "add_user", json!({ "name": name })).await;
+        let user = self
+            .ok(&self.dana, "add_user", json!({ "name": name }))
+            .await;
         let code = self
             .ok(&self.dana, "invite", json!({ "user": user["id"] }))
             .await;
@@ -165,7 +167,11 @@ async fn two() -> (Stage, Caller, NodeId, Blob) {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     stage
-        .ok(&stage.dana, "create", json!({ "in": "/", "name": "Work", "kind": "folder" }))
+        .ok(
+            &stage.dana,
+            "create",
+            json!({ "in": "/", "name": "Work", "kind": "folder" }),
+        )
         .await;
     stage.share("/Work", &sam, "read").await;
     let (film, blob) = stage.film(&stage.dana, "/Work", 300_000).await;
@@ -210,7 +216,12 @@ async fn two_networks_are_not_one() {
     let found = stage.near(&sam, &film, &blob.id).await.unwrap();
     assert_eq!(found.from, []);
     // Nobody can send others to an address on the internet, or claim to be everywhere.
-    for wrong in ["8.8.8.8/24", "0.0.0.0/0", "192.168.1.21/0", "example.org/24"] {
+    for wrong in [
+        "8.8.8.8/24",
+        "0.0.0.0/0",
+        "192.168.1.21/0",
+        "example.org/24",
+    ] {
         let met = stage.meet(&sam, 'a', wrong, 2000).await;
         assert!(!met.near, "{wrong}");
         assert_eq!(stage.near(&sam, &film, &blob.id).await.unwrap().from, []);
@@ -228,7 +239,10 @@ async fn a_guest_in_the_same_room_learns_nothing() {
     let no = stage.near(&guest, &film, &blob.id).await.unwrap_err();
     let other = "nothing-like-it".parse().unwrap();
     let nothing = stage.near(&guest, &other, &blob.id).await.unwrap_err();
-    assert!(matches!(no, Error::NoAccess { .. } | Error::NotFound { .. }), "{no}");
+    assert!(
+        matches!(no, Error::NoAccess { .. } | Error::NotFound { .. }),
+        "{no}"
+    );
     assert!(matches!(nothing, Error::NotFound { .. }), "{nothing}");
     let ask = op::PieceHashes {
         r#ref: film.clone().into(),
@@ -272,7 +286,9 @@ async fn a_permit_is_worth_nothing_once_access_is_gone() {
                 stage.ok(dana, "create", own).await;
                 let to = json!({ "ref": at, "to": "/Own" });
                 stage.ok(dana, "move", to).await;
-                stage.ok(dana, "limit", json!({ "ref": "/Own", "on": true })).await;
+                stage
+                    .ok(dana, "limit", json!({ "ref": "/Own", "on": true }))
+                    .await;
             }
             "off" => {
                 let off = json!({ "user": sam.user, "on": false });

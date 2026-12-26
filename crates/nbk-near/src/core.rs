@@ -242,7 +242,9 @@ impl Inner {
         let Some(permit) = permit.filter(ours) else {
             return Ok(None);
         };
-        let theirs = self.still(&permit.taker, &permit.node, &permit.hash).await?;
+        let theirs = self
+            .still(&permit.taker, &permit.node, &permit.hash)
+            .await?;
         // Also whoever gives. If they lost access, their copy is about to go.
         let ours = self.still(caller, &permit.node, &permit.hash).await?;
         let yes = theirs.filter(|theirs| ours.as_ref() == Some(theirs));

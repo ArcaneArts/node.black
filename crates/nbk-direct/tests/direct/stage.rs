@@ -85,7 +85,10 @@ impl Office {
             dana,
             folder,
         };
-        office.ok("create", json!({ "in": "/", "name": "Work", "kind": "folder" }));
+        office.ok(
+            "create",
+            json!({ "in": "/", "name": "Work", "kind": "folder" }),
+        );
         office
     }
 
@@ -122,7 +125,10 @@ impl Office {
         let code = code["code"].as_str().unwrap().to_owned();
         let way = WayIn::with_codes(vec![name.to_owned()]);
         let user = self.run.block_on(self.tree.accept(&code, way)).unwrap().id;
-        self.ok("share", json!({ "ref": "/Work", "user": user, "level": "read" }));
+        self.ok(
+            "share",
+            json!({ "ref": "/Work", "user": user, "level": "read" }),
+        );
         user
     }
 
@@ -187,7 +193,13 @@ impl Server for Line {
     fn open(&self, read: Read) -> Result<(Contents, Bytes)> {
         let who = self.who()?;
         let (contents, from) = self.run.block_on(self.nears.open(&who, read))?;
-        Ok((contents, Box::new(Slow { from, of: self.is.clone() })))
+        Ok((
+            contents,
+            Box::new(Slow {
+                from,
+                of: self.is.clone(),
+            }),
+        ))
     }
     fn watch(&self, watch: Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         let who = self.who()?;
@@ -280,7 +292,9 @@ impl Computer {
     /// Keeps `/Work` in step from now on.
     pub fn follow(&self) {
         let to = "/Work".parse().unwrap();
-        let done = self.device.connect(&to, &self.folder, nbk_sync::Connect::Existing);
+        let done = self
+            .device
+            .connect(&to, &self.folder, nbk_sync::Connect::Existing);
         done.unwrap();
     }
 
@@ -336,12 +350,16 @@ pub fn film(long: usize) -> Vec<u8> {
 
 /// Whether some bytes of a film are anywhere in a folder.
 pub fn is_in(folder: &Path, some: &[u8]) -> bool {
-    std::fs::read_dir(folder).into_iter().flatten().flatten().any(|entry| {
-        let path = entry.path();
-        match path.is_dir() {
-            true => is_in(&path, some),
-            false => std::fs::read(&path)
-                .is_ok_and(|all| all.windows(some.len()).any(|at| at == some)),
-        }
-    })
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            let path = entry.path();
+            match path.is_dir() {
+                true => is_in(&path, some),
+                false => std::fs::read(&path)
+                    .is_ok_and(|all| all.windows(some.len()).any(|at| at == some)),
+            }
+        })
 }

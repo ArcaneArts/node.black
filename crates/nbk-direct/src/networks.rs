@@ -20,7 +20,10 @@ impl Place {
         let network = |ip| match ip {
             IpAddr::V4(ip) => {
                 let rest = u32::from(32 - self.bits.min(32));
-                Some((false, u128::from(ip.to_bits().checked_shr(rest).unwrap_or(0))))
+                Some((
+                    false,
+                    u128::from(ip.to_bits().checked_shr(rest).unwrap_or(0)),
+                ))
             }
             IpAddr::V6(ip) => {
                 let rest = u32::from(128 - self.bits.min(128));

@@ -198,7 +198,11 @@ mod tests {
         for long in [1, piece, piece + 1, 3 * piece] {
             let (lists, film) = (Lists::default(), film(long));
             assert!(lists.is_missing("x"));
-            lists.begin("x", long as u64, Box::new(std::io::Cursor::new(film.clone())));
+            lists.begin(
+                "x",
+                long as u64,
+                Box::new(std::io::Cursor::new(film.clone())),
+            );
             assert!(!lists.is_missing("x"));
             let hashes = all(&lists, "x").await.unwrap();
             let wanted = film.chunks(piece);
