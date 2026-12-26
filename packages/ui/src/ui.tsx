@@ -6,6 +6,7 @@ import { type Host, HostProvider } from './host.tsx';
 import { MenuHost } from './menu.tsx';
 import { SignHost } from './sign.tsx';
 import { held } from './store.ts';
+import { QuickHost } from './quick.tsx';
 import { NoticeHost } from './tell.tsx';
 import { wear } from './wear.ts';
 
@@ -37,6 +38,7 @@ export function Ui({ host, colors = PLAIN, onWear, children }: {
   return (
     <HostProvider host={host}>
       {children}
+      <QuickHost />
       <DialogHost />
       <MenuHost />
       <SignHost />

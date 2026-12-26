@@ -6,6 +6,7 @@ import { Act, ActRow, acts, count, Find, Found, type FoundLine, Go, List, Loadin
 import { ArrowRight, FolderOpen, Globe, Link2, Search } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOfflineStrip } from '../node-screen.tsx';
+import { quickNode } from '../quick/node-quick.tsx';
 import { go, replace, toRef, toSearch, useRoute } from '../route.ts';
 import { useAddress, useGo, useHome, useKinds, useLinks, useMe } from '../setup.tsx';
 import { chooseIn } from '../tree/tree.tsx';
@@ -121,7 +122,7 @@ export function SearchPage() {
         ) : (
           <>
             <Found
-              label="Results" lines={lines} acts={[doing.open, doing.folder, '-', doing.copy]} chosen={left?.address === here ? left.id : null}
+              label="Results" quick={({ hit }: Line) => quickNode(hit.entry)} lines={lines} acts={[doing.open, doing.folder, '-', doing.copy]} chosen={left?.address === here ? left.id : null}
               onOpen={(one: Line) => { left = { address: here, id: one.id }; }}
               {...(data?.next && input && { onEnd: () => client.more('search', input) })}
             />

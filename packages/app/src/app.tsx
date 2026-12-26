@@ -20,10 +20,11 @@ import type { Auth } from './sign-in/auth.ts';
 import { withProof } from './sign-in/prove.tsx';
 import { Notices, showQuiet } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { back, below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { back, below, go, over, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { browserSheet, load, SetupProvider, type ShareTo, type Tells, useAddress, useDevice, useGo, useHome, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard } from './embed/embed.tsx';
+import { quickNode } from './quick/node-quick.tsx';
 import { textHosts } from './text.tsx';
 import { Trash } from './trash.tsx';
 import { sendAllWaiting } from './text/together.ts';
@@ -116,7 +117,7 @@ function Hosted({ onWear, now, timeZone, hour12, ...around }: Around & { onWear:
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
-    return { go: goTo, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
+    return { go: goTo, over, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words, goTo, only, home]);
   const { ready, ...colors } = useOwnColors(onWear);
   return <Ui host={host} {...colors}>{ready ? <Whole {...around} /> : <Loading />}</Ui>;
@@ -411,7 +412,7 @@ function Shared() {
     <Screen title="Shared with me" strip={useOfflineStrip()}>
       {loading ? <Loading /> : items.length === 0
         ? <Nothing title="Nothing yet">What people share with you shows up here, unless it is in a folder you can open already.</Nothing>
-        : <List label="Shared with me" few={40} rows={items.map((one) => ({ ...leadOf(one), id: one.ref, name: one.name, note: called(one), to: address(one) }))} />}
+        : <List label="Shared with me" few={40} quick={({ id }) => quickNode(items.find((one) => one.ref === id))} rows={items.map((one) => ({ ...leadOf(one), id: one.ref, name: one.name, note: called(one), to: address(one) }))} />}
     </Screen>
   );
 }

@@ -4,12 +4,13 @@ import './browse.css';
 import { type Acts, isOffered, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { byFinger } from './finger.ts';
-import { showLine, useLines, useWidthOf } from './lines.ts';
+import { scrollerOf, showLine, useLines, useWidthOf } from './lines.ts';
 import { bare, Count, Faces, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
 import { useEntrance } from './travel.ts';
+import { type Pressed, useQuick, withLook } from './quick.tsx';
 import type { At, Live, Sync } from './types.ts';
 import { PHONE, useMedia, useWidth } from './width.ts';
 
@@ -93,6 +94,9 @@ export interface BrowseProps<T> {
   swipe?: { left?: string; right?: string };
   /** Called when the end comes near, to bring more. */
   onEnd?: () => void;
+  /** What Space shows of the chosen one: a `QuickLook`. It is in the menu as well, and
+   * while it is open the arrow keys go on in here. */
+  quick?: ((one: T) => ReactNode) | undefined;
 }
 
 type Line<T> = { head: string } | { one: T; thing: Thing; level: number; place: number; of: number };
@@ -104,14 +108,14 @@ const [HEAD, FIRST] = [44, 30];
 /** Many things, as a list, a tree or pictures. Only what is in view is drawn,
  * so 50,000 cost the same as fifty. */
 export function Browse<T>(props: BrowseProps<T>) {
-  const { label, things, draw, columns = [], as = 'rows', acts = [], many, onOpen, chosen = null, onChoose, looks = false, inside, open, onOpenInside, sort, onSort, group, onEnd } = props;
+  const { label, things, draw, columns = [], as = 'rows', acts: own = [], many, onOpen, chosen = null, onChoose, looks = false, inside, open, onOpenInside, sort, onSort, group, onEnd, quick } = props;
   const phone = useMedia(PHONE);
   const roomy = useWidth() === 'desktop';
   const pictures = as === 'pictures';
   const box = useRef<HTMLDivElement>(null);
   const width = useWidthOf(box, as);
-  const [own, setOwn] = useState<string | null>(null);
-  const at = onChoose ? chosen : (own ?? chosen);
+  const [went, setOwn] = useState<string | null>(null);
+  const at = onChoose ? chosen : (went ?? chosen);
   // What is open is shown beside the list. Keys go through the list without
   // opening everything on the way, and a menu leaves the open one marked.
   const beside = chosen !== null && !onChoose;
@@ -161,7 +165,7 @@ export function Browse<T>(props: BrowseProps<T>) {
 
   const kept = two ? [] : fitting(columns, width, lines.some((one) => 'thing' in one && one.thing.sync !== undefined));
   const hasSync = lines.some((one) => 'thing' in one && one.thing.sync !== undefined);
-  const hasMenu = acts.length > 0;
+  const hasMenu = own.length > 0;
   const long = kept.some((one) => one.size === 'long');
   const grid = [
     `minmax(0, ${long && width <= 800 ? 1.5 : 1}fr)`,
@@ -185,6 +189,36 @@ export function Browse<T>(props: BrowseProps<T>) {
     showLine(box.current, topOf(i), height);
     return i;
   };
+  // Space looks at the chosen one, or goes through several that were chosen.
+  const now = index >= 0 ? lines[index] : undefined;
+  const several = marked.size > 1 && at !== null && marked.has(at) ? lines.flatMap((one, i) => ('thing' in one && marked.has(one.thing.id) ? [i] : [])) : null;
+  const among = several?.indexOf(index) ?? -1;
+  const stepBy = (by: 1 | -1) => {
+    if (!several) {
+      const to = goTo(index + by, by);
+      if (to !== undefined) anchor.current = to;
+      if (marked.size > 0) setMarked(new Set());
+      return;
+    }
+    const to = several[among + by];
+    if (to !== undefined) goTo(to);
+  };
+  const quickly = useQuick({
+    id: at, shown: quick && now && 'thing' in now ? quick(now.one) : null, step: stepBy,
+    before: several ? among > 0 : index > ('head' in (lines[0] ?? {}) ? 1 : 0), after: several ? among < several.length - 1 : index < lines.length - 1,
+    ...(several && { among: { at: among, of: several.length } }),
+    keys: (e) => {
+      if (!several) pressKey(e);
+      else stepBy(e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1);
+    },
+    spot: () => spotOf(box.current, at),
+    back: () => box.current?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true }),
+  });
+  const acts = quick ? withLook(own, (one) => {
+    const { id } = draw(one);
+    if (id !== at) choose(one, id);
+    quickly.look();
+  }) : own;
   const ready = pictures ? width > 0 : true;
   useEffect(() => {
     if (ready && index >= 0) showLine(box.current, topOf(index), height);
@@ -228,8 +262,8 @@ export function Browse<T>(props: BrowseProps<T>) {
     return true;
   };
 
-  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
+  /** True if it did something. */
+  const pressKey = (e: Pressed & { repeat?: boolean }): boolean => {
     const line = index >= 0 ? lines[index] : undefined;
     const one = line && 'thing' in line ? line : undefined;
     const page = Math.max(1, Math.floor((box.current?.closest('[data-scroll]')?.clientHeight ?? 400) / height) - 2) * across;
@@ -257,6 +291,14 @@ export function Browse<T>(props: BrowseProps<T>) {
     else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && one) {
       const spot = box.current?.querySelector(`[data-id="${CSS.escape(one.thing.id)}"]`)?.getBoundingClientRect();
       menuAt(one, { x: (spot?.left ?? 200) + 40, y: Math.min(spot?.bottom ?? 200, (spot?.top ?? 200) + 40) });
+    } else if (e.key === ' ' && quick && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      // In the middle of a name it is a letter.
+      const text = performance.now() - typed.current.at < 800 ? `${typed.current.text} ` : ' ';
+      const hit = text === ' ' ? -1 : lines.findIndex((all) => 'thing' in all && all.thing.name.toLowerCase().startsWith(text));
+      if (hit >= 0) {
+        typed.current = { text, at: performance.now() };
+        goTo(hit);
+      } else if (one && !e.repeat) quickly.look();
     } else if (one && (many && marked.size > 1 ? pressIn(e, many, pickedNow(one.thing.id)) : pressIn(e, acts, one.one))) {
       setMarked(new Set());
     } else if (e.key.length === 1 && e.key !== '/' && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -264,11 +306,15 @@ export function Browse<T>(props: BrowseProps<T>) {
       const before = now - typed.current.at < 800 ? typed.current.text : '';
       // A letter that does something on this screen does that, wherever the focus
       // is. In the middle of a name it is a letter.
-      if (before === '' && isOffered(e)) return;
+      if (before === '' && isOffered(e)) return false;
       typed.current = { text: before + e.key.toLowerCase(), at: now };
       const hit = lines.findIndex((all) => 'thing' in all && all.thing.name.toLowerCase().startsWith(typed.current.text));
       if (hit >= 0) goTo(hit);
-    } else return;
+    } else return false;
+    return true;
+  };
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || !pressKey(e)) return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -310,7 +356,7 @@ export function Browse<T>(props: BrowseProps<T>) {
       aria-activedescendant={activeId}
       tabIndex={0}
       onKeyDown={keys}
-      onBlur={() => beside && setOwn(null)}
+      onBlur={() => beside && !quickly.isOpen() && setOwn(null)}
       onFocus={(e) => e.target === e.currentTarget && index === -1 && e.currentTarget.matches(':focus-visible') && goTo(0)}
     >
       {!two && columns.length > 0 && (
@@ -335,6 +381,13 @@ export function Browse<T>(props: BrowseProps<T>) {
       </div>
     </div>
   );
+}
+
+/** Where a row is, if all of it is in sight. */
+function spotOf(box: HTMLElement | null, id: string | null): DOMRect | null {
+  const row = id === null ? null : box?.querySelector(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+  const outer = scrollerOf(box)?.getBoundingClientRect();
+  return row && (!outer || (row.bottom > outer.top && row.top < outer.bottom)) ? row : null;
 }
 
 /** The columns there is room for, in their own order. */

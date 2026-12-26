@@ -3,12 +3,13 @@
 import { ArrowDown, Check, ChevronDown, CornerDownRight, Download, Pin, SmilePlus } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import './talk.css';
-import { type Action, type Acts, Act, ActMenu, ActRow, readyAll, under } from './acts.tsx';
+import { type Action, type Acts, Act, ActMenu, readyAll, under } from './acts.tsx';
 import { Compose, type ComposeHandle } from './compose.tsx';
-import { Dialog, show } from './dialog.tsx';
 import { keyOf, useHost, useLink, useWho, useWords } from './host.tsx';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
+import { Picture } from './picture.tsx';
+import { QuickLook, QuickPage, useQuickRows } from './quick.tsx';
 import { pickSign } from './sign.tsx';
 import { SaidText } from './text.tsx';
 import type { Live, Who } from './types.ts';
@@ -319,26 +320,35 @@ export interface Shot {
 
 /** Pictures that came with a message, side by side. Their place is kept free
  * while they load, so nothing around them moves. */
-export function Shots({ label, all }: { label: string; all: readonly Shot[] }) {
+export function Shots({ label, all, quick = large }: {
+  label: string;
+  all: readonly Shot[];
+  /** What Space shows of one, and a press where it leads nowhere: a `QuickLook`. Left
+   * out, the picture. */
+  quick?: (one: Shot) => ReactNode;
+}) {
   const link = useLink();
+  const box = useRef<HTMLDivElement>(null);
+  const looking = useQuickRows(box, all, quick, PLACE);
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   return (
-    <div className="nb-shots" role="group" aria-label={label}>
+    <div ref={box} className="nb-shots" role="group" aria-label={label} onKeyDown={(e) => { if (looking.onKey(e)) { e.preventDefault(); e.stopPropagation(); } }}>
       {all.map((one) => {
         const inner = broken.has(one.id) ? <span>{one.name}</span> : <img src={one.source} alt={one.name} loading="lazy" draggable={false} onError={() => setBroken((now) => new Set(now).add(one.id))} />;
         const shape = { aspectRatio: String(Math.min(2.4, Math.max(0.6, (one.width ?? 4) / (one.height ?? 3)))) };
-        return one.to ? <a key={one.id} className="nb-shot" style={shape} title={one.name} {...link(one.to)}>{inner}</a>
-          : <button key={one.id} type="button" className="nb-shot" style={shape} title={one.name} onClick={() => openShot(one)}>{inner}</button>;
+        return one.to ? <a key={one.id} data-shot={one.id} className="nb-shot" style={shape} title={one.name} {...link(one.to)}>{inner}</a>
+          : <button key={one.id} type="button" data-shot={one.id} className="nb-shot" style={shape} title={one.name} onClick={() => looking.look(one)}>{inner}</button>;
       })}
     </div>
   );
 }
 
-const openShot = ({ name, source, onSave }: Shot) => show((close) => (
-  <Dialog title={name} wide onClose={close} foot={onSave && <ActRow><Act do={{ label: 'Download', icon: Download, does: onSave }} /></ActRow>}>
-    <img className="nb-shot-large" src={source} alt={name} />
-  </Dialog>
-));
+const PLACE = ['data-shot', '.nb-shot'] as const;
+const large = (one: Shot) => (
+  <QuickLook name={one.name} note="Picture" lead={{ picture: one.source }} on={one} does={one.onSave && <Act do={{ label: 'Download', icon: Download, does: one.onSave }} />}>
+    <QuickPage key={one.id} room="full"><Picture src={one.source} name={one.name} /></QuickPage>
+  </QuickLook>
+);
 
 function Letter<M extends Message>({ message, acts, quick, open, onOpen, fixed }: { message: M; acts: Acts<M>; quick: readonly Action<M>[]; open: boolean; onOpen: () => void; fixed: boolean }) {
   const { moment } = useWords();
