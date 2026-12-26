@@ -473,6 +473,23 @@ async fn a_job_that_waits_ends_with_the_way_in() {
     computer.take().await.end(0).await;
 }
 
+/// Such as a push with a key that is only for the repository. Whoever made it can
+/// use the computer, and has to hear that the key cannot.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_that_cannot_reach_a_computer_says_so() {
+    let stage = Stage::new().await;
+    let mut computer = stage.computer("/", "tower", hello(8)).await;
+    let only = json!({ "name": "git", "kind": "key", "level": "write", "only": ["/work"] });
+    let key = stage.ok(&stage.dana, "connect", only).await["key"].clone();
+    let script = stage.dials.tree().enter(key.as_str().unwrap(), None).await;
+    let job = stage.start(&script.unwrap(), json!({ "run": "x" })).await;
+    assert!(computer.is_idle().await);
+    let why = "no computer is there that the key or AI which started this may use";
+    assert_eq!(stage.job(&job).await["why"], why);
+    stage.start(&stage.dana, json!({ "run": "x" })).await;
+    computer.take().await.end(0).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn somebodys_own_computer_only_takes_what_is_meant_for_it() {
     let stage = Stage::new().await;

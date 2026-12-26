@@ -33,7 +33,7 @@ export default function Repository({ node, at, title, back }: KindScreen & Aroun
   if (at.kind === 'record' && at.type === 'pull') return <PullPage node={node} id={at.id} />;
   if (at.kind === 'record' && at.type === 'run') return <RunPage key={at.id} node={node} id={at.id} />;
   if (!branches) return <NodeScreen node={node} at={at} {...around}>{error ? <Nothing title="This repository cannot be read">{error.message}</Nothing> : <Loading />}</NodeScreen>;
-  if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet">Push to it, and the files show up here.</Nothing></NodeScreen>;
+  if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet" act={{ label: 'Show the address', icon: Terminal, does: () => show((close) => <Clone node={node} onClose={close} />) }}>Push to it, and the files show up here.</Nothing></NodeScreen>;
   const asked = at.kind === 'path' ? at.path : (places.at ?? main);
   const place = placeOf(asked, branches);
   if (!place) return <NodeScreen node={node} {...around}><Nothing title={`There is no branch called ${asked}`} act={{ label: 'Show the branches', does: () => places.open({ name: main, path: '' }, 'branches') }}>It may have been merged and removed.</Nothing></NodeScreen>;
