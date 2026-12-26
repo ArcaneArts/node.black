@@ -30,7 +30,13 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
 }
 
 async fn start(demo: &mut Demo) -> Tree {
-    demo.open_disk().await.unwrap();
+    // It comes back on the port it had, and another test may be using that one.
+    let mut tried = 0;
+    while let Err(e) = demo.open_disk().await {
+        tried += 1;
+        assert!(tried < 200, "{e}");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
     let clock = demo.clock().clone();
     let filled = demo.fill(|store| grow(store, &clock), str::to_owned).await;
     filled.unwrap_or_else(|e| panic!("{e}"));
