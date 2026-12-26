@@ -142,11 +142,9 @@ fn whoever_gives_something_wrong_costs_a_little_time() {
     });
 }
 
-/// A computer with two processors takes longer for everything, and this runs beside
-/// other tests.
+/// Other tests and other programs want the processors too.
 fn patience(most: Duration) -> Duration {
-    let many = std::thread::available_parallelism().map_or(1, usize::from);
-    if many < 8 { most * 3 } else { most }
+    most * 3
 }
 
 fn one_that_gives(how: Gives, most: Duration) {

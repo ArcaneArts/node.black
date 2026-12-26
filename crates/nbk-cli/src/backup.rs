@@ -393,15 +393,16 @@ fn make_now(folder: &Path, keeper: &Keeper) -> Result<()> {
     }
 }
 
-/// Waits until the server has tried every place since then.
+/// Waits until the server has tried every place, and began after that moment. One
+/// that was going on already may lack what changed just before.
 fn wait_for(keeper: &Keeper, since: i64) -> Result<()> {
     let began = Instant::now();
     loop {
         std::thread::sleep(Duration::from_millis(200));
         let status = keeper.status().map_err(wrong)?;
         let places = keeper.wishes().map_err(wrong)?.places;
-        let tried = |path: &PathBuf| status.get(path).and_then(|status| status.tried);
-        if places.iter().all(|place| tried(&place.path) >= Some(since)) {
+        let last = |path: &PathBuf| status.get(path).and_then(|status| status.began);
+        if places.iter().all(|place| last(&place.path) >= Some(since)) {
             return Ok(());
         }
         if began.elapsed() > Duration::from_secs(60) && began.elapsed().subsec_millis() < 200 {
