@@ -240,7 +240,14 @@ impl Visit {
                 Says::status(number, why(written))
             }
             7 => about(disk.get(&all.path())),
-            17 => about(disk.follow(&all.path())),
+            17 => {
+                let path = all.path();
+                // One that leads to itself is no answer at all.
+                match disk.mode(&path) > 0o7777 && disk.leads_to(&path) == path {
+                    true => Says::status(number, 4),
+                    false => about(disk.follow(&path)),
+                }
+            }
             9 => {
                 let (path, has, mode) = (all.path(), all.number(), all.number());
                 assert_eq!(has, 4, "only the mode is ever changed");
@@ -254,6 +261,20 @@ impl Visit {
                 let Some(Opened::Folder(names)) = self.open.get_mut(all.bytes()) else {
                     return Some(Says::status(number, 4));
                 };
+                if disk.endless {
+                    disk.listed += 100;
+                    let from = disk.listed;
+                    let says = Says::new(104, number).number(100);
+                    let file = Thing {
+                        bytes: Some(vec![]),
+                        written: 1,
+                        mode: 0o644,
+                    };
+                    return Some((from..from + 100).fold(says, |says, n| {
+                        let name = format!("{n} {}", "x".repeat(200));
+                        says.text(name.as_bytes()).text(b"-").attrs(&file)
+                    }));
+                }
                 if names.is_empty() {
                     return Some(Says::status(number, 1));
                 }

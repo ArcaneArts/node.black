@@ -2743,6 +2743,22 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "undo": "automatic",
@@ -2881,6 +2897,14 @@
               "worked_out": false
             },
             {
+              "id": "seen_into",
+              "name": "The commit you saw on the other branch",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "message",
               "name": "Message",
               "holds": "text",
@@ -2909,6 +2933,22 @@
           "on": "pull",
           "below": false,
           "input": [
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen_into",
+              "name": "The commit you saw on the other branch",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
             {
               "id": "solved",
               "name": "Answers to conflicts",

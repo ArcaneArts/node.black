@@ -506,6 +506,7 @@ fn pulls() -> Vec<ActionDef> {
     let solved = || any("solved", "Answers to conflicts");
     let how = || one_of("how", "How", &WAYS);
     let seen = || text("seen", "The commit you saw");
+    let seen_into = || text("seen_into", "The commit you saw on the other branch");
     vec![
         ActionDef::new("open_pull", "New pull request")
             .now()
@@ -529,7 +530,17 @@ fn pulls() -> Vec<ActionDef> {
         ActionDef::new("close_pull", "Close").on(PULL),
         ActionDef::new("reopen_pull", "Open again").on(PULL).now(),
         look("pull_state", "Can it be merged", vec![how()]).on(PULL),
-        look("conflicts", "Conflicts", vec![how(), solved()]).on(PULL),
+        look(
+            "conflicts",
+            "Conflicts",
+            vec![
+                how(),
+                solved(),
+                number("skip", "Skip"),
+                number("limit", "At most"),
+            ],
+        )
+        .on(PULL),
         look(
             "follow_lines",
             "Where these lines are now",
@@ -556,13 +567,13 @@ fn pulls() -> Vec<ActionDef> {
         change(
             "merge_pull",
             "Merge",
-            vec![how(), seen(), message(), solved()],
+            vec![how(), seen(), seen_into(), message(), solved()],
         )
         .on(PULL),
         change(
             "catch_up_pull",
             "Bring up to date",
-            vec![solved(), message()],
+            vec![seen(), seen_into(), solved(), message()],
         )
         .on(PULL),
         change(

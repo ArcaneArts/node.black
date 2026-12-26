@@ -1,5 +1,5 @@
-//! The code of the booking service: who wrote what, one pull request that was
-//! merged and two that are open.
+//! The code of the booking service: who wrote what, two pull requests that were
+//! merged, and three that are open. One of those is in conflict with `main`.
 
 use super::content;
 use crate::Size;
@@ -17,12 +17,13 @@ struct Code<'a> {
     branches: BTreeMap<&'static str, BTreeMap<&'static str, String>>,
 }
 
-/// One changed file: a whole new one, or a passage in an old one.
+/// One changed file: a whole new one, a passage in an old one, or one less.
 enum Change {
     New(&'static str, String),
     Edit(&'static str, &'static str, &'static str),
+    Gone(&'static str),
 }
-use Change::{Edit, New};
+use Change::{Edit, Gone, New};
 
 impl Code<'_> {
     fn call(&mut self, at: Time, who: &str, action: &str, on: Value, input: Value) -> &mut Script {
@@ -56,6 +57,11 @@ impl Code<'_> {
                     let now = files.get(path).expect("a file that was written");
                     assert_eq!(now.matches(from).count(), 1, "{path} has {from:?} once");
                     (path, now.replacen(from, to, 1))
+                }
+                Gone(path) => {
+                    files.remove(path).expect("a file that was written");
+                    sent.push(json!({ "path": path, "gone": true }));
+                    continue;
                 }
             };
             sent.push(json!({ "path": path, "text": text }));
@@ -171,6 +177,17 @@ pub fn write(s: &mut Script) {
             new("web/style.css", content!("code/web/style.css")),
         ],
     );
+    code.commit(
+        at(-25, 18, 30),
+        "lee",
+        "main",
+        "door",
+        "Write down what hangs on the door",
+        vec![new(
+            "docs/door.md",
+            "# On the door\n\nBoats go out from nine to six.\n\nNo booking, no boat. The booking is on your phone, or in your letter.\n",
+        )],
+    );
     let weather = content!("code/src/weather.rs");
     let without_tests = weather.split("\n#[cfg(test)]").next().unwrap_or_default();
     let trusting = without_tests.replace(
@@ -264,6 +281,30 @@ pub fn write(s: &mut Script) {
     let merged = code.branches["late-name"].clone();
     code.branches.insert("main", merged);
 
+    // What Lee wrote in the evening, and what Sam changed since: the same line,
+    // the same end of a file, and a file that is gone.
+    let too_strong = "If the wind is too strong, you hear from us at seven.";
+    let start = "The settings are in `settings.toml` and are read again every minute.\n";
+    code.branch(at(-4, 20, 15), "lee", "word-of-jo");
+    code.commit(at(-4, 20, 40), "lee", "word-of-jo", "jo", "Say it the way Jo says it", vec![
+        Edit("src/letters.rs", too_strong, "Jo looks at the water at seven. If it is a no, you get a letter."),
+        Edit("README.md", start, "The settings are in `settings.toml` and are read again every minute.\n\nAsk Jo about the boats, and Lee about the letters.\n"),
+        Edit("docs/door.md", "No booking, no boat.", "Jo says: no booking, no boat."),
+    ]);
+    code.pull(
+        at(-4, 20, 44),
+        "lee",
+        "word-of-jo",
+        "Say it the way Jo says it",
+        "Nobody on the pier says \"too strong\". They say what Jo says.",
+        json!({ "reviewers": ["{{user sam}}"] }),
+    );
+    code.commit(at(-3, 9, 30), "sam", "main", "shorter", "Say who decides about the wind, and take the paper off the door", vec![
+        Edit("src/letters.rs", too_strong, "At seven we decide about the wind, and write to you if it is too strong."),
+        Edit("README.md", start, "The settings are in `settings.toml` and are read again every minute.\n\nQuestions go to the chat of the booking folder.\n"),
+        Gone("docs/door.md"),
+    ]);
+
     let rule = json!({
         "branches": "main", "keep_history": true, "keep": true, "through_pull": true,
         "approvals": 1, "checks": ["tests"],
@@ -293,7 +334,7 @@ pub fn write(s: &mut Script) {
     code.branch(ago(56), "claude", "low-tide");
     code.commit(ago(52), "claude", "low-tide", "tide", "Say in the evening letter when the tide is low", vec![
         Edit("src/letters.rs", "pub fn tomorrow(name: &str, when: &str) -> String {", "pub fn tomorrow(name: &str, when: &str, low_tide: &str) -> String {"),
-        Edit("src/letters.rs", "If the wind is too strong, you hear from us at seven.\\n\\n\\\n", "If the wind is too strong, you hear from us at seven.\\n\\n\\\n         The tide is lowest at {low_tide}. Boots are a good idea.\\n\\n\\\n"),
+        Edit("src/letters.rs", "At seven we decide about the wind, and write to you if it is too strong.\\n\\n\\\n", "At seven we decide about the wind, and write to you if it is too strong.\\n\\n\\\n         The tide is lowest at {low_tide}. Boots are a good idea.\\n\\n\\\n"),
     ]);
     code.pull(ago(50), "claude", "low-tide", "Say in the evening letter when the tide is low",
         "Asked for in the chat of the booking folder. The times come from the table Jo keeps.\n\nOpen: the test for the letters fails, because I do not know yet what to write on a day with two low tides. Jo, which one do people need?",

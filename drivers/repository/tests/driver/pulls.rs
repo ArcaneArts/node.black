@@ -201,6 +201,7 @@ async fn merged_by_hand_and_branches_that_go_away() {
         by: &lee,
         message: "by hand",
         solved: &[],
+        turned: false,
         why: "push",
     };
     git.merge(&merge).unwrap();
@@ -599,4 +600,107 @@ async fn an_approval_is_for_one_branch() {
         .await
         .unwrap();
     on(&rig, id, "merge_pull", json!({})).await.unwrap();
+}
+
+/// Somebody chooses for a while, and others push. What they said is about the
+/// commits they looked at, and about nothing else.
+#[tokio::test]
+async fn answers_are_about_the_commits_somebody_looked_at() {
+    let solved = json!([{ "files": [{ "path": "README.md", "text": "# both\n" }] }]);
+    for pushed_to in ["side", "main"] {
+        let (rig, id) = fighting().await;
+        let found = on(&rig, &id, "conflicts", json!({ "how": "merge" })).await;
+        let found = found.unwrap();
+        let answer = json!({
+            "solved": solved, "seen": found["head"], "seen_into": found["into"],
+        });
+        // The same file, on either branch.
+        commit(&rig, pushed_to, "README.md", "# newer, from Lee\n").await;
+        for way in ["catch_up_pull", "merge_pull"] {
+            let late = on(&rig, &id, way, answer.clone()).await;
+            assert!(
+                matches!(late, Err(Error::Conflict { .. })),
+                "{way}: {late:?}"
+            );
+        }
+        let at = format!("{pushed_to}:README.md");
+        assert_eq!(text_of(&rig, &at).await, "# newer, from Lee");
+
+        let found = on(&rig, &id, "conflicts", json!({ "how": "merge" })).await;
+        let found = found.unwrap();
+        let answer = json!({
+            "solved": solved, "seen": found["head"], "seen_into": found["into"],
+        });
+        on(&rig, &id, "catch_up_pull", answer).await.unwrap();
+        assert_eq!(text_of(&rig, "side:README.md").await, "# both");
+        in_line(&rig).await;
+    }
+}
+
+/// `into` and `from` are the branches of the pull request, whichever way it is
+/// brought together.
+#[tokio::test]
+async fn a_side_is_named_after_its_branch() {
+    for (way, branch) in [("merge_pull", "main"), ("catch_up_pull", "side")] {
+        for (side, text) in [
+            ("into", "# ours"),
+            ("from", "# theirs"),
+            ("both", "# ours\n# theirs"),
+        ] {
+            for solved in [
+                json!([{ "files": [{ "path": "README.md", "take": side }] }]),
+                json!([{ "rest": side }]),
+            ] {
+                let (rig, id) = fighting().await;
+                let input = json!({ "solved": solved });
+                let left = on(&rig, &id, "conflicts", input.clone()).await.unwrap();
+                assert_eq!(
+                    (&left["conflicts"], &left["total"]),
+                    (&Value::Null, &json!(0))
+                );
+                on(&rig, &id, way, input).await.unwrap();
+                let now = text_of(&rig, &format!("{branch}:README.md")).await;
+                assert_eq!(now, text, "{way} {side} {solved}");
+            }
+        }
+    }
+    let (rig, id) = fighting().await;
+    for wrong in [
+        json!([{ "rest": "ours" }]),
+        json!([{ "files": [{ "path": "README.md", "take": 1 }] }]),
+    ] {
+        let refused = on(&rig, &id, "catch_up_pull", json!({ "solved": wrong })).await;
+        assert!(
+            matches!(refused, Err(Error::BadInput { .. })),
+            "{refused:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn conflicts_come_in_pages() {
+    let (rig, id) = fighting().await;
+    for (branch, text) in [("side", "theirs"), ("main", "ours")] {
+        for name in ["a", "b", "c"] {
+            commit(&rig, branch, name, text).await;
+        }
+    }
+    let page = async |skip: u64, limit: u64| {
+        let input = json!({ "skip": skip, "limit": limit });
+        let found = on(&rig, &id, "conflicts", input).await.unwrap();
+        let files = found["conflicts"]["files"].as_array().unwrap().clone();
+        assert!(
+            files.iter().all(|file| file["parts"].is_array()),
+            "{files:?}"
+        );
+        let names: Vec<_> = files.iter().map(|file| file["paths"][0].clone()).collect();
+        (json!(names), found["total"].clone(), found["more"].clone())
+    };
+    let (first, total, more) = page(0, 3).await;
+    assert_eq!(
+        (first, total, more),
+        (json!(["README.md", "a", "b"]), json!(4), json!(true))
+    );
+    let (last, total, more) = page(3, 3).await;
+    assert_eq!((last, total, more), (json!(["c"]), json!(4), json!(false)));
 }

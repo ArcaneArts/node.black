@@ -17,7 +17,7 @@ import { type Place, pathOf } from './data.ts';
 
 export type Side = 'files' | 'history' | 'branches' | 'pulls' | 'runs' | 'search';
 /** The sides of one pull request. */
-export type PullSide = 'talk' | 'changes' | 'commits';
+export type PullSide = 'talk' | 'changes' | 'commits' | 'conflicts';
 type Spot = Pick<Place, 'name' | 'path'>;
 
 export interface Places {
@@ -64,7 +64,7 @@ export function usePlaces(node: Entry): Places {
     };
     return {
       side: show === 'history' || show === 'branches' || show === 'pulls' || show === 'runs' || show === 'search' ? show : 'files',
-      pullSide: show === 'changes' || show === 'commits' ? show : 'talk',
+      pullSide: show === 'changes' || show === 'commits' || show === 'conflicts' ? show : 'talk',
       at: query.get('at'),
       commit: commit && /^[0-9a-f]{7,40}$/.test(commit) ? commit : null,
       line: query.get('line'),

@@ -3,9 +3,10 @@
 
 /* A board has the margin of the page, and a grid goes from edge to edge. */
 [data-room='full'] .tb-bar { padding-inline: var(--edge); }
-.tb-views { display: flex; align-items: flex-start; gap: 6px; }
+.tb-views { display: flex; align-items: center; gap: 6px; }
 .tb-views > .nb-tabs { min-width: 0; }
-.tb-views > .nb-act { flex: none; margin-top: -4px; }
+/* As far from what is below as the names beside it, and level with them. */
+.tb-views > .nb-act { flex: none; margin-bottom: 22px; }
 .tb-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; font-size: 13px; }
 .tb-filters > span, .tb-filters > button { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 26px; line-height: 26px; border-radius: 8px; background: var(--fill-1); }
 .tb-filters em { padding: 0 9px; font-style: normal; color: var(--muted); }
@@ -95,6 +96,10 @@
 .tb-marks { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
 .tb-marks > button { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 
+.tb-few { display: grid; align-content: start; gap: 3px; height: 100%; padding: 12px; font-size: 12px; text-align: left; }
+.tb-few > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-few span { margin-right: 6px; color: var(--muted); }
+.tb-form-top { padding-bottom: 26px; }
 .tb-one { display: grid; gap: 4px; padding-bottom: 12px; }
 .tb-fact { display: grid; grid-template-columns: minmax(84px, 32%) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; }
 .tb-fact[data-whole] { grid-template-columns: minmax(0, 1fr); }
@@ -132,25 +137,30 @@
 .tb-list .tb-add .tb-quick { padding-left: calc(var(--edge) + 1px); }
 .tb-list .tb-add > * { width: 100%; max-width: 860px; }
 
-.tb-month { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr); padding: 0 20px 16px var(--edge); }
-.tb-month > header { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; }
+/* The same month as in the Calendar app: people go from one to the other all
+ * the time. */
+.tb-month { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.tb-month > header { display: flex; align-items: center; gap: 6px; padding: 0 20px 6px var(--edge); }
 .tb-month > header > h2 { flex: 1; font-size: 17px; }
-.tb-weekdays, .tb-weeks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.tb-weekdays { padding: 0 8px 6px; color: var(--muted); font-size: 12px; }
+.tb-weekdays, .tb-weeks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.tb-weekdays { height: 34px; align-items: center; color: var(--muted); font-size: 12px; }
+.tb-weekdays > span { padding: 0 10px; }
 .tb-weeks { grid-auto-rows: minmax(0, 1fr); }
-.tb-day { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; padding: 5px; border-radius: 10px; background: var(--fill-1); overflow: hidden; }
-.tb-day[data-other] { background: none; }
-.tb-day > span { align-self: flex-start; min-width: 22px; padding: 0 4px; line-height: 20px; border-radius: 7px; font-size: 12px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tb-day { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; padding: 5px 3px 3px; overflow: hidden; }
+.tb-day::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--fill-2); }
+.tb-day[data-weekend] { background: var(--fill-1); }
+.tb-day > span { align-self: flex-start; min-width: 24px; margin: 0 2px 1px; padding: 0 6px; line-height: 24px; border-radius: 12px; font-size: 13px; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+.tb-day[data-other] > span { color: var(--faint); }
 .tb-day[data-today] > span { background: var(--strong); color: var(--on-strong); font-weight: 600; }
-.tb-day > em { position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--muted); pointer-events: none; }
+.tb-day > em { position: absolute; inset: 0; background: var(--fill-2); pointer-events: none; }
 .tb-day-add { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--muted); opacity: 0; }
 .tb-day:hover .tb-day-add, .tb-day-add:focus-visible { opacity: 1; }
 .tb-chip { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--fill-2); font-size: 12px; text-align: left; touch-action: none; }
 .tb-chip > i, .tb-bar-of > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tint); }
 .tb-chip > small { flex: none; font-size: 11px; color: var(--muted); }
 .tb-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb-chip[data-from] { margin-left: -5px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.tb-chip[data-to] { margin-right: -5px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tb-chip[data-from] { margin-left: -3px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.tb-chip[data-to] { margin-right: -3px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .tb-chip[data-done] > span, .tb-time-row > button[data-done] { color: var(--muted); text-decoration: line-through; }
 .tb-chip[data-held], .tb-bar-of[data-held] { opacity: 0.55; }
 .tb-day-more { flex: none; padding: 0 7px; font-size: 12px; text-align: left; color: var(--muted); border-radius: 6px; }
@@ -174,9 +184,11 @@
 .tb-bar-of > b[data-side='start'] { left: 0; } .tb-bar-of > b[data-side='end'] { right: 0; }
 .tb-time-none { position: sticky; left: var(--edge); width: max-content; padding: 20px 0; color: var(--muted); }
 @media (max-width: 699px) {
-  .tb-month { padding: 0 8px 84px; }
-  .tb-month > header { padding-left: 10px; }
-  .tb-day { padding: 3px; border-radius: 8px; }
+  .tb-month { padding-bottom: 74px; }
+  .tb-weekdays > span { padding: 0; text-align: center; }
+  .tb-day { padding: 3px 1px 1px; }
+  .tb-chip[data-from] { margin-left: -1px; }
+  .tb-chip[data-to] { margin-right: -1px; }
   .tb-chip { height: 16px; padding: 0 4px; font-size: 10px; pointer-events: none; }
   .tb-chip > i, .tb-chip > small { display: none; }
   .tb-day-more { padding: 0 4px; font-size: 10px; }

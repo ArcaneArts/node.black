@@ -54,6 +54,28 @@ export interface Hidden {
 
 const HAS: readonly Has[] = ['password', 'totp', 'notes', 'value', 'passkey'];
 
+/** What stands for an entry that was encrypted with something else. */
+export const UNOPENED: Entry = { sort: 'note', title: 'An entry that does not open' };
+
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one) => typeof one === 'string') : []);
+/** Only the texts of these names. */
+const textsIn = (it: Readonly<Record<string, unknown>>, names: readonly string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => { const value = it[name]; return typeof value === 'string' ? [[name, value]] : []; }));
+
+/** What was in an encrypted entry, as something a page can show. Nobody checked it
+ * before: the server cannot, and whoever wrote it may have used any program. */
+export function seenOf(value: unknown): Seen {
+  const it = isObject(value) ? value : {};
+  const [sort, addresses, has] = [SORTS.find((one) => one === it.sort) ?? 'note', texts(it.addresses), HAS.filter((one) => texts(it.has).includes(one))];
+  const fields = Array.isArray(it.fields) ? it.fields.map((one: unknown) => { const field = isObject(one) ? one : {}; return { name: '', ...textsIn(field, ['name']), ...(field.hidden === true ? { hidden: true as const } : textsIn(field, ['value'])) }; }) : [];
+  return { sort, title: UNOPENED.title, ...textsIn(it, ['title', 'section', 'user', 'site']), has, ...(addresses.length > 0 && { addresses }), ...(fields.length > 0 && { fields }) };
+}
+export function hiddenOf(value: unknown): Hidden {
+  const it = isObject(value) ? value : {};
+  const { passkey, fields } = it;
+  return { ...textsIn(it, ['password', 'totp', 'notes', 'value']), ...(isObject(passkey) && { passkey }), ...(isObject(fields) && { fields: textsIn(fields, Object.keys(fields)) }) };
+}
+
 export function split(entry: Entry): { show: Seen; hide: Hidden } {
   const { sort, title, section, user, addresses, fields, passkey } = entry;
   const has = HAS.filter((name) => entry[name]);

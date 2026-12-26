@@ -44,7 +44,9 @@ fn child<'a, 'i>(node: Node<'a, 'i>, tag: &str) -> Option<Node<'a, 'i>> {
 /// One thing in an answer, with the whole way to it.
 struct Found {
     way: String,
-    there: There,
+    /// `None` if the server only says that it cannot tell, such as about something
+    /// that nobody may look at.
+    there: Option<There>,
     /// It has a mark for its contents, so a server can compare it.
     marked: bool,
 }
@@ -80,6 +82,19 @@ fn read(text: &str) -> Result<Vec<Found>> {
             .children()
             .filter(|n| n.has_tag_name(("DAV:", "propstat")));
         let Some(props) = stats.filter(fine).find_map(|n| child(n, "prop")) else {
+            let said = one
+                .descendants()
+                .filter(|n| n.has_tag_name(("DAV:", "status")));
+            let said: Vec<_> = said.filter_map(|n| n.text()).collect();
+            // It went while the list was made, or the answer says nothing at all.
+            let is_gone = said.iter().all(|s| s.contains("404") || s.contains("410"));
+            if !is_gone {
+                out.push(Found {
+                    way,
+                    there: None,
+                    marked: false,
+                });
+            }
             continue;
         };
         let said = |name: &str| child(props, name).and_then(|n| n.text()).map(str::trim);
@@ -95,14 +110,14 @@ fn read(text: &str) -> Result<Vec<Found>> {
             None => format!("{bytes} {}", said("getlastmodified").unwrap_or_default()),
         };
         out.push(Found {
-            there: There {
+            there: Some(There {
                 name,
                 file: (!is_folder).then(|| FileThere {
                     bytes,
                     changed: said("getlastmodified").and_then(web),
                     version,
                 }),
-            },
+            }),
             way,
             marked: mark.is_some(),
         });
@@ -179,18 +194,23 @@ impl Dav<'_> {
         }
     }
 
-    async fn one(&self, at: &str) -> Result<Option<Found>> {
-        Ok(self
-            .find(at, false, false)
-            .await?
-            .and_then(|all| all.into_iter().next()))
+    /// What is known about one thing, and whether the server can compare its mark.
+    async fn one(&self, at: &str) -> Result<Option<(There, bool)>> {
+        let found = self.find(at, false, false).await?;
+        match found.and_then(|all| all.into_iter().next()) {
+            None => Ok(None),
+            Some(found) => match found.there {
+                Some(there) => Ok(Some((there, found.marked))),
+                None => Err(http::refused(403)),
+            },
+        }
     }
 
     /// Whether a file still is what somebody has seen.
-    async fn still(&self, at: &str, version: &str) -> Result<Option<Found>> {
+    async fn still(&self, at: &str, version: &str) -> Result<Option<(There, bool)>> {
         let found = self.one(at).await?;
-        let is = |found: &Found| {
-            let file = found.there.file.as_ref();
+        let is = |(there, _): &(There, bool)| {
+            let file = there.file.as_ref();
             file.is_some_and(|file| file.version == version)
         };
         Ok(found.filter(is))
@@ -204,31 +224,35 @@ impl Speaks for Dav<'_> {
         let found = found.ok_or_else(|| Error::not_found("the folder"))?;
         let own = join(&self.place.folder, at);
         // The folder itself is in the list as well. It is the one with the shortest
-        // way, since a server may write the start of it in another way than we do.
-        let shortest = found
-            .iter()
-            .map(|one| one.way.len())
-            .min()
-            .unwrap_or_default();
+        // way, since a server may write the start of it in another way than we do. An
+        // answer about nothing, not even the folder, does not say that it is empty.
+        let shortest = found.iter().map(|one| one.way.len()).min();
+        let shortest = shortest.ok_or_else(silent)?;
         let is_own = |one: &Found| one.way == own || one.way.len() == shortest;
-        if found
-            .iter()
-            .any(|one| is_own(one) && one.there.file.is_some())
-        {
-            return Err(Error::not_found("the folder"));
+        if let Some(own) = found.iter().find(|one| is_own(one)) {
+            match &own.there {
+                None => return Err(http::refused(403)),
+                Some(there) if there.file.is_some() => {
+                    return Err(Error::not_found("the folder"));
+                }
+                Some(_) => {}
+            }
         }
-        let inside = found.into_iter().filter(|one| !is_own(one));
-        Ok(Listed {
-            things: inside.map(|one| one.there).collect(),
-            next: None,
-        })
+        let mut listed = Listed::default();
+        for one in found.into_iter().filter(|one| !is_own(one)) {
+            match one.there {
+                Some(there) => listed.things.push(there),
+                None => listed.unsure.push(split(&one.way).1.to_owned()),
+            }
+        }
+        Ok(listed)
     }
 
     async fn look(&self, at: &str) -> Result<Option<There>> {
         let name = split(at).1;
-        Ok(self.one(at).await?.map(|found| There {
+        Ok(self.one(at).await?.map(|(there, _)| There {
             name: name.to_owned(),
-            ..found.there
+            ..there
         }))
     }
 
@@ -267,10 +291,10 @@ impl Speaks for Dav<'_> {
                 headers.push(("if-none-match".into(), "*".into()));
             }
             Over::Version(version) => {
-                let Some(found) = self.still(&put.at, version).await? else {
+                let Some((_, marked)) = self.still(&put.at, version).await? else {
                     return Err(Error::conflict("the file"));
                 };
-                if found.marked {
+                if marked {
                     headers.push(("if-match".into(), version.clone()));
                 }
             }
@@ -298,7 +322,7 @@ impl Speaks for Dav<'_> {
         match answer.status {
             200..=299 => Ok(()),
             405 => match self.one(at).await? {
-                Some(found) if found.there.file.is_none() => Ok(()),
+                Some((there, _)) if there.file.is_none() => Ok(()),
                 Some(_) => Err(Error::conflict("the folder")),
                 None => Err(http::refused(405)),
             },
@@ -310,10 +334,13 @@ impl Speaks for Dav<'_> {
     async fn rename(&self, from: &str, to: &str, what: Seen<'_>) -> Result<()> {
         let there = match what {
             Seen::File(version) => self.still(from, version).await?,
-            Seen::Folder => self.one(from).await?.filter(|one| one.there.file.is_none()),
+            Seen::Folder => {
+                let found = self.one(from).await?;
+                found.filter(|(there, _)| there.file.is_none())
+            }
         };
-        let found = there.ok_or_else(|| Error::not_found("it"))?;
-        let is_folder = found.there.file.is_none();
+        let (found, _) = there.ok_or_else(|| Error::not_found("it"))?;
+        let is_folder = found.file.is_none();
         let headers = vec![
             ("destination".into(), self.url(to, is_folder)),
             ("overwrite".into(), "F".into()),
@@ -333,13 +360,13 @@ impl Speaks for Dav<'_> {
         let mut headers = vec![];
         match what {
             Seen::File(version) => {
-                let Some(found) = self.one(at).await? else {
+                let Some((there, marked)) = self.one(at).await? else {
                     return Ok(());
                 };
-                if found.there.file.is_none_or(|file| file.version != version) {
+                if there.file.is_none_or(|file| file.version != version) {
                     return Err(Error::conflict("the file"));
                 }
-                if found.marked {
+                if marked {
                     headers.push(("if-match".into(), version.to_owned()));
                 }
             }
@@ -353,7 +380,8 @@ impl Speaks for Dav<'_> {
                     };
                 }
                 listed => {
-                    if !listed?.things.is_empty() {
+                    let listed = listed?;
+                    if !listed.things.is_empty() || !listed.unsure.is_empty() {
                         return Err(Error::conflict("the folder"));
                     }
                 }
@@ -401,10 +429,11 @@ mod tests {
 </d:multistatus>"#,
         );
         let all = all.unwrap();
-        assert_eq!((&*all[0].way, &all[0].there.file), ("dav/files/sam", &None));
-        let file = all[1].there.file.as_ref().unwrap();
+        let there = |at: usize| all[at].there.as_ref().unwrap();
+        assert_eq!((&*all[0].way, &there(0).file), ("dav/files/sam", &None));
+        let file = there(1).file.as_ref().unwrap();
         assert_eq!(
-            (&*all[1].there.name, file.bytes, &*file.version),
+            (&*there(1).name, file.bytes, &*file.version),
             ("a b.txt", 5, "\"x1\"")
         );
         assert!(read("<html/>").is_err());

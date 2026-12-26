@@ -149,14 +149,20 @@ export const MADE: readonly Made[] = [
   { id: 'cosine', after: ['port'], who: 'Lee', ago: 26 * HOUR, title: 'Let the water rise and fall', files: { 'src/tide.rs': BETTER_TIDE } },
   { id: 'steady', after: ['cosine'], who: 'Lee', ago: 2 * HOUR, title: 'Test the tide at noon', files: { 'tests/tide.rs': '#[test]\nfn there_is_water_at_noon() {\n    assert!(harbor::tide::now() > 0);\n}\n' } },
   { id: 'old', after: ['tides'], who: 'Dana', ago: 30 * DAY, title: 'Try it with paper', files: { 'docs/handbook.md': `${HANDBOOK}\nWe could also use paper.\n` } },
+  // Changes what `main` changed too, and a file that is gone there.
+  {
+    id: 'signs', after: ['script'], who: 'Claude', ago: 3 * DAY + HOUR, title: 'Say who is on the pier', body: '',
+    files: { 'src/main.rs': FIRST_MAIN.replace('boats are free', 'boats are free, ask Jo'), 'README.md': '# code\n\nBooks boats. Jo is on the pier from nine.\n', 'Cargo.toml': CARGO.replace('0.3.0', '0.2.0') },
+  },
 ];
 
-export const BRANCHES: Readonly<Record<string, string>> = { main: 'readme', 'tide/real-water': 'steady', paper: 'old' };
+export const BRANCHES: Readonly<Record<string, string>> = { main: 'readme', 'tide/real-water': 'steady', paper: 'old', signs: 'signs' };
 export const TAGS: Readonly<Record<string, { on: string; message: string | null }>> = { 'v0.3.0': { on: 'readme', message: 'Boats, tides and a picture' }, 'v0.1.0': { on: 'first', message: null } };
 
 export const PULLS: readonly { id: string; number: number; title: string; text?: string; author: string; from: string; into: string; head: string; base?: string; state: 'open' | 'merged' | 'closed'; draft?: boolean; reviewers?: string[]; labels?: string[]; ago: number; ended?: number; by?: string }[] = [
   { id: 'water', number: 3, title: 'Let the water rise and fall', text: 'Until now it was always 90 centimeters deep, so Old Mary never went out.\n\n- The depth follows a cosine, from one high water to the next\n- There is a test for noon', author: 'lee', from: 'tide/real-water', into: 'main', head: 'steady', state: 'open', reviewers: ['sam', 'dana'], ago: 2 * HOUR },
   { id: 'paper', number: 2, title: 'Try it with paper', author: 'dana', from: 'paper', into: 'main', head: 'old', state: 'open', draft: true, ago: 30 * DAY },
+  { id: 'signs', number: 4, title: 'Say who is on the pier', text: 'So nobody has to look for Jo.', author: 'claude', from: 'signs', into: 'main', head: 'signs', state: 'open', ago: 2 * DAY },
   { id: 'port', number: 1, title: 'Say which port to use', author: 'sam', from: 'port', into: 'main', head: 'port', base: 'script', state: 'merged', ago: 4 * DAY, ended: 3 * DAY, by: 'dana' },
 ];
 export const REVIEWS: readonly { id: string; pull: string; who: string; says: 'approved' | 'changes' | 'comment'; text?: string; ago: number }[] = [
@@ -177,4 +183,15 @@ export const WORKFLOWS = [
 ];
 export const THREADS: readonly { id: string; pull: string; path: string; line: number; remarks: readonly { who: string; ago: number; text: string }[] }[] = [
   { id: 'between', pull: 'water', path: 'src/tide.rs', line: 5, remarks: [{ who: 'dana', ago: HOUR, text: 'Where does this number come from?' }, { who: 'lee', ago: 50 * MINUTE, text: 'Half a lunar day, in seconds.' }] },
+];
+
+export const RELEASES: readonly { id: string; tag: string; title: string; text?: string; on: string; author: string; ago: number; files: readonly string[] }[] = [
+  { id: 'v3', tag: 'v0.3.0', title: 'Boats, tides and a picture', text: 'The first one that people can use.\n\n- Three boats\n- The port can be chosen', on: 'readme', author: 'dana', ago: 3 * DAY, files: ['harbor-linux.tar.gz', 'harbor-mac.zip'] },
+];
+export const RULES: readonly { id: string; branches: string; keep_history?: boolean; keep?: boolean; through_pull?: boolean; approvals?: number; checks?: readonly string[] }[] = [
+  { id: 'releases', branches: 'release/*', keep_history: true, keep: true, through_pull: true, approvals: 1, checks: ['tests'] },
+];
+/** Of Sam. */
+export const UNFINISHED: readonly { device: string; branch: string; ago: number; files: readonly string[]; total: number }[] = [
+  { device: 'laptop', branch: 'tide/real-water', ago: 10 * MINUTE, files: ['src/tide.rs', 'tests/tide.rs', 'docs/tides.md'], total: 3 },
 ];

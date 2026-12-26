@@ -1,6 +1,6 @@
 # A folder on another server
 
-[How to start](../QA.md#start). Most of this was done in a browser by whoever built it, on the demo and with the servers below. AWAY-6, 8, 9, 10, 17 and 21 were only tried in tests of the core. AWAY-22 to 26 were not tried at all, because nothing here has met a real provider.
+[How to start](../QA.md#start). Most of this was done in a browser by whoever built it, on the demo and with the servers below. AWAY-6, 8, 9, 10, 17 and 21 were only tried in tests of the core. AWAY-28 was tried in a test that plays Windows. AWAY-22 to 26 were not tried at all, because nothing here has met a real provider.
 
 The demo has one already: `boathouse disk`. It is on a small WebDAV server that the demo starts itself, and its files are in a real folder on this computer. `nbk demo` prints where. Whatever you do in there with Finder is somebody else working on that disk.
 
@@ -42,6 +42,7 @@ The demo has one already: `boathouse disk`. It is on a small WebDAV server that 
 | AWAY-18 | Stop the program with the servers. Open one of the folders, and a folder in it that you opened before | Both are there, and a line says that the server is not answering and how old this is |
 | AWAY-19 | Write into a text in it, and add a file | It works. Both say that they are only here so far |
 | AWAY-20 | Open other folders, chat and mail meanwhile | Nothing is slower |
+| AWAY-28 | Put a folder `private` into one of them and limit it. As somebody without access to it, open `private.` and `PRIVATE` by typing the address | Neither is there, or it is closed. A server on Windows is the one to try this with |
 | AWAY-21 | Connect one of your own servers, change the password on that server, and add a file here | An Admin reads why nobody gets in, with a button "Connection". With the new password everything goes on, and the file arrives |
 
 ## Your own

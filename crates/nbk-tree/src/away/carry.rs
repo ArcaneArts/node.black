@@ -10,7 +10,8 @@
 //! tried, it ends with the two being the same.
 
 use super::keep::Copied;
-use super::names::beside;
+use super::names::{beside, can_be_reached};
+use super::rules::Unwanted;
 use super::{IS_HEAVY, Known, KnownFile, Lane, READ_TO, THERE, WAITS, Waits, Way, join};
 use crate::drivers::Work;
 use crate::place::Place;
@@ -25,6 +26,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use tokio::io::AsyncReadExt;
 use tokio::runtime::Handle;
 use tokio::sync::OwnedSemaphorePermit;
 
@@ -516,6 +518,16 @@ impl Inner {
         if let Some(known) = known {
             return self.rename_there(id, entry, &way, &known, &at, work);
         }
+        // If there is one already, that is fine, unless it only is another name for a
+        // folder that whoever made this one may not open.
+        if self.has_limited(&root.id)? {
+            let look = way.there()?.look(&way.cx, &at);
+            let there = self.ask_there(&way, work, look)?.is_some();
+            if there && !self.is_listed(&way, &folder, &entry.name, work)? {
+                let why = "the server takes this name for something else that it has";
+                return Err(Error::bad_input("file", why).into());
+            }
+        }
         let made = way.there()?.make_folder(&way.cx, &at);
         match self.ask_there(&way, work, made) {
             // There is a file with that name.
@@ -913,7 +925,8 @@ impl Inner {
             body => body?,
         };
         let from = crate::contents::Slowly {
-            from: body.from,
+            // One more than it should be is enough to see that it is not.
+            from: Box::new(body.from.take(ours.bytes + 1)),
             patience: self.patience,
             runtime: tokio::runtime::Handle::current(),
         };
@@ -1192,11 +1205,15 @@ impl Inner {
         let removed = || -> Result<()> {
             for (key, unwanted) in self.unwanted(root)? {
                 let way = self.way(root, Lane::Held)?;
-                match self.remove_all(&way, &unwanted.at, unwanted.version.as_deref(), work) {
+                match self.remove_all(&way, &unwanted, work) {
                     Ok(()) => self.has_left(root, &unwanted.at),
                     // It is something else by now, so somebody wants it.
                     Err(Error::Conflict { .. } | Error::NotFound { .. }) => {}
                     Err(e) => return Err(e),
+                }
+                // What is there by this name from now on is another thing.
+                if let Some(node) = unwanted.node {
+                    self.write_known(vec![(node, None)])?;
                 }
                 self.keep_away(vec![Keep {
                     kind: super::UNWANTED.into(),
@@ -1214,27 +1231,50 @@ impl Inner {
         }
     }
 
-    fn remove_all(&self, way: &Way, at: &str, version: Option<&str>, work: &Work) -> Result<()> {
+    fn remove_all(&self, way: &Way, unwanted: &Unwanted, work: &Work) -> Result<()> {
+        /// How often the server is asked for a list. More would have no end.
+        const LISTS: usize = 200_000;
         let there = way.there()?;
-        if let Some(version) = version {
-            let removed = there.remove(&way.cx, at, Seen::File(version));
+        if let Some(version) = &unwanted.version {
+            let removed = there.remove(&way.cx, &unwanted.at, Seen::File(version));
             return self.ask_there(way, work, removed);
         }
+        // What somebody put there after it was deleted here was not meant. That stays,
+        // with the folders it is in.
+        let is_new = |changed: Option<Time>| {
+            unwanted.when > 0 && changed.is_some_and(|at| at > unwanted.when)
+        };
+        let mut stays = None;
+        let mut goes = |removed: Result<()>| match removed {
+            Err(e @ Error::Conflict { .. }) => {
+                stays = Some(e);
+                Ok(())
+            }
+            removed => removed,
+        };
         // Folders from the outside in, and then the other way.
-        let (mut open, mut folders) = (vec![at.to_owned()], Vec::new());
+        let (mut open, mut folders) = (vec![unwanted.at.clone()], Vec::new());
+        let mut lists = 0;
         while let Some(folder) = open.pop() {
             let mut next: Option<String> = None;
             loop {
+                lists += 1;
+                if lists > LISTS {
+                    return Err(super::silent());
+                }
                 let list = there.list(&way.cx, &folder, next.as_deref());
                 let page = self.ask_there(way, work, list)?;
-                for thing in page.things {
+                // One that leads out of the folder is not in it.
+                let things = page.things.into_iter();
+                for thing in things.filter(|thing| can_be_reached(&thing.name)) {
                     let at = join(&folder, &thing.name);
                     match thing.file {
                         None => open.push(at),
+                        Some(file) if is_new(file.changed) => {}
                         Some(file) => {
                             let what = Seen::File(&file.version);
                             let removed = there.remove(&way.cx, &at, what);
-                            self.ask_there(way, work, removed)?;
+                            goes(self.ask_there(way, work, removed))?;
                         }
                     }
                 }
@@ -1247,9 +1287,9 @@ impl Inner {
         }
         for folder in folders.iter().rev() {
             let removed = there.remove(&way.cx, folder, Seen::Folder);
-            self.ask_there(way, work, removed)?;
+            goes(self.ask_there(way, work, removed))?;
         }
-        Ok(())
+        stays.map_or(Ok(()), Err)
     }
 }
 

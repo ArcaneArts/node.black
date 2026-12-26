@@ -398,17 +398,23 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
 | A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
 | A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
-| A261 | Nothing in the workflows of a repository runs until an Admin of it turns them on. A project from GitHub may publish something, and must not do that twice. |
-| A262 | A run belongs to whoever caused it, and runs with their access. Read starts nothing. Pressing "Run again" makes it yours, and that is how somebody approves one. |
-| A263 | A secret for workflows says which branches it is for. Left out, that is the main one, so a pull request gets none. GitHub gives every secret to every branch. |
-| A264 | `pull_request_target` gets no secrets and a key that only reads, whatever its file says. At GitHub it gets both. |
-| A265 | Text that somebody else wrote, such as the title of a pull request, never becomes a part of a script. In `bash` and `sh` it is put in a variable. In other shells the step stops if there are signs in it that could be obeyed. |
-| A266 | Steps from GitHub are pinned to a commit the first time, and stay there until an Admin presses "Update". The server gets them, and only if an Admin allowed it for the repository. Checking out works without that. |
-| A267 | `ubuntu-latest` is a container here, in an image that imitates the machines of GitHub, made by catthehacker. An Admin can name another one. |
-| A268 | The checks of a pull request run on its newest commit, and not on what merging it would give. A job that was left out because one before it failed counts as failed, where GitHub counts it as passed. |
-| A269 | What a job pushes with its key starts no other run, as at GitHub. |
-| A270 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
-| A271 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
+| A256 | On the screen, conflicts of a pull request are solved on its own branch, and never while merging. Whoever approves it sees the result first. Whoever has Write can do it. If anybody pushes to either branch meanwhile, nothing is saved, what was chosen for places that stayed the same is kept, and the rest is asked again. |
+| A257 | What was deleted for good in a connected folder while its server was away goes without the files that were written there afterwards. |
+| A258 | A new key of an encrypted vault can be taken back as long as nothing was saved with it. Before, nobody could, and somebody with Write could close the vault for everybody, for good. This changes nothing about who is shut out: the next app that saves something looks again. |
+| A259 | An AI, a script and an automation cannot take anything back in a vault that asks (A170, A207). A person still can without proof. The core asks the driver about this for whatever is closed, also for an Admin. |
+| A260 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
+| A261 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
+| A281 | Nothing in the workflows of a repository runs until an Admin of it turns them on. A project from GitHub may publish something, and must not do that twice. |
+| A282 | A run belongs to whoever caused it, and runs with their access. Read starts nothing. Pressing "Run again" makes it yours, and that is how somebody approves one. |
+| A283 | A secret for workflows says which branches it is for. Left out, that is the main one, so a pull request gets none. GitHub gives every secret to every branch. |
+| A284 | `pull_request_target` gets no secrets and a key that only reads, whatever its file says. At GitHub it gets both. |
+| A285 | Text that somebody else wrote, such as the title of a pull request, never becomes a part of a script. In `bash` and `sh` it is put in a variable. In other shells the step stops if there are signs in it that could be obeyed. |
+| A286 | Steps from GitHub are pinned to a commit the first time, and stay there until an Admin presses "Update". The server gets them, and only if an Admin allowed it for the repository. Checking out works without that. |
+| A287 | `ubuntu-latest` is a container here, in an image that imitates the machines of GitHub, made by catthehacker. An Admin can name another one. |
+| A288 | The checks of a pull request run on its newest commit, and not on what merging it would give. A job that was left out because one before it failed counts as failed, where GitHub counts it as passed. |
+| A289 | What a job pushes with its key starts no other run, as at GitHub. |
+| A290 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
+| A291 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
 
 ## Open questions
 
