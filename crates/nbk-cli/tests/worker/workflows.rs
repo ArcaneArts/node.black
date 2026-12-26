@@ -312,13 +312,15 @@ fn a_secret_reaches_its_job_and_is_gone_once_it_is_removed() {
     assert_eq!(jobs[0]["missing"], json!(["TOKEN"]));
 }
 
-/// Every container of the jobs of this repository that is there right now.
-fn containers(job: &str) -> String {
+/// Every container and every volume of a job that is there right now.
+fn left_of(job: &str) -> String {
     let name = format!("name=nbk-{job}");
-    let said = std::process::Command::new("docker")
-        .args(["ps", "--all", "--filter", &name, "--format", "{{.Names}}"])
-        .output();
-    String::from_utf8(said.unwrap().stdout).unwrap()
+    let list = |what: &[&str]| {
+        let mut docker = std::process::Command::new("docker");
+        let said = docker.args(what).args(["--quiet", "--filter", &name]);
+        String::from_utf8(said.output().unwrap().stdout).unwrap()
+    };
+    list(&["ps", "--all"]) + &list(&["volume", "ls"]) + &list(&["network", "ls"])
 }
 
 /// The programs in a container belong to whoever wrote the job. One of them never answers
@@ -376,10 +378,10 @@ fn a_job_that_does_not_let_go_ends_all_the_same() {
             }
         };
         std::thread::sleep(Duration::from_secs(2));
-        assert_ne!(containers(&id), "", "{number}");
+        assert_ne!(left_of(&id), "", "{number}");
         it.house.ok("stop_job", &json!({ "id": id }));
         let since = Instant::now();
-        while !containers(&id).is_empty() {
+        while !left_of(&id).is_empty() {
             assert!(
                 since.elapsed() < Duration::from_secs(45),
                 "{number}: it goes on"
