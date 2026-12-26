@@ -924,6 +924,27 @@ fn folders_that_changed_places_are_as_the_server_has_them() {
     });
 }
 
+/// The Mac came across a folder that had just been closed to Sam, and before it heard of
+/// that change, the server was put back to a moment ago. The folder is open again.
+#[test]
+fn what_was_closed_a_moment_ago_is_open_again() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(DANA, &id(TOP), "docs");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().limit(&docs, true);
+        let look = |tx: &crate::db::Tx<'_>| crate::nodes::todo(tx, "look", &id(TOP));
+        desk.device(MAC).it.note(look).unwrap();
+        desk.on(MAC).step().unwrap();
+        let closed = |c: &_| Ok(crate::nodes::get(c, &docs)?.is_closed());
+        assert!(desk.device(MAC).it.db.read(closed).unwrap());
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        assert!(!desk.device(MAC).it.db.read(closed).unwrap());
+    });
+}
+
 /// The server is put back twice, and the Mac does not get to compare anything in
 /// between. An event that somebody changed after the first time is only on the Mac then.
 #[test]

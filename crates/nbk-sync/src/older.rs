@@ -48,7 +48,11 @@ pub(crate) fn start_over(tx: &Tx<'_>, here: &Here, all_of_it: bool, held: bool) 
     let doubts = run(tx, sql, &[&all_of_it])?;
     let sql = "SELECT sent > sure FROM about";
     let sent = one(tx, sql, &[], |r| Ok(r.get::<_, bool>(0)?))?;
-    if doubts == 0 && sent != Some(true) && !all_of_it {
+    // Perhaps it is not closed to us any more, and nobody would tell us.
+    let sql = "SELECT count(*) > 0 FROM nodes, about WHERE json_extract(told, '$.level') IS NULL
+                 AND told IS NOT NULL AND told_at > sure";
+    let closed = one(tx, sql, &[], |r| Ok(r.get::<_, bool>(0)?))?;
+    if doubts == 0 && sent != Some(true) && closed != Some(true) && !all_of_it {
         return Ok(());
     }
     about::set_again(tx, true)?;

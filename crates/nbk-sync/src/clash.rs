@@ -568,7 +568,11 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     };
     match &wait.what {
         What::Make { .. } => {
-            if is_live(tx, id)? {
+            // Something new is in a folder that we know, all the way up. If that is missing,
+            // it was set aside a moment ago.
+            let way = nodes::way_up(tx, id)?;
+            let has_place = way.last().is_none_or(|top| top.parent.is_none());
+            if has_place && is_live(tx, id)? {
                 return Ok(());
             }
             if node.gone {
@@ -694,8 +698,15 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
             nodes::refresh(tx, &id)?;
             continue;
         }
-        // Whatever was made in it here, or moved into it, goes along by itself.
+        // Whatever was made in it here, or moved into it, goes along by itself. Not what was
+        // taken out again. This could be in there by now, and each would wait for the other.
         for mut wait in waiting::into(tx, &id)? {
+            if let (What::Make { .. }, Some(made)) = (&wait.what, &wait.node)
+                && find(tx, made)?.is_some_and(|made| made.parent.as_ref() != Some(&id))
+                && make_it_there(tx, made)?
+            {
+                continue;
+            }
             wait.into = Some(copy.clone());
             waiting::store(tx, &wait)?;
             if let Some(moved) = &wait.node {

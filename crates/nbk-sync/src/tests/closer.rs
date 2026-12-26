@@ -684,6 +684,75 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }
 
+/// Somebody else moved a folder into one that we do not know, and threw that away. So
+/// there is no place for what is new in it. All of that is in the notes, and nothing
+/// waits for ever.
+#[test]
+fn nothing_new_is_left_behind_in_a_folder_that_was_set_aside() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    let new = desk.folder(MAC, &docs, "new");
+    desk.file(MAC, &new, "plan.md", "Sam's");
+    let other = desk.folder(DANA, &id(TOP), "other");
+    let into = op::Move {
+        r#ref: docs.into(),
+        to: Some(other.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, into).unwrap();
+    let trash = op::Trash {
+        r#ref: other.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    let status = desk.device(MAC).status().unwrap();
+    assert_eq!((status.waiting, status.stuck), (0, vec![]));
+}
+
+/// Sam made a folder in another one, took it out, and put that other one into it. Others
+/// threw away the folder that it was in before. So it is made anew, and the two do not
+/// wait for each other.
+#[test]
+fn two_new_folders_do_not_wait_for_each_other() {
+    let mut desk = Desk::new();
+    let outer = desk.folder(MAC, &id(TOP), "outer");
+    let docs = desk.folder(MAC, &outer, "docs");
+    desk.file(MAC, &docs, "plan.md", "Sam's");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    let new = desk.folder(MAC, &docs, "new");
+    let to = |node: &NodeId, to: NodeId| op::Move {
+        r#ref: node.clone().into(),
+        to: Some(to.into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, to(&new, id(TOP))).unwrap();
+    desk.do_it(MAC, to(&docs, new)).unwrap();
+    let trash = op::Trash {
+        r#ref: outer.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    for who in [MAC, DANA] {
+        let plan = desk.text(who, "/new/docs/plan.md");
+        assert_eq!(plan.unwrap(), "Sam's");
+    }
+}
+
 /// Sam renames a file on the phone, and the answer gets lost. By the time that it is sent
 /// again, the file is in a folder that is closed to Sam. The server only repeats what it
 /// said at first, and the phone does not go on showing the file because of that.
