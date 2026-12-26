@@ -34,6 +34,8 @@ export interface Talk {
   quote?: string | undefined;
   /** Such as `On the version from 12 Dec`. */
   note?: string | undefined;
+  /** The address of what it is about, if that is only one thing in here. */
+  to?: string | undefined;
 }
 
 /** Comments on a thing, and the bar to add one. Goes in the `panel` of a
@@ -82,6 +84,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
   onDone: (id: string) => void;
 }) {
   const { person } = useHost();
+  const link = useLink();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (on) box.current?.scrollIntoView({ block: 'nearest' });
@@ -98,6 +101,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
           <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}
           {one === first && talk.note && <small>{talk.note}</small>}
+          {one === first && talk.to && <small><a {...link(talk.to)}>See what it is about</a></small>}
         </div>
       ))}
       {can && <span className="nb-talk-done"><Act do={{ label: 'Done with this comment', icon: Check, does: () => onDone(talk.id) }} quiet /></span>}

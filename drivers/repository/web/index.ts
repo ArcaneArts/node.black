@@ -12,7 +12,7 @@ export default driver({
       screen: () => import('./src/repository.tsx'),
       look: () => import('./src/look.tsx'),
       adds: { label: 'Repository', name: 'code' },
-      menu: ['make_branch', 'make_tag', 'make_release', 'add_rule', 'set_mirror', 'remove_mirror'],
+      menu: ['make_branch', 'make_tag', 'make_release', 'add_rule', 'set_mirror'],
     },
   },
   apps: [{ id: 'code', name: 'Code', icon: FolderGit2, finds: { kind: 'repository' }, screen: () => import('./src/app.tsx') }],

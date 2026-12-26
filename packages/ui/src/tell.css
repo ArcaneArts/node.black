@@ -1,6 +1,8 @@
 .nb-notices { position: fixed; z-index: 70; right: 20px; bottom: 20px; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 /* Above the bar for writing, so Send is never under a notice. */
 @media (min-width: 700px) { :root:has(.nb-compose) .nb-notices { bottom: 64px; } }
+/* Words behind it do not get through: it lies on a list more often than not. */
+.nb-notice.nb-glass { background: color-mix(in srgb, var(--panel) 96%, transparent); }
 .nb-notice { display: flex; align-items: center; gap: 12px; max-width: min(440px, calc(100vw - 32px)); padding: 9px 8px 9px 15px; border-radius: 14px; pointer-events: auto; animation: nb-notice 320ms var(--ease); }
 .nb-notice > span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .nb-notice .nb-act[data-kind='plain'] { margin: 0; }

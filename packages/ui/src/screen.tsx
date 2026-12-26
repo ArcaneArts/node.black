@@ -72,6 +72,9 @@ function useRoomForName(bar: RefObject<HTMLElement | null>, phone: boolean, agai
     fit();
     const size = new ResizeObserver(fit);
     size.observe(at);
+    // Its buttons come and go, such as when somebody begins to change a file.
+    const does = at.querySelector('.nb-bar-does');
+    if (does) size.observe(does);
     return () => {
       size.disconnect();
       at.removeAttribute('data-tight');

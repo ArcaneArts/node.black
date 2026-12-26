@@ -112,7 +112,8 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
     const next = { ...values, [id]: value };
     setValues(next);
     onChange?.(next);
-    if (wrong[id]) setWrong(Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id)));
+    // What is about all of it may be about this one as well.
+    if (wrong[id] || wrong['']) setWrong(Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id && key !== '')));
   };
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
