@@ -630,11 +630,13 @@ impl House {
         // While the disk is gone, whoever asks is told so. Once it is back, what was
         // open there has to be opened again.
         let (disk, mut over) = (tended_disk, Over::End);
+        let (ending, ended) = tokio::sync::oneshot::channel::<()>();
         let end = async {
             tokio::select! {
                 () = end() => {}
                 () = disk.until_the_disk_is_back() => over = Over::Again,
             }
+            drop(ending);
         };
         let served = nbk_server::serve_and_tell(self.listener, door.clone(), end, |ip| {
             if !alone && came.len() < MANY && came.insert(ip) && !reach::is_ours(ip) {
@@ -645,7 +647,8 @@ impl House {
         let (door, ssh) = (door, self.ssh);
         let ssh = async {
             if let Some((listener, key)) = ssh {
-                nbk_server::ssh(listener, door, key, end()).await;
+                let end = async { drop(ended.await) };
+                nbk_server::ssh(listener, door, key, end).await;
             }
         };
         let (served, ()) = tokio::join!(served, ssh);

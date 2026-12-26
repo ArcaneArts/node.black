@@ -153,7 +153,8 @@ fn everything_there_is_works_together_and_survives_being_killed() {
     let kinds: Vec<&str> = kinds
         .flat_map(|driver| driver["kinds"].as_array().unwrap())
         .map(|kind| kind["id"].as_str().unwrap())
-        .filter(|kind| *kind != "user")
+        // The second one is a folder on another server, so it needs one.
+        .filter(|kind| !["user", "mount"].contains(kind))
         .collect();
     assert!(kinds.len() >= 5, "{kinds:?}");
     for kind in &kinds {
