@@ -262,7 +262,7 @@ export function PickPlace({ title, lead, start, inside, does, onPick, onClose }:
           // It can be entered to look further, even if it cannot be picked.
           const enter = one.holds && one.not !== 'No access' && one.not !== 'Moving this';
           return (
-            <button key={one.id} type="button" disabled={!enter} onClick={() => setPath([...path, one])}>
+            <button key={one.id} type="button" disabled={!enter} onClick={() => setPath((now) => (now.some((each) => each.id === one.id) ? now : [...now, one]))}>
               <LeadMark lead={one} />
               <span>{one.name}</span>
               {one.not && <small>{one.not}</small>}

@@ -8,7 +8,7 @@ const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../
 const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx');
 const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
-const { plainly, refIn } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
+const { beginningFirst, plainly, refIn } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
 const { linesOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
 
@@ -100,6 +100,11 @@ test('a notice says who did what, and then where, when and in which words', () =
   assert.deepEqual(lines(from('Sam', '{text}', { text: 'Good. Then I do not have to read along' })), { name: 'Sam wrote to you', note: '9:59 pm · "Good. Then I do not have to read along"' });
   // Nobody did it.
   assert.deepEqual(lines(from('tasks', '{text}', { text: 'Due yesterday: A page' }, { who: null })), { name: 'Due yesterday: A page', note: 'tasks · 9:59 pm' });
+});
+
+test('whoever is called what somebody types comes before those with it in the middle', () => {
+  const named = (...all: string[]) => all.map((name) => ({ name }));
+  assert.deepEqual(beginningFirst(named('Rosa Blum', 'Sam', 'Lee Sander'), 'Sa').map((one) => one.name), ['Sam', 'Lee Sander', 'Rosa Blum']);
 });
 
 test('Markdown becomes plain words, wherever it is cut off', () => {

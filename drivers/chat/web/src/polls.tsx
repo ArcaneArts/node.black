@@ -34,7 +34,7 @@ export function askPoll({ client, node, thread, start = '' }: { client: Client; 
     <Dialog title="Ask everybody" stays onClose={close}>
       <Form
         does="Ask" onCancel={close} start={{ question: start }}
-        fields={[{ id: 'question', name: 'Question', holds: 'text', required: true, example: 'When do we lift the boats?' }, ...LINES, { id: 'many', name: 'More than one answer', holds: 'bool' }, { id: 'until', name: 'Open until', holds: 'time' }]}
+        fields={[{ id: 'question', name: 'Question', holds: 'text', required: true, example: 'When do we lift the boats?' }, ...LINES, { id: 'many', name: 'More than one answer', holds: 'bool' }, { id: 'until', name: 'Open until', holds: 'time', example: 'You close it' }]}
         onSave={async (values) => {
           const options = LINES.map(({ id }) => String(values[id] ?? '').trim()).filter(Boolean);
           const twice = options.findIndex((one, i) => options.indexOf(one) < i);
