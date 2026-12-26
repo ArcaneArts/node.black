@@ -129,11 +129,19 @@ impl Actor {
     }
 
     /// Everything that is written in a node, and in what is in it, as this device sees it.
+    /// Also the versions before that, because they go wherever it goes.
     fn inside(&mut self, node: &NodeId) -> BTreeSet<String> {
         let read = |c: &rusqlite::Connection| {
             let mut inside = BTreeSet::new();
             for id in nodes::below(c, node)? {
-                inside.extend(nodes::find(c, &id)?.and_then(|node| node.hash));
+                if let Some(node) = nodes::find(c, &id)? {
+                    inside.extend(node.told.and_then(|told| told.hash));
+                    inside.extend(node.hash);
+                }
+                for wait in waiting::of_node(c, &id)? {
+                    texts(&serde_json::to_value(&wait.what)?, &mut inside);
+                    inside.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
+                }
                 let sql = "SELECT fields FROM records WHERE node = ?1 AND fields NOT NULL";
                 let all = crate::db::all(c, sql, &[&id.as_str()], |r| Ok(r.get::<_, String>(0)?));
                 for fields in all? {
@@ -155,20 +163,54 @@ impl Actor {
         node: Option<&NodeId>,
         now: bool,
     ) {
-        // The folder may be new too, and then the one around it says who.
+        // The folder may be new too, and then the one around it says who. A change belongs
+        // to what was changed, so it is also for whoever can open that where the server has
+        // it, or where it was moved to first. It is back there if it cannot be where it is.
         let read = |c: &rusqlite::Connection| {
-            let started = crate::about::started(c)?;
-            Ok((nodes::way_up(c, place)?, started))
+            // If this device has not heard that a folder was closed, it is for whoever could
+            // open that before.
+            let open = |id: &NodeId| {
+                let told = nodes::find(c, id)?.and_then(|node| node.told);
+                Ok::<_, crate::Error>(told.is_some_and(|told| !told.limited))
+            };
+            let ids = |way: Vec<nodes::Node>| way.into_iter().map(|up| up.id).collect::<Vec<_>>();
+            let mut ways = vec![ids(nodes::way_up(c, place)?)];
+            let mut told = vec![place.clone()];
+            while let Some(up) = nodes::find(c, &told[told.len() - 1])?
+                .and_then(|node| node.told_parent().cloned())
+                .filter(|up| !told.contains(up))
+            {
+                told.push(up);
+            }
+            ways.push(told);
+            for into in waiting::of_node(c, place)?
+                .iter()
+                .filter_map(|w| w.into.as_ref())
+            {
+                ways.push(ids(nodes::way_up(c, into)?));
+            }
+            let ways = ways.into_iter().map(|way| {
+                let way = way.into_iter().map(|id| Ok((open(&id)?, id)));
+                way.collect::<crate::Result<Vec<_>>>()
+            });
+            let ways = ways.collect::<crate::Result<Vec<_>>>()?;
+            Ok((ways, crate::about::started(c)?))
         };
-        let (up, started) = self.device().it.db.read(read).unwrap();
+        let (ways, started) = self.device().it.db.read(read).unwrap();
         let mut world = crate::hold(world);
-        let knows = world.knows(started);
-        let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
-        let place = there.map_or(place, |up| &up.id);
+        let known = |way: &[(bool, NodeId)]| {
+            let unheard = way
+                .iter()
+                .rposition(|(open, id)| *open && world.is_limited(id));
+            let from = unheard.map_or(0, |at| (at + 1).min(way.len() - 1));
+            let mut way = way[from..].iter().map(|(_, id)| id);
+            way.find(|up| world.nodes.contains_key(up)).cloned()
+        };
+        let places: Vec<_> = ways.iter().filter_map(|way| known(way)).collect();
         for it in what {
-            for node in [Some(place), node].into_iter().flatten() {
+            for node in places.iter().chain(node) {
                 match now {
-                    true => world.shown_in(node, it, knows),
+                    true => world.shown_in(node, it, started.as_deref()),
                     false => world.readable_in(node, it),
                 }
             }

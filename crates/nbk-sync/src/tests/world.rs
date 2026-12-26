@@ -56,8 +56,6 @@ pub struct World {
     ever: u64,
     /// How often it started.
     starts: u64,
-    /// The first of them after it was put back the last time.
-    back_since: u64,
     requests: HashMap<(UserId, String), Answer>,
     /// Blobs that somebody uploaded, by user. They do not survive a restart.
     uploads: BTreeSet<(UserId, String)>,
@@ -75,8 +73,8 @@ pub struct World {
     ever_in: BTreeSet<(NodeId, String)>,
     /// Whether it was put back, and nobody said yet that everything may go back.
     is_older: bool,
-    /// Who can open something again only because the server was put back.
-    back_in: BTreeSet<UserId>,
+    /// Who can open what again only because the server was put back, and with which start.
+    back_in: BTreeMap<(UserId, NodeId), u64>,
     /// What somebody can read because the server was put back, and never could before.
     pub leaks: Vec<String>,
     /// Whole merges that arrived, and the ones that were done twice.
@@ -214,6 +212,10 @@ impl World {
         self.changes.iter().any(moved)
     }
 
+    pub fn is_limited(&self, node: &NodeId) -> bool {
+        self.nodes.get(node).is_some_and(|node| node.limited)
+    }
+
     pub fn is_trashed(&self, node: &NodeId) -> bool {
         self.way(node)
             .iter()
@@ -273,7 +275,7 @@ impl World {
         for readers in self.readers.values_mut() {
             readers.insert(user.clone());
         }
-        self.back_in.remove(user);
+        self.back_in.retain(|(one, _), _| one != user);
     }
 
     /// Who lost access to something after the change that a device heard of last. All
@@ -305,25 +307,25 @@ impl World {
         }
     }
 
-    /// Whether whoever heard of that start knows that the server was put back.
-    pub fn knows(&self, started: Option<String>) -> bool {
-        let started = started.and_then(|started| started.parse().ok());
-        started.unwrap_or(0) >= self.back_since
-    }
-
     /// Somebody puts this somewhere now, and shows it to everybody there. But not to those
     /// who are only there because the server was put back, unless it is new and their
-    /// device `knows` that: then it goes out as always.
-    pub fn shown_in(&mut self, node: &NodeId, what: &str, knows: bool) {
+    /// device knew that when it last heard that the server `started`: then it goes out as
+    /// always.
+    pub fn shown_in(&mut self, node: &NodeId, what: &str, started: Option<&str>) {
+        let started = started.and_then(|started| started.parse().ok());
+        let started: u64 = started.unwrap_or(0);
         let before = self.readers.get(what).cloned();
         self.readable_in(node, what);
-        if before.is_none() && knows {
-            return;
-        }
-        let before = before.unwrap_or_default();
-        let back_in = self.back_in.clone();
+        let back_in = &self.back_in;
+        let nobody_knew = |user: &UserId| {
+            let since = back_in.get(&(user.clone(), node.clone()));
+            since.is_some_and(|since| match &before {
+                Some(before) => !before.contains(user),
+                None => started < *since,
+            })
+        };
         if let Some(readers) = self.readers.get_mut(what) {
-            readers.retain(|user| before.contains(user) || !back_in.contains(user));
+            readers.retain(|user| !nobody_knew(user));
         }
     }
 
@@ -412,7 +414,6 @@ impl World {
         older.ever = self.ever;
         older.starts = self.starts;
         older.restart();
-        older.back_since = older.starts;
         older.now = self.now;
         // Those of an earlier time stay, because devices may still have what that was
         // about.
@@ -423,8 +424,9 @@ impl World {
         older.back_in = std::mem::take(&mut self.back_in);
         for (user, opens) in older.everyone() {
             let could = self.openable(&user);
-            if opens.keys().any(|node| !could.contains_key(node)) {
-                older.back_in.insert(user);
+            let again = opens.into_keys().filter(|node| !could.contains_key(node));
+            for node in again {
+                older.back_in.insert((user.clone(), node), older.starts);
             }
         }
         // The other computers are where they were.
