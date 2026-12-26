@@ -97,6 +97,14 @@ impl Core for Hands {
             Files::NotOurs(request, _) => request,
         };
         Ok(match request.op {
+            Op::SeeScreen(ask) => {
+                let (node, screen) = (ask.r#ref, ask.screen);
+                Answer::SeeScreen(self.screen(caller, &node, screen, vec![]).await?)
+            }
+            Op::UseScreen(ask) => {
+                let (node, screen) = (ask.r#ref, ask.screen);
+                Answer::UseScreen(self.screen(caller, &node, screen, ask.acts).await?)
+            }
             Op::Copy(ask) => Answer::Copy(self.copy(caller, ask.from, ask.to).await?),
             Op::Copies(_) => {
                 // Says so if they are signed out.

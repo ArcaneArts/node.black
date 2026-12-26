@@ -30,6 +30,10 @@ async fn main() -> Result<(), String> {
     let worker = Worker::open(&home, say)?
         .giving(what::JOBS, Arc::new(jobs))
         .giving(what::TERMINAL, Arc::new(terminals))
-        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()));
+        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()))
+        .giving(
+            what::DESKTOP,
+            Arc::new(nbk_worker::desktop::Desktop::default()),
+        );
     worker.run().await
 }

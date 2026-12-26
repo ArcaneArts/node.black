@@ -157,6 +157,9 @@ struct Look {
     bar: Box<dyn Bar>,
     control: bool,
     clipboard: bool,
+    /// Whether pictures only go when they are asked for, and one is.
+    still: bool,
+    wanted: bool,
     monitors: Vec<Monitor>,
     monitor: usize,
     eye: Eye,
@@ -277,7 +280,24 @@ impl Look {
         Ok(Ok(()))
     }
 
+    /// One picture in one piece, if it is asked for.
+    fn show_still(&mut self) -> std::result::Result<Result<()>, Gone> {
+        if !std::mem::take(&mut self.wanted) {
+            return Ok(Ok(()));
+        }
+        let picture = match self.screen.picture(self.monitor) {
+            Ok(picture) => tiles::shrink(&picture),
+            Err(why) => return Ok(Err(why)),
+        };
+        let png = tiles::whole(&picture);
+        self.send(Out::Picture(Said::Still(png.len() as u32), png))?;
+        Ok(Ok(()))
+    }
+
     fn show(&mut self) -> std::result::Result<Result<()>, Gone> {
+        if self.still {
+            return self.show_still();
+        }
         let pointer = self.screen.pointer(self.monitor);
         if pointer != self.pointer {
             self.pointer = pointer;
@@ -340,6 +360,7 @@ impl Look {
                 return Ok(());
             }
             Tell::Again {} => {
+                self.wanted = true;
                 self.eye.forget();
                 return Ok(());
             }
@@ -395,7 +416,8 @@ impl Gives for Desktop {
         let ask = serde_json::from_value::<Ask>(asked.open.ask.clone());
         let ask = ask.map_err(|_| "this program does not understand what you want")?;
         let settings = &asked.allowed.settings.desktop;
-        let (control, clipboard) = (settings.control, settings.control && settings.clipboard);
+        let control = settings.control;
+        let clipboard = control && settings.clipboard && !ask.still;
         let last = *self.ended.lock().unwrap_or_else(PoisonError::into_inner);
         if last.is_some_and(|last| last.elapsed() < ENDED) {
             return Err("whoever sits at that computer ended it a moment ago".into());
@@ -424,6 +446,8 @@ impl Gives for Desktop {
                     bar,
                     control,
                     clipboard,
+                    still: ask.still,
+                    wanted: false,
                     monitor: ask.monitor.min(monitors.len() - 1),
                     monitors,
                     eye: Eye::default(),

@@ -162,6 +162,7 @@ impl Looks {
             Said::Pointer { x, y } => self.pointer = Some((x, y)),
             Said::Copied(text) => self.copied.push(text),
             Said::Shape(_) => {}
+            Said::Still(_) => panic!("nobody asked for that"),
         }
         Ok(())
     }
@@ -241,6 +242,38 @@ async fn somebody_sees_the_screen_and_uses_it() {
     let acts = rig.screen.state().acts.split_off(9);
     assert!(acts.contains(&Act::Key("Control".into(), false)));
     assert!(acts.contains(&Act::Button(Button::Right, false)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_picture_comes_when_it_is_asked_for() {
+    let rig = Rig::new("").await;
+    let mut it = rig.looks(json!({ "still": true })).await.unwrap();
+    it.tells(Tell::Text("typed first".into())).await;
+    it.tells(Tell::Again {}).await;
+    loop {
+        let next = timeout(PATIENCE, it.stream.into.next()).await.unwrap();
+        let Piece::Note(note) = next.unwrap() else {
+            panic!("bytes that nobody announced")
+        };
+        let Said::Still(long) = serde_json::from_value(note).unwrap() else {
+            continue;
+        };
+        let mut all = Vec::new();
+        while all.len() < long as usize {
+            let Piece::Bytes(some) = it.stream.into.next().await.unwrap() else {
+                panic!("less than it said")
+            };
+            all.extend(some);
+        }
+        let there = rig.screen.clone().picture(0).unwrap();
+        let shown = image::load_from_memory(&all).unwrap().to_rgb8();
+        let dots = shown.pixels().map(|dot| {
+            let [r, g, b] = dot.0;
+            u32::from_be_bytes([0, r, g, b])
+        });
+        assert!(dots.eq(there.dots.iter().copied()));
+        return;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -21,6 +21,15 @@ pub const PARTS: usize = 400;
 pub struct Ask {
     /// Which screen to begin with, by its number.
     pub monitor: usize,
+    /// Only one picture at a time, when it is asked for with [`Tell::Again`], and in
+    /// one piece.
+    pub still: bool,
+}
+
+/// How many dots of a screen are one of a [`Said::Still`], in each direction. A large
+/// screen is made smaller for it. Both sides know this, so places fit.
+pub fn shrinks(width: u32) -> u32 {
+    width.div_ceil(2000).max(1)
 }
 
 /// One screen of a computer.
@@ -170,6 +179,8 @@ pub enum Said {
         /// What is different.
         parts: Vec<Part>,
     },
+    /// All of the screen in one picture, as so many bytes of a PNG.
+    Still(u32),
     /// The pointer is here.
     Pointer {
         /// From the left.

@@ -13,6 +13,7 @@
 //! - A file on a computer has a path in the tree, such as `/workshop/sam/plan.md`, and
 //!   the operations that everything else has: `list`, `read`, `write`, `move`. The
 //!   tree knows nothing about it. It is asked for on the computer each time.
+//! - A picture of a screen is taken, after clicking and typing if somebody wants that.
 //! - Copying is made of those, and goes on by itself.
 
 mod copy;
@@ -20,6 +21,7 @@ mod core;
 mod files;
 mod lines;
 mod run;
+mod screen;
 mod terminals;
 
 use nbk_core::{Caller, Core, NodeId, Result, Target, Time};

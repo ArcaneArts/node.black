@@ -381,6 +381,46 @@ impl Told {
     }
 }
 
+/// The same with fewer dots, if there are very many. Each is the middle of some.
+pub(super) fn shrink(picture: &Picture) -> Picture {
+    let by = nbk_link::screen::shrinks(picture.width as u32) as usize;
+    let (width, height) = (picture.width / by, picture.height / by);
+    if by == 1 || width == 0 || height == 0 {
+        return picture.clone();
+    }
+    let mut dots = Vec::with_capacity(width * height);
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = [0_u32; 3];
+            for line in 0..by {
+                for dot in picture.row(x * by, y * by + line, by) {
+                    let [_, parts @ ..] = dot.to_be_bytes();
+                    sum.iter_mut()
+                        .zip(parts)
+                        .for_each(|(sum, one)| *sum += u32::from(one));
+                }
+            }
+            let [r, g, b] = sum.map(|sum| (sum / (by * by) as u32) as u8);
+            dots.push(u32::from_be_bytes([0, r, g, b]));
+        }
+    }
+    Picture {
+        width,
+        height,
+        dots,
+    }
+}
+
+/// All of it as one PNG.
+pub(super) fn whole(picture: &Picture) -> Vec<u8> {
+    let dots = picture.dots.iter().flat_map(|dot| {
+        let [_, r, g, b] = dot.to_be_bytes();
+        [r, g, b]
+    });
+    let dots: Vec<u8> = dots.collect();
+    png(&dots, picture.width, picture.height, png::ColorType::Rgb)
+}
+
 pub(super) fn png(dots: &[u8], w: usize, h: usize, color: png::ColorType) -> Vec<u8> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
@@ -515,6 +555,19 @@ mod tests {
         assert!(moved.map(|part| part.w * part.h).sum::<u32>() > 700 * 400);
         draw(&mut screen, &told);
         assert!(screen == three);
+    }
+
+    #[test]
+    fn a_large_picture_gets_smaller_and_places_still_fit() {
+        let small = page(1900, 40, 0);
+        assert_eq!(shrink(&small), small);
+        let mut large = page(5120, 90, 0);
+        large.dots.fill(0x10_20_30);
+        let less = shrink(&large);
+        assert_eq!((less.width, less.height), (5120 / 3, 30));
+        assert!(less.dots.iter().all(|dot| *dot == 0x10_20_30));
+        let png = image::load_from_memory(&whole(&less)).unwrap();
+        assert_eq!((png.width(), png.height()), (5120 / 3, 30));
     }
 
     #[test]

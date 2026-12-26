@@ -76,6 +76,17 @@ impl Work {
     }
 }
 
+/// The screens of this computer. A build for trying things can be told to make some up,
+/// so that nobody's real one is needed.
+fn desktop() -> nbk_worker::desktop::Desktop {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("NBK_SCREEN_STAND_IN").is_some() {
+        let made_up = nbk_worker::desktop::stand_in::StandIn::default();
+        return nbk_worker::desktop::Desktop::with(Arc::new(made_up));
+    }
+    nbk_worker::desktop::Desktop::default()
+}
+
 /// Stays connected until the program has to end.
 async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
     let worker = Worker::open(home, say.clone())?;
@@ -85,7 +96,8 @@ async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
     let worker = worker
         .giving(what::JOBS, Arc::new(jobs))
         .giving(what::TERMINAL, Arc::new(terminals))
-        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()));
+        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()))
+        .giving(what::DESKTOP, Arc::new(desktop()));
     tokio::select! {
         done = worker.run() => done,
         () = serve::end() => Ok(()),

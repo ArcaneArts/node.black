@@ -577,6 +577,106 @@ impl Drop for Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::{Child, Command};
+
+    struct Runs(Child);
+
+    impl Drop for Runs {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[track_caller]
+    fn soon(mut fine: impl FnMut() -> bool) {
+        let since = Instant::now();
+        while !fine() {
+            assert!(since.elapsed() < Duration::from_secs(20), "it never happened");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Run it like this, where nobody sits:
+    /// `xvfb-run -s '-screen 0 1280x800x24' cargo test -p nbk-worker x11 -- --ignored`
+    #[test]
+    #[ignore = "needs a desktop with X11, xterm and xclip that is nobody's"]
+    fn a_real_desktop_is_seen_and_used() {
+        let folder = tempfile::tempdir().unwrap();
+        let typed = folder.path().join("typed");
+        let script = format!("IFS= read -r x; printf %s \"$x\" > {}; sleep 60", typed.display());
+        let mut desk = Desk::open().unwrap();
+        let all = desk.monitors().unwrap();
+        assert_eq!((all[0].width, all[0].height), (1280, 800));
+        let empty = desk.picture(0).unwrap();
+        let _xterm = Runs(
+            Command::new("xterm")
+                .args(["-geometry", "80x20+100+200", "-u8", "-e", "sh", "-c", &script])
+                .env("LC_ALL", "C.UTF-8")
+                .spawn()
+                .unwrap(),
+        );
+        soon(|| desk.picture(0).unwrap() != empty);
+        std::thread::sleep(Duration::from_millis(500));
+
+        // The mouse goes there, and everything that is typed arrives, also signs that
+        // this keyboard has no key for.
+        desk.act(0, &Act::Move(300, 320)).unwrap();
+        assert_eq!(desk.pointer(0), Some((300, 320)));
+        soon(|| matches!(desk.shape(), Some(Some(_))));
+        assert_eq!(desk.shape(), None);
+        for down in [true, false] {
+            desk.act(0, &Act::Button(Button::Left, down)).unwrap();
+        }
+        desk.act(0, &Act::Text("Tide: 6 m, grün € 日本 ~|\\".into())).unwrap();
+        for (key, down) in [("Shift", true), ("A", true), ("A", false), ("Shift", false)] {
+            desk.act(0, &Act::Key(key.into(), down)).unwrap();
+        }
+        for down in [true, false] {
+            desk.act(0, &Act::Key("Enter".into(), down)).unwrap();
+        }
+        soon(|| typed.exists());
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(std::fs::read_to_string(&typed).unwrap(), "Tide: 6 m, grün € 日本 ~|\\A");
+        // A terminal hides the pointer while somebody types.
+        assert_eq!(desk.shape(), Some(None));
+        // Nothing here ends anything.
+        desk.act(0, &Act::Move(i32::MIN, i32::MAX)).unwrap();
+        desk.act(0, &Act::Wheel(3, -3)).unwrap();
+        desk.act(0, &Act::Key("Unidentified".into(), true)).unwrap();
+
+        // The clipboard, both ways, with another program.
+        desk.copy("from far away").unwrap();
+        let read = Command::new("xclip").args(["-o", "-selection", "clipboard"]).output();
+        assert_eq!(read.unwrap().stdout, b"from far away");
+        let write = "printf 'from here' | xclip -selection clipboard >/dev/null 2>&1";
+        assert!(Command::new("sh").args(["-c", write]).status().unwrap().success());
+        soon(|| desk.copied().as_deref() == Some("from here"));
+
+        // The bar is above everything, and its button ends it.
+        let mut bar = Line::show("Sam controls this screen, over node.black").unwrap();
+        let red = |desk: &mut Desk| desk.picture(0).unwrap().dots[640 + 3 * 1280] == 0xb4_2318;
+        soon(|| red(&mut desk));
+        let _cover = Runs(
+            Command::new("xterm")
+                .args(["-fullscreen", "-e", "sleep", "60"])
+                .spawn()
+                .unwrap(),
+        );
+        std::thread::sleep(Duration::from_secs(1));
+        soon(|| red(&mut desk));
+        assert!(!bar.ended().unwrap());
+        let picture = desk.picture(0).unwrap();
+        // The button is at the end of it.
+        let end = (0..1280).rev().find(|x| picture.dots[8 * 1280 + x] == 0xb4_2318);
+        desk.act(0, &Act::Move(end.unwrap() as i32 - 30, 17)).unwrap();
+        for down in [true, false] {
+            desk.act(0, &Act::Button(Button::Left, down)).unwrap();
+        }
+        soon(|| bar.ended().unwrap());
+        drop(bar);
+        soon(|| !red(&mut desk));
+    }
 
     #[test]
     fn keys_have_the_numbers_that_x11_gives_them() {

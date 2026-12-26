@@ -1332,6 +1332,29 @@ operations! {
         r#ref: Target,
     }
 
+    /// Takes a picture of the screen of a computer. Whoever sits there sees that
+    /// somebody looks. Over MCP you get to see it.
+    SeeScreen "see_screen" (Looks, Needs::Level(Level::Write), of r#ref) -> ScreenShot {
+        /// The computer.
+        r#ref: Target,
+        /// Which screen, if there are several. Left out, 0, which is the first.
+        #[serde(default)]
+        screen: usize,
+    }
+
+    /// Uses the mouse and the keyboard of a computer, and takes a picture of what came
+    /// of it. Whoever sits there sees that somebody does, and can end it.
+    UseScreen "use_screen" (Changes, Needs::Level(Level::Write), of r#ref) -> ScreenShot {
+        /// The computer.
+        r#ref: Target,
+        /// Which screen, if there are several. Left out, 0, which is the first.
+        #[serde(default)]
+        screen: usize,
+        /// What to do, one after the other. Places are dots of the picture that
+        /// `see_screen` gives.
+        acts: Vec<ScreenAct>,
+    }
+
     /// Copies files and folders, with everything in them: from a computer into the
     /// tree, from the tree to a computer, or anywhere else you may write. It goes on by
     /// itself, and `copies` says how far it is. A name that is taken gets a number.

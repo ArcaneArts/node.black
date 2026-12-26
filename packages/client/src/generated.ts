@@ -1703,6 +1703,69 @@ export type Said = {
   who?: Who | null | undefined;
 };
 
+/** Something to do with the mouse or the keyboard of a computer. */
+export type ScreenAct = {
+  /** `left`, `middle` or `right`. Left out, the left one. */
+  button?: string | null | undefined;
+  do: "click";
+  /** How many times, such as 2. Left out, once. */
+  times?: number | null | undefined;
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "move";
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "drag";
+  /** Where it ends, from the left. */
+  to_x: number;
+  /** From the top. */
+  to_y: number;
+  /** Where it begins, from the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "scroll";
+  /** How many steps down, or up if it is less than 0. */
+  down: number;
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+} | {
+  do: "type";
+  /** The text. */
+  text: string;
+} | {
+  do: "press";
+  /** Such as `Enter`, `Control+c` or `Alt+Shift+Tab`. */
+  keys: string;
+} | {
+  do: "wait";
+  /** So many milliseconds, 10,000 at most. */
+  milliseconds: number;
+};
+
+/** A picture of a screen. */
+export type ScreenShot = {
+  /** How high. */
+  height: number;
+  /** The picture, as a PNG in Base64. */
+  picture: string;
+  /** Which one this is. */
+  screen: number;
+  /** What all the screens are called. */
+  screens: string[];
+  /** How wide the picture is, in dots. */
+  width: number;
+};
+
 /** The settings of a node. */
 export type Settings = {
   /** What its driver uses. */
@@ -3496,6 +3559,31 @@ export interface Operations {
     };
     answer: OpenTerminal[];
   };
+  /** Takes a picture of the screen of a computer. Whoever sits there sees that somebody looks. Over MCP you get to see it. */
+  see_screen: {
+    input: {
+      /** The computer. */
+      ref: Target;
+      /** Which screen, if there are several. Left out, 0, which is the first. */
+      screen?: number | undefined;
+    };
+    answer: ScreenShot;
+  };
+  /** Uses the mouse and the keyboard of a computer, and takes a picture of what came of it. Whoever sits there sees that somebody does, and can end it. */
+  use_screen: {
+    input: {
+      /**
+       * What to do, one after the other. Places are dots of the picture that
+       * `see_screen` gives.
+       */
+      acts: ScreenAct[];
+      /** The computer. */
+      ref: Target;
+      /** Which screen, if there are several. Left out, 0, which is the first. */
+      screen?: number | undefined;
+    };
+    answer: ScreenShot;
+  };
   /** Copies files and folders, with everything in them: from a computer into the tree, from the tree to a computer, or anywhere else you may write. It goes on by itself, and `copies` says how far it is. A name that is taken gets a number. */
   copy: {
     input: {
@@ -3644,6 +3732,8 @@ export const OPERATIONS = {
   run_job_again: { does: 'changes', body: 'none' },
   run_command: { does: 'changes', body: 'none' },
   terminals: { does: 'looks', body: 'none' },
+  see_screen: { does: 'looks', body: 'none' },
+  use_screen: { does: 'changes', body: 'none' },
   copy: { does: 'changes', body: 'none' },
   copies: { does: 'looks', body: 'none' },
   stop_copy: { does: 'changes', body: 'none' },

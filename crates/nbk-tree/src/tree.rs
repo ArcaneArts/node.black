@@ -492,6 +492,8 @@ impl Inner {
             | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
             Op::RunCommand(_)
             | Op::Terminals(_)
+            | Op::SeeScreen(_)
+            | Op::UseScreen(_)
             | Op::Copy(_)
             | Op::Copies(_)
             | Op::StopCopy(_) => {
