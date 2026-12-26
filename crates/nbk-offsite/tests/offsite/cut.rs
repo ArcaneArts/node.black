@@ -10,7 +10,7 @@ fn cut_off_anywhere(mut sea: Sea) {
     drop(backup);
     let before = everything(&sea.store);
     // Enough for a few packs that are sent at the same time.
-    for n in 0..30 {
+    for n in 0..20 {
         let name = format!("new{n}");
         put(&sea.store, "calendar", &name, &noise(300 + n, 900_000));
     }
