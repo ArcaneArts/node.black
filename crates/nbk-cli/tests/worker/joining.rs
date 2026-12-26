@@ -77,7 +77,10 @@ fn a_person_opens_something_and_the_computer_answers() {
     house.soon(&at, |it| it["here"] == true);
     // Closed on the computer, and it says so itself.
     let settings = folder.path().join("settings.toml");
-    std::fs::write(&settings, "[desktop]\non = false\nto = [\"*\"]\n").unwrap();
+    // Whole or not at all, or it reads an empty one first and has heard of nothing.
+    let new = folder.path().join("settings.new");
+    std::fs::write(&new, "[desktop]\non = false\nto = [\"*\"]\n").unwrap();
+    std::fs::rename(&new, &settings).unwrap();
     computer.hear("different now");
     let heard = open(&house, &house.key, &wants);
     assert!(
