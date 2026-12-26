@@ -20,7 +20,7 @@ import type { Auth } from './sign-in/auth.ts';
 import { withProof } from './sign-in/prove.tsx';
 import { Notices, showQuiet } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { back, below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { back, below, go, nameTop, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { browserSheet, load, SetupProvider, type ShareTo, type Tells, useAddress, useDevice, useGo, useHome, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard } from './embed/embed.tsx';
@@ -153,6 +153,9 @@ function Window({ titlebar, onWaiting }: Around) {
     return client.wire.online.subscribe(send);
   }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
+  // Somebody may give the organization another name while this is open.
+  const called = me?.top.name;
+  useEffect(() => { if (called) nameTop(called); }, [called]);
   const counts = useCounts();
 
   const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
@@ -252,7 +255,7 @@ function Page() {
     if (only && route.path === '/') return <AppPage id={only} at="" open={undefined} />;
     // `?on=event/ev1` is a record in it.
     const [type, ...id] = (route.query.get('on') ?? '').split('/');
-    return <At target={route.path} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
+    return <At target={route.path} or={route.or} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
   }
   if (route.is === 'node') {
     const part = partOf(route.ref);
@@ -313,7 +316,7 @@ function AtTalk({ node, id }: { node: string; id: string }) {
 /** Something in the tree, by path or ref. It stays on screen while it is
  * renamed or moved, and the address follows. What a driver lists in a node,
  * such as a file in a repository, is shown by the screen of that node. */
-function At({ target, on }: { target: string; on: Part }) {
+function At({ target, or, on }: { target: string; or?: string | undefined; on: Part }) {
   const client = useClient();
   const route = useRoute();
   const me = useMe();
@@ -350,10 +353,14 @@ function At({ target, on }: { target: string; on: Part }) {
     last.current = { target: next.is === 'tree' ? next.path : next.is === 'node' ? next.ref : target, ref: node.ref };
     replace(to);
   }, [node, to, me]);
+  // The organization had another name when somebody kept this address.
+  const before = or !== undefined && error !== undefined && isNotThere(error);
+  useEffect(() => { if (before) replace(toPath(or, route.query.toString())); }, [before, or, route.query]);
   const isClosed = !node && error instanceof Problem && error.wrong.error === 'no_access';
   const closed = useClosed(isClosed ? asked : null);
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
+  if (before) return <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
   // It would look as if somebody had removed it.
   if (error && !isNotThere(error)) return <Frame title={nameOf(target)}><Nothing title={`${nameOf(target)} cannot be shown right now`}>{error.message}</Nothing></Frame>;

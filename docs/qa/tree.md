@@ -10,7 +10,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 
 | Step | Do | Then |
 | --- | --- | --- |
-| TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
+| TREE-1 | Before signing in, open the address with `/tidewater/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
 | TREE-2 | Type the code of Jo, which is the end of Jo's link in the terminal | You are in, and on that page, not at the top |
 | TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
 
@@ -25,7 +25,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-8 | Press ⌘K, type `steam box`, press Enter | `steam box.yaml` opens, although you never said where it is |
 | TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
 | TREE-10 | In "workshop", in a wide window, press the word "Changed" above the list. In a narrow one the column is not there | The latest change is on top |
-| TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
+| TREE-11 | Change the end of the address to `/tidewater/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
 
 ## Adding and naming
 

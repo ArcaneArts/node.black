@@ -1,5 +1,7 @@
-// Addresses. What is in the tree has its path in it, so an address can be read:
-//   /at/projects/api/README.md     something in the tree
+// Addresses. What is in the tree has its path in it, behind the name of the
+// organization, so an address can be read:
+//   /tidewater/projects/README.md  something in the tree
+//   /at/projects/README.md         the same, whatever the organization is called
 //   /apps/calendar/week            an app, and where in it
 //   /node/k29x                     a link that survives renaming
 //   /node/k29x/src/main.rs         the same, to something in a repository
@@ -10,15 +12,25 @@ import { travel } from '@node-black/ui';
 import { useSyncExternalStore } from 'react';
 
 export type Route =
-  | { is: 'tree'; path: string; query: URLSearchParams }
+  /** `or` is the path if the first word is what the organization was called once. */
+  | { is: 'tree'; path: string; query: URLSearchParams; or?: string }
   | { is: 'app'; app: string; at: string; query: URLSearchParams }
   | { is: 'node'; ref: string; query: URLSearchParams }
   | { is: 'page'; page: string; query: URLSearchParams };
 
+/** What addresses begin with that are not in the tree: pages of the app, and what the
+ * server has there. An organization with such a name has `/at`. */
+const TAKEN = new Set([
+  'at', 'apps', 'node', 'search', 'shared', 'notices', 'call', 'trash', 'settings', 'invite', 'in', 'open',
+  'v1', 'auth', 'dav', 'dial', 'git', 'mcp', 'uploads', 'assets', 'frames',
+]);
+/** The name of the organization, as addresses have it. */
+let top = 'at';
+
 const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 /** The address of a path in the tree. */
-export const toPath = (path: string, query = ''): string => `/at${path === '/' ? '' : encode(path)}${query && `?${query}`}`;
+export const toPath = (path: string, query = ''): string => `/${encodeURIComponent(top)}${path === '/' ? '' : encode(path)}${query && `?${query}`}`;
 export const toApp = (app: string, at = ''): string => `/apps/${encodeURIComponent(app)}${at && `/${encode(at)}`}`;
 /** The page with everything that a search finds, or only what is in `under`. In an
  * app for one job that is what belongs to it, until somebody looks `everywhere`. */
@@ -40,11 +52,31 @@ export function readRoute(address: string): Route {
     }
   });
   const [first, second, ...rest] = parts;
-  if (first === undefined || first === 'at') return { is: 'tree', path: `/${parts.slice(1).join('/')}`, query };
+  const below = `/${parts.slice(1).join('/')}`;
+  if (first === undefined || first === 'at' || first === top) return { is: 'tree', path: below, query };
   if (first === 'apps' && second !== undefined) return { is: 'app', app: second, at: rest.join('/'), query };
   // A ref is written the way an address is, so it stays as it came.
   if (first === 'node' && second !== undefined) return { is: 'node', ref: `node:${path.replace(/^\/node\//, '').replace(/\/$/, '').replace(/^([^/%]+)%23/, '$1#')}`, query };
-  return { is: 'page', page: parts.join('/'), query };
+  if (TAKEN.has(first)) return { is: 'page', page: parts.join('/'), query };
+  // A path as somebody types it, or an old name of the organization.
+  return { is: 'tree', path: `/${parts.join('/')}`, query, or: below };
+}
+
+/** What the organization is called. From then on, addresses begin with it. */
+export function nameTop(name: string): void {
+  const word = name.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const next = word === '' || TAKEN.has(word) ? 'at' : word;
+  if (next === top) return;
+  top = next;
+  if (typeof window !== 'undefined') now = { address: here(), route: readRoute(here()) };
+}
+
+/** Pages that drivers bring have addresses of their own as well. */
+export function takePages(names: readonly string[]): void {
+  if (names.every((one) => TAKEN.has(one))) return;
+  for (const one of names) TAKEN.add(one);
+  if (TAKEN.has(top)) top = 'at';
+  if (typeof window !== 'undefined') now = { address: here(), route: readRoute(here()) };
 }
 
 const listeners = new Set<() => void>();
@@ -114,7 +146,8 @@ export function replace(to: string): void {
  * `home` is where it ends if nothing is behind. */
 export function back(to: string | undefined, home: string): void {
   const at = place();
-  const plain = (one: string) => (/^\/(at)?(\?|$)/.test(one) ? home : one);
+  const isTop = (one: string) => { const route = readRoute(one); return route.is === 'tree' && route.path === '/'; };
+  const plain = (one: string) => (isTop(one) ? home : one);
   const isOwn = (one: string) => plain(one).split('?')[0] === home || one.startsWith(`${home}/`);
   for (let i = at - 1; to !== undefined && i >= 0; i -= 1) {
     const one = trail[i];

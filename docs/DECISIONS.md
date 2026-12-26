@@ -468,6 +468,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A334 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
 | A335 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
 | A336 | Backups do not go to WebDAV or FTP. |
+| A337 | The address of something in the tree begins with the name of the organization: `/tidewater/company/harbor.png`. Without a word there, a folder called `apps` or `notices` would have the address of a page. `/at/company/harbor.png` leads to the same place, and so does `/company/harbor.png`, as the panel shows it. After the organization got another name, addresses with the old one still work. One that is called like a page, such as Notices, has `/at`. |
+| A338 | A page that was open while the server was updated asks for parts that are gone. It loads the new version by itself, once, and not during a call. |
 
 ## Open questions
 

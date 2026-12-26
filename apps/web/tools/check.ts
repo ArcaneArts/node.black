@@ -48,11 +48,11 @@ const CHECKS: Check[] = [
       // have something happen in it.
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
-      await page.waitForURL(/\/at\/projects$/);
+      await page.waitForURL(/\/tidewater\/projects$/);
       await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
-      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+      same(new URL(page.url()).pathname, '/tidewater/projects', 'the address');
     },
   },
   {
@@ -191,7 +191,7 @@ const CHECKS: Check[] = [
       await heading(page, 'contracts');
       await other(page, 'dana', 'move', { ref: 'node:contracts', name: 'papers' });
       await heading(page, 'papers');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/papers');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/papers');
       await page.locator(row('lease 2026.pdf')).waitFor();
     },
   },
@@ -294,7 +294,7 @@ const CHECKS: Check[] = [
     name: 'links: a ref leads to the path, and what is shared alone has none', at: '/node/brief', on: desktop,
     async run(page) {
       await heading(page, 'launch brief.md');
-      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/at/projects/api/launch brief.md');
+      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/tidewater/projects/api/launch brief.md');
       await page.goto(new URL('/node/brief?me=claude', page.url()).href);
       await heading(page, 'launch brief.md');
       must(page.url().includes('/node/brief'), 'it made up a path');
@@ -318,7 +318,7 @@ const CHECKS: Check[] = [
       await page.locator(row('main.rs')).dblclick();
       await heading(page, 'main.rs');
       await page.getByText('let boats = harbor::boats()').waitFor();
-      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(new URL(page.url()).pathname, '/tidewater/projects/api/code/main/src/main.rs', 'address');
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();

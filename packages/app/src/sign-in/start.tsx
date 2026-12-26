@@ -5,7 +5,7 @@ import { type AboutServer, isOut, Unreachable, type Wire } from '@node-black/cli
 import { Broken, Caught, type Host, keepColors, keptColors, Loading, PLAIN, Ui } from '@node-black/ui';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { App, type AppProps } from '../app.tsx';
-import { go, replace, toPath, useRoute } from '../route.ts';
+import { go, nameTop, replace, takePages, toPath, useRoute } from '../route.ts';
 import { readOpen } from '../open/address.ts';
 import type { Auth } from './auth.ts';
 import { Accept, ComeIn, First, SignIn } from './pages.tsx';
@@ -17,6 +17,13 @@ const LAST = 'last-here';
 const last = {
   get: (): string | null => { try { return localStorage.getItem(LAST); } catch { return null; } },
   set: (id: string | null) => { try { if (id) localStorage.setItem(LAST, id); else localStorage.removeItem(LAST); } catch { /* a private window */ } },
+};
+
+/** What the organization is called, for the next time without a connection. */
+const LAST_TOP = 'last-top';
+const lastTop = {
+  get: (): string => { try { return localStorage.getItem(LAST_TOP) ?? ''; } catch { return ''; } },
+  set: (name: string | null) => { try { if (name) localStorage.setItem(LAST_TOP, name); else localStorage.removeItem(LAST_TOP); } catch { /* a private window */ } },
 };
 
 /** Whoever comes next must not see the colors of whoever was here. */
@@ -42,6 +49,7 @@ type StartProps = Omit<AppProps, 'me' | 'onSignedOut'> & {
 export const Start = (props: StartProps) => <Caught broken={(wrong, again) => <Broken wrong={wrong} again={again} />}><Whoever {...props} /></Caught>;
 
 function Whoever({ linkWire, ...props }: StartProps) {
+  useState(() => takePages(props.drivers.flatMap((one) => Object.keys(one.pages ?? {}))));
   const open = readOpen(useRoute());
   const link = open?.link;
   const wire = useMemo(() => (link === undefined ? undefined : linkWire?.(link)), [link, linkWire]);
@@ -55,17 +63,23 @@ function Account({ auth, ...props }: Omit<StartProps, 'linkWire'>) {
   const route = useRoute();
   const [here, setHere] = useState<Here>({ is: 'asking' });
   const look = useCallback(() => {
-    wire.run('me', {}).then(({ user }) => {
+    wire.run('me', {}).then(({ user, top }) => {
       last.set(user.id);
+      lastTop.set(top.name);
+      nameTop(top.name);
       others(user.id);
       setHere({ is: 'in', me: user.id });
     }, (e: unknown) => {
       const known = last.get();
       if (isOut(e)) {
         others(null);
+        lastTop.set(null);
         setHere({ is: 'out' });
       }
-      else if (e instanceof Unreachable && known) setHere({ is: 'in', me: known });
+      else if (e instanceof Unreachable && known) {
+        nameTop(lastTop.get());
+        setHere({ is: 'in', me: known });
+      }
       else setHere({ is: 'out', why: e instanceof Unreachable ? 'The server cannot be reached right now.' : e instanceof Error ? e.message : String(e) });
     });
   }, [wire]);
@@ -92,6 +106,7 @@ function Account({ auth, ...props }: Omit<StartProps, 'linkWire'>) {
   // Signing out, here or because somebody cut this browser off.
   const onOut = useCallback((why?: string) => {
     last.set(null);
+    lastTop.set(null);
     others(null);
     setHere({ is: 'out', ...(why && { why }) });
   }, []);
