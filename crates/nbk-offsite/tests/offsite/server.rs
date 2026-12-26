@@ -259,7 +259,9 @@ fn a_slow_server_does_not_keep_a_folder_waiting() {
     keeper.ask().unwrap();
     put(&sea.store, "inbox", "same", b"again");
     sea.bucket().now().delay = Duration::ZERO;
-    keeper.run(&sea.store, &NoFolders, &|| NOW + 2 * HOUR + 1, &GO).unwrap();
+    keeper
+        .run(&sea.store, &NoFolders, &|| NOW + 2 * HOUR + 1, &GO)
+        .unwrap();
     let status = keeper.status().unwrap();
     assert_eq!(status[&folder].good, status[&away].good);
 }

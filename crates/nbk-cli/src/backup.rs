@@ -8,15 +8,16 @@ use clap::{Args, Subcommand};
 use nbk_core::op::AddBackup;
 use nbk_core::{BackupPlace, BackupWay, Error as CoreError, Failing};
 use nbk_safe::{
-    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, Places, StillFolders, Target, Way, restore,
+    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, Places, StillFolders, Target, Way,
+    restore,
 };
 use nbk_store::{Key, SealedSoFar, Secret, Store};
 use nbk_tree::{Safekeeping, Tree};
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type Result<T> = std::result::Result<T, String>;
