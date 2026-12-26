@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
@@ -25,6 +25,7 @@ pub struct Office {
     pub tree: Tree,
     pub nears: Nears,
     pub dana: NodeId,
+    browser: OnceLock<Caller>,
     folder: tempfile::TempDir,
 }
 
@@ -83,6 +84,7 @@ impl Office {
             tree,
             nears,
             dana,
+            browser: OnceLock::new(),
             folder,
         };
         office.ok(
@@ -106,15 +108,17 @@ impl Office {
     /// Does something as Dana.
     #[track_caller]
     pub fn ok(&self, id: &str, input: Value) -> Value {
-        let who = Caller {
-            user: self.dana.clone(),
-            connection: None,
-            really: None,
-            zone: None,
-            proved: Some(Duration::ZERO),
-        };
+        // As in a browser, right after they showed who they are.
+        let who = self.browser.get_or_init(|| {
+            let key = self.key(&self.dana);
+            let who = self.run.block_on(self.tree.enter(&key, None)).unwrap();
+            Caller {
+                proved: Some(Duration::ZERO),
+                ..who
+            }
+        });
         let op = Op::parse(id, input).unwrap();
-        let done = self.run.block_on(self.nears.run(&who, op.into()));
+        let done = self.run.block_on(self.nears.run(who, op.into()));
         serde_json::to_value(done.unwrap_or_else(|e| panic!("{id}: {e}"))).unwrap()
     }
 
