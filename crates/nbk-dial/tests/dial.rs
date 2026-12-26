@@ -261,7 +261,7 @@ async fn read_sees_it_and_write_uses_it() {
     assert!(matches!(no, Err(Error::NoAccess { needs: Level::Read })));
 
     drop(session);
-    assert!(matches!(stream.into.next().await, Err(Line::Stopped(_))));
+    assert_eq!(stream.into.next().await, Err(Line::Left));
     let uses = async || stage.ok(&sam, "uses", json!({ "ref": at })).await["items"].clone();
     soon(async || !uses().await[0]["ended"].is_null()).await;
     assert_eq!(uses().await[0]["what"], "terminal");

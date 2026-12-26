@@ -21,7 +21,9 @@ use nbk_driver::*;
 use std::collections::BTreeSet;
 
 /// Fields nobody can change once a message is there.
-const FIXED: &[&str] = &["from", "at", "n", "line", "thread", "spot", "brought"];
+const FIXED: &[&str] = &[
+    "from", "at", "n", "line", "thread", "spot", "brought", "call",
+];
 /// Who really wrote it. They change only when an AI puts it in other words.
 const SIGNED: &[&str] = &["ai", "through"];
 /// Fields that change when others do something with a message.
@@ -34,7 +36,8 @@ const SHARED: &[&str] = &[
     "pinned_by",
 ];
 /// Fields a new message cannot have yet.
-const LATER: &[&str] = &["closed", "edited", "gone", "gone_by"];
+/// Whoever says that there was a call is the core, and never a person.
+const LATER: &[&str] = &["closed", "edited", "gone", "gone_by", "call"];
 /// Those of them that one from another service does have.
 const BROUGHT: &[&str] = &["replies", "last_n", "last_at", "edited"];
 /// Fields that change without anything being said.

@@ -11,6 +11,7 @@ Open source and self-hostable, including on a machine that never touches the int
 **Status: being built.** The server runs, with files, chat, mail and sign-in in it, and the web app runs on it.
 
 ```text
+rustup target add wasm32-unknown-unknown                once, for the part of the web app that is written in Rust
 pnpm install && pnpm --filter @node-black/web build     the web app, which goes into the program
 cargo run --release -p nbk-cli -- serve                 prints a link. Whoever opens it makes the organization
 cargo run --release -p nbk-cli -- demo                  a made-up organization, with a link for each person in it

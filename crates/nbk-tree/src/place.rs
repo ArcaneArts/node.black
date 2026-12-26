@@ -260,9 +260,12 @@ impl Inner {
 
     /// The top of the tree, or an error if there is no organization yet.
     pub fn top(&self) -> Result<Arc<Place>> {
-        let top = self.place(&stored::id(crate::TOP)?);
-        let new = |_| Error::refused("there is no organization here yet");
-        top.map(|(place, _)| place).map_err(new)
+        match self.place(&stored::id(crate::TOP)?) {
+            Ok((place, _)) => Ok(place),
+            // Nothing else means that. It would look as if all of it was gone.
+            Err(Error::NotFound { .. }) => Err(Error::refused("there is no organization here yet")),
+            Err(e) => Err(e),
+        }
     }
 }
 

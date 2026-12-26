@@ -40,6 +40,8 @@ export interface DoOptions<O extends OpId> {
   /** The screen deals with a refusal itself, such as a form that shows it next
    * to a field. */
   quiet?: boolean | undefined;
+  /** See `RunOptions`. */
+  provesItself?: boolean | undefined;
   onDone?: ((answer: Answer<O>) => void) | undefined;
 }
 
@@ -81,7 +83,7 @@ const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'ba
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
-const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], silence: ['get_notice_settings'], set_avatar: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
+const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], set_defaults: ['get_choices'], silence: ['get_notice_settings'], set_avatar: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;
@@ -138,6 +140,7 @@ interface Pending {
   guess: Guess | undefined;
   waits: boolean;
   quiet: boolean;
+  provesItself?: boolean | undefined;
   waiting: boolean;
   /** The server could not take it. It is tried again with the next
    * connection, and when the app starts. */
@@ -300,6 +303,12 @@ export class Client {
     await Promise.allSettled(all.map((one) => one.fetching));
   }
 
+  /** The same for every answer of one kind, such as after something that only
+   * changes that. */
+  renew(op: OpId): void {
+    for (const held of this.held.values()) if (held.op === op) this.refresh(held, FAST);
+  }
+
   /** Asks once. Without a connection it answers with what this device has, and
    * with what was done on it since. */
   async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
@@ -362,7 +371,7 @@ export class Client {
     if (options.onDone) done.then(options.onDone, () => {});
     const pending: Pending = {
       request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known, request),
-      waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.latest = Math.max(this.now(), this.latest + 1), progress: options.bytes ? 0 : undefined, resolve, reject,
+      waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, provesItself: options.provesItself, waiting: false, at: this.latest = Math.max(this.now(), this.latest + 1), progress: options.bytes ? 0 : undefined, resolve, reject,
     };
     if (op === 'write') pending.over = this.pending.find((one) => one.woken && one.op === 'write' && one.input.ref === sent.ref);
     // Whatever is done to it next can look it up already.
@@ -416,6 +425,7 @@ export class Client {
       const answer = await this.wire.run(pending.op, this.toSend(pending), {
         request: pending.request,
         bytes: pending.bytes,
+        provesItself: pending.provesItself,
         onProgress: (sent, all) => {
           pending.progress = all > 0 ? sent / all : 1;
           this.told();
@@ -617,6 +627,9 @@ export class Client {
       case 'program':
         for (const held of this.held.values()) if (held.op === 'programs' || held.op === 'uses') this.refresh(held, FAST);
         return;
+      case 'job':
+        for (const held of this.held.values()) if (held.op === 'jobs' || (held.op === 'get_job' && (held.input as { id: string }).id === event.id)) this.refresh(held, FAST);
+        return;
       case 'notice':
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;
@@ -626,6 +639,8 @@ export class Client {
       case 'choices':
         for (const held of this.held.values()) if (held.op === 'get_choices') this.refresh(held, FAST);
         return;
+      // It is about everything in there, and happens once in a while.
+      case 'away':
       case 'access':
       case 'behind':
         for (const held of this.held.values()) this.refresh(held, FAST);

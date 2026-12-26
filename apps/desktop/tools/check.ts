@@ -11,7 +11,7 @@ const checks: Check[] = [
     name: 'a button hands back to Rust what came from it', at: 'stuck', on,
     async run(page) {
       await page.getByRole('button', { name: 'Put them back' }).click();
-      same(await asked(page), [['does', { do: 'decide', folder: 'folder-Harbor photos', what: 'put_back' }]], 'asked');
+      same(await asked(page), [['does', { do: 'decide', folder: 'Harbor photos'.length, what: 'put_back' }]], 'asked');
       await page.getByRole('button', { name: 'Put them back' }).waitFor({ state: 'detached' });
     },
   },
@@ -47,6 +47,19 @@ const checks: Check[] = [
     async run(page) {
       await page.evaluate(() => (window as unknown as { change: (to: object) => void }).change({ title: '2 things on their way' }));
       await page.getByRole('heading', { name: '2 things on their way' }).waitFor();
+    },
+  },
+  {
+    name: 'a repository that somebody took off this computer comes back from its menu', at: 'in-step', on,
+    async run(page) {
+      await page.getByText('1 commit, 3 changed files not pushed').waitFor();
+      await page.getByRole('button', { name: /^More for tide tables/ }).click();
+      const now = await menu(page);
+      must(now.includes('Bring it back') && !now.includes('Show the files'), `the menu has ${now.join(', ')}`);
+      await page.getByRole('button', { name: /^More for tide tables/ }).click();
+      await page.getByRole('menuitem', { name: 'Bring it back' }).click();
+      await page.waitForFunction(() => (window as unknown as { asked: unknown[] }).asked.length > 0);
+      same(await asked(page), [['does', { do: 'let_go', folder: 'tide tables'.length }]], 'asked');
     },
   },
   {
@@ -166,11 +179,37 @@ const first: Check[] = [
     },
   },
   {
-    name: 'first: without a server it can still be finished', at: 'keep-away', on: window_,
+    // Pressed too early it kept nothing, and nobody was ever asked again.
+    name: 'first: nobody can finish before there is something to choose', at: 'keep-slow', on: window_,
     async run(page) {
-      await page.getByText('You can choose later').waitFor();
+      const done = page.getByRole('button', { name: 'Done' });
+      await done.waitFor();
+      must(await done.isDisabled(), 'Done can be pressed without a list');
+      await page.evaluate(() => (window as unknown as { arrive: () => void }).arrive());
+      await page.getByRole('switch', { name: /Your own folder/ }).waitFor();
+      await done.click();
+      await page.getByText('And on it goes.').waitFor();
+      same(await did(page), [['done', ['node:sam'], false]], 'did');
+    },
+  },
+  {
+    name: 'first: without a server it goes on, and is asked again another time', at: 'keep-away', on: window_,
+    async run(page) {
+      await page.getByText('You are asked again the next time').waitFor();
+      must(await page.getByRole('button', { name: 'Done' }).count() === 0, 'there is a Done with nothing to choose');
+      await page.getByRole('button', { name: 'Not now' }).click();
+      await page.getByText('And on it goes.').waitFor();
+      same(await did(page), [], 'did');
+    },
+  },
+  {
+    name: 'first: once the server is back, it can be chosen after all', at: 'keep-away', on: window_,
+    async run(page) {
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await page.getByRole('switch', { name: /projects/ }).click();
       await page.getByRole('button', { name: 'Done' }).click();
-      same(await did(page), [['done', [], false]], 'did');
+      await page.getByText('And on it goes.').waitFor();
+      same(await did(page), [['done', ['node:sam', 'node:projects'], false]], 'did');
     },
   },
 ];

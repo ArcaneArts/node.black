@@ -383,8 +383,10 @@ pub(crate) async fn import_csv(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let gap = step.gap(None, None).await?;
     let places = step.places(gap, rows.len());
     let mut refused = Refused::default();
+    let mut ids_made = Vec::new();
     for (n, (row, place)) in rows.iter().zip(places).enumerate() {
         let id = step.add(None, place).await?;
+        ids_made.push(id.clone());
         for (column, field) in taken.iter().zip(&ids) {
             let cell = row
                 .get(column.at)
@@ -410,6 +412,9 @@ pub(crate) async fn import_csv(cx: &Cx, input: &Fields) -> Result<Outcome> {
     step.line("imported", json!({ "count": count }));
     step.out.reply =
         json!({ "added": count, "refused": refused.some, "refused_count": refused.count });
+    if input.yes("with_ids") {
+        step.out.reply["rows"] = ids_made.into();
+    }
     let mut out = step.finish().await?;
     out.changes.splice(0..0, made.into_iter().map(Change::Put));
     Ok(out)

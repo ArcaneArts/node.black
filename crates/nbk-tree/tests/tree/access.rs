@@ -1,7 +1,7 @@
 //! Who can open what, at different depths and in every special case.
 
 use crate::stage::Stage;
-use nbk_core::{Core, Error, Level, Op};
+use nbk_core::{Caller, Core, Error, Level, Op};
 use nbk_driver::json;
 use std::sync::atomic::Ordering;
 
@@ -475,4 +475,67 @@ async fn a_long_list_is_not_many_questions() {
         let is_new = name.len() == "07.txt".len();
         assert!(!is_new || item["hash"].is_string(), "{name}: {item}");
     }
+}
+
+/// What an account can open, for the page of that account. Each sees of it what
+/// they could look up in the places themselves.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_somebody_was_given_is_one_list() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let lee = stage.person("Lee").await;
+    for (above, name) in [
+        ("/", "projects"),
+        ("/projects", "a"),
+        ("/projects/a", "deep"),
+        ("/projects/a/deep", "down"),
+        ("/", "money"),
+        ("/", "old"),
+    ] {
+        stage.make(above, name, "folder").await;
+    }
+    stage.make("/money", "plan.txt", "text").await;
+    let given = async |who: &Caller, user: Option<&str>| -> Vec<String> {
+        let all = stage.ok(who, "given", json!({ "user": user })).await;
+        let all = all["items"].as_array().unwrap().iter();
+        all.map(|one| {
+            let (name, share) = (one["entry"]["name"].as_str().unwrap(), &one["share"]);
+            format!("{name} {}", share["level"].as_str().unwrap())
+        })
+        .collect()
+    };
+    assert_eq!(given(&sam, None).await, [""; 0]);
+    stage.share("/projects", "sam", "read").await;
+    // However deep, and also a single file.
+    stage.share("/projects/a/deep/down", "sam", "write").await;
+    stage.share("/money/plan.txt", "sam", "read").await;
+    stage.share("/old", "sam", "write").await;
+    let all = ["plan.txt read", "old write", "projects read", "down write"];
+    let mut own = given(&sam, None).await;
+    let mut dana = given(&stage.dana, Some("sam")).await;
+    // A place comes before what is in it.
+    let at = |name: &str| dana.iter().position(|one| one == name).unwrap();
+    assert!(at("projects read") < at("down write"), "{dana:?}");
+    let mut all = all.map(str::to_owned);
+    all.sort();
+    own.sort();
+    dana.sort();
+    assert_eq!((&own[..], &dana[..]), (&all[..], &all[..]));
+
+    // Lee sees what both can open, and no name of anything else.
+    assert_eq!(given(&lee, Some("sam")).await, [""; 0]);
+    stage.share("/projects/a", "lee", "read").await;
+    assert_eq!(given(&lee, Some("sam")).await, ["down write"]);
+
+    // What is over, taken back or thrown away is not in it.
+    let until = stage.now() + 1000;
+    let share = json!({ "ref": "/old", "user": "sam", "level": "write", "until": until });
+    stage.ok(&stage.dana, "share", share).await;
+    stage.wait(2000);
+    let trash = json!({ "ref": "/money/plan.txt" });
+    stage.ok(&stage.dana, "trash", trash).await;
+    assert_eq!(given(&sam, None).await, ["projects read", "down write"]);
+    let take = json!({ "ref": "/projects", "user": "sam" });
+    stage.ok(&stage.dana, "unshare", take).await;
+    assert_eq!(given(&sam, None).await, ["down write"]);
 }

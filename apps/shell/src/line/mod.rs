@@ -7,19 +7,21 @@ mod keys;
 pub(crate) mod live;
 pub(crate) mod together;
 
-use crate::{handed, news};
-pub(crate) use http::client;
-pub(crate) use http::{Fail, Reply, Server};
+use crate::{engine, handed, news};
+use http::There;
+pub(crate) use http::{Fail, Reply, Server, client};
 #[cfg(debug_assertions)]
 pub(crate) use keys::try_secret;
 use reqwest::Client;
 use serde_json::{Map, Value, json};
 use std::{
+    cmp::Ordering,
     fs,
     path::{Path, PathBuf},
 };
 use tauri::{
     AppHandle, Emitter, Manager, State, Url,
+    async_runtime::spawn_blocking,
     http::{Request, Response, header},
 };
 use tokio::sync::RwLock;
@@ -30,6 +32,9 @@ pub(crate) struct Place {
     address: Url,
     /// What the organization is called, if the server tells.
     name: Option<String>,
+    /// The ID of whoever signed in last. What this device holds is theirs.
+    #[serde(default)]
+    user: Option<String>,
 }
 
 #[derive(Default)]
@@ -98,6 +103,14 @@ pub(crate) fn from_disk(folder: &Path, key: Option<String>) -> Option<Server> {
     })
 }
 
+/// The server of the app with this identifier, who is signed in, and their key. Its things are in
+/// `folder`.
+#[cfg(desktop)]
+pub(crate) fn who_is_here(folder: &Path, app: &str) -> Option<(Url, String, String)> {
+    let place: Place = serde_json::from_slice(&fs::read(folder.join(PLACE)).ok()?).ok()?;
+    Some((place.address, place.user?, keys::key_of(app)?))
+}
+
 /// Picks up where the app was.
 pub(crate) fn begin(app: &AppHandle) {
     let read = || serde_json::from_slice(&fs::read(file(app).ok()?).ok()?).ok();
@@ -107,6 +120,68 @@ pub(crate) fn begin(app: &AppHandle) {
     *app.state::<Line>().now.blocking_write() = Now { place, key };
     // Also for whoever signed in before there was this.
     together::leave(app);
+}
+
+/// Opens what this device holds for whoever is signed in. Nothing that goes wrong with it keeps
+/// them out: the page asks the server by itself.
+pub(crate) async fn open_engine(app: &AppHandle) {
+    // Nobody has tried it on a phone yet, and an app for one job has nothing to show it with.
+    #[cfg(desktop)]
+    let runs = crate::is_main(app);
+    #[cfg(mobile)]
+    let runs = false;
+    if !runs {
+        return;
+    }
+    let done = async {
+        let line = app.state::<Line>();
+        let user = line.now.read().await.place.as_ref()?.user.clone()?;
+        let server = line.server().await.ok()?;
+        server.key.as_ref()?;
+        let all = app.path().app_data_dir();
+        #[cfg(desktop)]
+        let name = crate::desktop::computer().unwrap_or_else(|| here(app));
+        #[cfg(mobile)]
+        let name = here(app);
+        #[cfg(desktop)]
+        crate::desktop::follow(app, Ok(None));
+        let open = move || engine::open(&all.map_err(|e| e.to_string())?, &server, &user, name);
+        Some(
+            spawn_blocking(open)
+                .await
+                .unwrap_or_else(|e| Err(e.to_string())),
+        )
+    };
+    let Some(done) = done.await else { return };
+    match &done {
+        Ok(device) => {
+            let app = app.clone();
+            engine::tell(device, move |what, it| {
+                let _ = app.emit(what, it);
+            });
+        }
+        Err(why) => eprintln!("the sync engine did not start: {why}"),
+    }
+    #[cfg(desktop)]
+    crate::desktop::follow(app, done.map(Some));
+}
+
+/// Nobody works for them any more. What this device holds stays, for when they are back.
+fn close_engine(app: &AppHandle) {
+    engine::close();
+    #[cfg(desktop)]
+    crate::desktop::follow(app, Ok(None));
+    #[cfg(mobile)]
+    let _ = app;
+}
+
+/// The ID of whoever is signed in.
+#[cfg(desktop)]
+pub(crate) fn user(app: &AppHandle) -> Option<String> {
+    let line = app.state::<Line>();
+    let now = line.now.try_read().ok()?;
+    now.key.as_ref()?;
+    now.place.as_ref()?.user.clone()
 }
 
 /// Where that server is. Links to it are ours too.
@@ -148,31 +223,67 @@ pub(crate) struct Found {
     code: Option<String>,
 }
 
+/// What came of looking for one. `Answer` in `apps/desktop/web/first/where.tsx`.
+#[derive(serde::Serialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub(crate) enum Looked {
+    Found(Found),
+    /// Nobody answers.
+    Nobody {
+        address: Url,
+    },
+    /// Somebody does, and it is not one of ours.
+    Other {
+        address: Url,
+    },
+    /// It is ours, and too old for this app.
+    ServerOld {
+        address: Url,
+    },
+    /// It is ours, and this app is too old for it.
+    AppOld {
+        address: Url,
+    },
+    /// What was typed is no address.
+    NoAddress,
+}
+
 /// Finds the server somebody typed the address of.
 #[tauri::command]
-pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Found> {
-    let typed = address::read(&text).ok_or_else(|| {
-        Fail::Said(json!({"error": "bad_input", "field": "address", "why": "is not an address"}))
-    })?;
+pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Looked> {
+    let Some(typed) = address::read(&text) else {
+        return Ok(Looked::NoAddress);
+    };
     #[cfg(target_os = "ios")]
     if let Some(address) = typed.try_these.first() {
         may_go_near(address).await?;
     }
-    let mut wrong = Fail::Unreachable("Nobody answers there".into());
+    let mut last = Looked::NoAddress;
     for address in typed.try_these {
-        match line.stranger(address.clone()).about().await {
-            Ok(name) => {
-                return Ok(Found {
-                    safe: address.scheme() == "https",
-                    place: Place { address, name },
-                    invite: typed.invite,
-                    code: typed.code,
+        last = match line.stranger(address.clone()).about().await {
+            There::Ours { name, fits } => {
+                return Ok(match fits {
+                    Ordering::Equal => Looked::Found(Found {
+                        safe: address.scheme() == "https",
+                        place: Place {
+                            address,
+                            name,
+                            user: None,
+                        },
+                        invite: typed.invite,
+                        code: typed.code,
+                    }),
+                    Ordering::Less => Looked::ServerOld { address },
+                    Ordering::Greater => Looked::AppOld { address },
                 });
             }
-            Err(e) => wrong = e,
-        }
+            There::Other => Looked::Other { address },
+            // Whatever was at the first address says more than that nobody is at the second.
+            There::Nobody if matches!(last, Looked::Other { .. }) => last,
+            There::Nobody => Looked::Nobody { address },
+        };
     }
-    Err(wrong)
+    Ok(last)
 }
 
 /// iOS only lets an app reach computers in the same network once somebody allowed it. This lets it ask,
@@ -205,6 +316,7 @@ pub(crate) async fn belong(app: AppHandle, line: State<'_, Line>, to: Option<Pla
     let mut now = line.now.write().await;
     if now.key.take().is_some() {
         keys::keep(&app, None).map_err(Fail::here)?;
+        close_engine(&app);
     }
     if let Some(folder) = file.parent() {
         news::forget(folder);
@@ -238,9 +350,12 @@ pub(crate) async fn auth(
         return server.about_all().await;
     }
     if step == "sign_out" {
-        // Without a connection the server hears nothing, and the key is gone from here all the same.
-        let _ = server.auth(&step, &json!({})).await;
+        // First here, and then there. From the moment the server knows, whoever still asks with
+        // this key hears that they were cut off, and would remove what is on the disk.
+        close_engine(&app);
         forget(&app, &line).await?;
+        // Without a connection it hears nothing, and the key is gone from here all the same.
+        let _ = server.auth(&step, &json!({})).await;
         return Ok(Value::Null);
     }
     // What ends in a sign-in. The server gives an app that says its name a key.
@@ -253,7 +368,16 @@ pub(crate) async fn auth(
     let mut answer = server.auth(&step, &Value::Object(with)).await?;
     if let Some(Value::String(key)) = answer.as_object_mut().and_then(|a| a.remove("key")) {
         keys::keep(&app, Some(&key)).map_err(Fail::here)?;
-        line.now.write().await.key = Some(key);
+        let place = {
+            let mut now = line.now.write().await;
+            now.key = Some(key);
+            if let Some(place) = &mut now.place {
+                place.user = answer["user"]["id"].as_str().map(str::to_owned);
+            }
+            serde_json::to_vec(&now.place).map_err(Fail::here)?
+        };
+        fs::write(file(&app)?, place).map_err(Fail::here)?;
+        open_engine(&app).await;
         let _ = app.emit("signed-in", ());
         together::leave(&app);
     }
@@ -279,7 +403,8 @@ pub(crate) async fn outside(app: AppHandle, line: State<'_, Line>, link: String)
     done.map_err(|e| Fail::here(format!("nothing here opens this: {e}")))
 }
 
-/// Nobody is signed in any more.
+/// Nobody is signed in any more. If the server said so, the engine hears it as well, and stays to
+/// put away what is not theirs to keep.
 async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
     let had = line.now.write().await.key.take();
     keys::keep(app, None).map_err(Fail::here)?;
@@ -298,6 +423,11 @@ async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
 /// What this is called in the list of what is connected to an account.
 fn here(app: &AppHandle) -> String {
     let name = app.config().product_name.clone().unwrap_or_default();
+    // Somebody with two Macs has to know which one to cut off.
+    #[cfg(desktop)]
+    if let Some(computer) = crate::desktop::computer() {
+        return format!("{name} on {computer}");
+    }
     let on = match std::env::consts::OS {
         "ios" => "iPhone",
         "android" => "Android",

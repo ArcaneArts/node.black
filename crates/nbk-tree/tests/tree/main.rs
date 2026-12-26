@@ -9,6 +9,8 @@ mod away_random;
 mod beside;
 mod calls;
 mod choices;
+mod closed;
+mod disk;
 mod drivers;
 mod errands;
 mod faces;

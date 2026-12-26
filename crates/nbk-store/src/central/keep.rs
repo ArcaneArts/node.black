@@ -2,8 +2,9 @@
 
 use super::common::{read_json, write_json};
 use super::node::exists;
-use crate::types::{Keep, Kept};
+use crate::types::{By, Keep, Kept};
 use crate::{Error, Result};
+use nbk_driver::{JobAsk, json};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 pub(crate) fn keep(conn: &Connection, all: &[Keep]) -> Result<()> {
@@ -26,6 +27,18 @@ pub(crate) fn keep(conn: &Connection, all: &[Keep]) -> Result<()> {
             it.owner,
             write_json(value)?
         ])?;
+    }
+    Ok(())
+}
+
+/// Keeps what is to be run on a computer, until somebody takes it from here. See
+/// [`JOBS`](crate::JOBS).
+pub(super) fn ask_for_jobs(conn: &Connection, node: &str, by: &By, jobs: &[JobAsk]) -> Result<()> {
+    for job in jobs {
+        let sql = "INSERT INTO kept VALUES (?1, ?2, NULL, ?3) ON CONFLICT DO NOTHING";
+        let value = write_json(&json!({ "node": node, "by": by, "way": by.way, "job": job }))?;
+        conn.prepare_cached(sql)?
+            .execute([crate::JOBS, &job.id, &value])?;
     }
     Ok(())
 }
@@ -54,4 +67,28 @@ pub(crate) fn kept_by(conn: &Connection, kind: &str, owner: Option<&str>) -> Res
         out.push(read(r)?);
     }
     Ok(out)
+}
+
+/// How it is written down that records have something sealed in them.
+const SEALED: (&str, &str) = ("sealed", "records");
+
+/// Whether anything was ever sealed with the key. Then a missing one is a loss,
+/// and a new one must not hide that.
+pub(crate) fn has_sealed(conn: &Connection) -> Result<bool> {
+    let secrets = conn.prepare("SELECT 1 FROM secrets")?.exists([])?;
+    Ok(secrets || has_sealed_records(conn)?)
+}
+
+pub(crate) fn has_sealed_records(conn: &Connection) -> Result<bool> {
+    Ok(kept(conn, SEALED.0, SEALED.1)?.is_some())
+}
+
+pub(crate) fn note_sealed(conn: &Connection) -> Result<()> {
+    let note = Keep {
+        kind: SEALED.0.into(),
+        key: SEALED.1.into(),
+        owner: None,
+        value: Some(true.into()),
+    };
+    keep(conn, &[note])
 }

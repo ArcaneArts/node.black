@@ -661,10 +661,8 @@ impl Comment {
     /// The comment with who said it and when, as Markdown. It is written here by
     /// somebody else, so it says whose words these are.
     pub fn page(&self) -> String {
-        let day = self
-            .at
-            .and_then(|at| jiff::Timestamp::from_millisecond(at).ok());
-        let day = day.map(|at| at.strftime(", %-d %B %Y").to_string());
+        let day = self.at.and_then(super::day);
+        let day = day.map(|day| format!(", {day}"));
         let name = super::as_text(&self.name);
         format!(
             "**{name}** in Trello{}:\n\n{}",

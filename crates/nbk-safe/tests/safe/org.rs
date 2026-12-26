@@ -42,6 +42,7 @@ pub fn create(store: &Store, id: &str, parent: Option<&str>, kind: Arc<Kind>) {
         also: vec![],
         said: vec![],
         tell: vec![],
+        dated: None,
     };
     store.create(new).unwrap();
 }

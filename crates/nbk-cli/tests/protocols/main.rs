@@ -2,6 +2,7 @@
 //! a name and a key.
 
 mod caldav;
+mod checkout;
 #[path = "../common/mod.rs"]
 mod common;
 mod git;

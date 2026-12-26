@@ -78,6 +78,14 @@ export interface Asking {
 /** What somebody shows that it is still them. Nothing is enough in a demo. */
 export type Proof = { digits: string; next?: string } | { code: string } | Record<string, never>;
 
+/** What only one passkey can work out for this server, always the same for the
+ * same question. For encrypting something that opens with the passkey. */
+export interface PasskeySecret {
+  /** Which passkey it was. */
+  id: string;
+  secret: Uint8Array;
+}
+
 const LOOKS = 1500;
 
 /** Everything fails the way a `Wire` does: with a `Problem` if the server said
@@ -91,15 +99,24 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
   };
   type Question<Ask> = { id: string; ask: { publicKey: Ask } };
 
-  async function usePasskey<T>(prove: boolean): Promise<T> {
+  async function usePasskey<T>(prove: boolean, hears?: (used: Credential | null) => void, question?: Uint8Array): Promise<T> {
     const { id, ask: { publicKey } } = await step<Question<PublicKeyCredentialRequestOptionsJSON>>('passkey');
-    const used = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey) });
-    return step('passkey_answer', { id, answer: answered(used), prove });
+    const options = PublicKeyCredential.parseRequestOptionsFromJSON(publicKey);
+    // The browser does not send this anywhere. It goes to the passkey, and one that
+    // cannot do it leaves it out.
+    if (question) options.extensions = { ...options.extensions, prf: { eval: { first: question.slice() } } };
+    const used = await navigator.credentials.get({ publicKey: options });
+    const said = await step<T>('passkey_answer', { id, answer: answered(used), prove });
+    hears?.(used);
+    return said;
   }
   async function makePasskey<T>(more: { code?: string; name?: string | undefined }): Promise<T> {
     const { code, name } = more;
     const { id, ask: { publicKey } } = await step<Question<PublicKeyCredentialCreationOptionsJSON>>('new_passkey', { code });
-    const made = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(publicKey) });
+    const options = PublicKeyCredential.parseCreationOptionsFromJSON(publicKey);
+    // Some passkeys can only work something out later if that was asked for now.
+    options.extensions = { ...options.extensions, prf: {} };
+    const made = await navigator.credentials.create({ publicKey: options });
     return step('new_passkey_answer', { id, answer: answered(made), code, name });
   }
 
@@ -149,8 +166,13 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
     ways: () => step<Ways>('ways'),
     /** Shows once more that it is them, after a `Problem` with `prove`. */
     prove: async (proof: Proof) => void (await step('prove', proof)),
-    /** The same with a passkey. */
-    proveWithPasskey: async () => void (await usePasskey(true)),
+    /** The same with a passkey. With a question, gives what the passkey works out
+     * for it, if it can. That stays in this browser. */
+    async proveWithPasskey(question?: Uint8Array): Promise<PasskeySecret | undefined> {
+      let known: PasskeySecret | undefined;
+      await usePasskey(true, (used) => { known = secretOf(used); }, question);
+      return known;
+    },
     /** Adds a passkey. */
     addPasskey: (name?: string) => makePasskey<{ id: string }>({ name }),
     /** Removes one. The last way in stays. */
@@ -173,7 +195,22 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
   };
 }
 
+function secretOf(credential: Credential | null): PasskeySecret | undefined {
+  const first = credential instanceof PublicKeyCredential ? credential.getClientExtensionResults().prf?.results?.first : undefined;
+  if (!credential || !first) return undefined;
+  return { id: credential.id, secret: new Uint8Array(ArrayBuffer.isView(first) ? first.buffer.slice(first.byteOffset, first.byteOffset + first.byteLength) : first) };
+}
+
+/** What the server gets. Never what the passkey worked out: whoever has that opens
+ * what is encrypted with it. The browser puts it in here by itself. */
+export function forServer(said: unknown): unknown {
+  if (typeof said !== 'object' || said === null || !('clientExtensionResults' in said)) return said;
+  const { prf, ...others } = { ...(said.clientExtensionResults as Record<string, unknown>) };
+  void prf;
+  return { ...said, clientExtensionResults: others };
+}
+
 function answered(credential: Credential | null): unknown {
-  if (credential instanceof PublicKeyCredential) return credential.toJSON();
+  if (credential instanceof PublicKeyCredential) return forServer(credential.toJSON());
   throw new Problem({ error: 'refused', why: 'the browser gave no passkey' });
 }

@@ -4,7 +4,7 @@ import './browse.css';
 import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { showLine, useLines, useWidthOf } from './lines.ts';
-import { bare, Count, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
+import { bare, Count, Faces, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
@@ -18,6 +18,9 @@ export interface Thing extends Lead {
   name: string;
   /** What is going on with it right now, in its own column. */
   live?: Live | undefined;
+  /** People who are in it right now, such as in a call. Their faces stand in a row
+   * of one line. In a row of two lines `live` says it. */
+  who?: readonly string[] | undefined;
   /** The second line, on a phone and in a list with `lines={2}`. */
   note?: ReactNode;
   /** How it begins, between the name and the note, with `lines={3}`. */
@@ -425,6 +428,7 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
               {two && <small>{thing.live ? <Status live={thing.live} /> : thing.note}</small>}
             </span>
           )}
+          {!two && thing.who && <Faces who={thing.who} here={thing.who} size="small" />}
           {thing.count !== undefined && <Count of={thing.count} loud={thing.loud ?? false} />}
         </span>
         {kept.map((column) => <span key={column.id} role="gridcell" data-size={column.size}>{column.of(one)}</span>)}

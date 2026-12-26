@@ -732,7 +732,10 @@ impl Inner {
             user: job.user.clone(),
             through: match (&job.user, &me) {
                 (Some(_), Some(me)) => me.by(None).through,
-                (Some(_), None) => job.through.clone(),
+                (Some(_), None) => {
+                    let through = job.through.clone();
+                    through.filter(|through| !crate::later::is_no_connection(through))
+                }
                 (None, _) => Some(format!("{RUNNER}{}", job.runner)),
             },
             way: me.as_ref().and_then(Me::way),
@@ -1000,6 +1003,11 @@ impl Tree {
             }
         });
         for second in 1_u64.. {
+            // Nothing works without it, and it would all be tried every second.
+            if self.wait_for_the_disk().await {
+                tokio::time::sleep(Duration::from_millis(1000)).await;
+                continue;
+            }
             let jobs = self.wait(|tree, _| tree.due_now()).await;
             for job in jobs.unwrap_or_default() {
                 let tree = self.0.clone();

@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct WayIn {
     /// What a passkey remembers, and not whose avatar it is. 32 letters and
-    /// digits, empty as long as there is nothing else in here.
+    /// digits, empty as long as there is nothing else in here. Whoever has it is the
+    /// same person as before, on this avatar or on another.
     pub id: String,
     /// One for each browser or device that keeps its own.
     pub passkeys: Vec<Passkey>,

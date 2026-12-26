@@ -1,12 +1,13 @@
 // A form made from the definitions of its fields, the same ones a driver
 // declares for its actions and records.
 
-import { Braces, Paperclip, X } from 'lucide-react';
+import { Braces, Eye, EyeOff, Paperclip, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import './form.css';
 import { ActMenu } from './acts.tsx';
 import { Addresses, type Reachable, readAddresses, wrongAddress, writeAddress } from './addresses.tsx';
 import { OneOf, SomeOf, Switch } from './choose.tsx';
+import { useUnseen } from './covered.tsx';
 import { useHost, useWords } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
 import { PickOne, PickPerson, PickTime } from './pick.tsx';
@@ -52,6 +53,11 @@ export interface Field {
   /** What counts and is shown as chosen until somebody chooses something else. It is
    * not among the values that `onSave` gets. */
   usual?: Value | undefined;
+  /** For a secret: fills it with a new one. A button beside the name, which also
+   * shows it. */
+  makes?: { label: string; does: () => string } | undefined;
+  /** For a secret: it can be looked at while it is typed. */
+  peeks?: boolean | undefined;
   /** Shown only when this is true of what was filled in so far. */
   when?: ((values: Values) => boolean) | undefined;
 }
@@ -111,6 +117,8 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
     const first = shown.find((one) => all[one.id]);
+    // What is about none of them stands below all of them, which can be out of sight.
+    if (!first) requestAnimationFrame(() => box.current?.querySelector('.nb-form > [role=alert]')?.scrollIntoView({ block: 'nearest' }));
     if (first) box.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.id)}"] :is(input, textarea, button)`)?.focus();
   };
   const go = async () => {
@@ -129,7 +137,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
       const bad = await onSave(values);
       if (bad && Object.keys(bad).length > 0) tell(bad);
     } catch (e) {
-      setWrong({ '': e instanceof Error ? e.message : String(e) });
+      tell({ '': e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
@@ -153,15 +161,35 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
 
 function FieldView({ field, value, wrong, first, onSet }: { field: Field; value: Value | undefined; wrong: string | undefined; first: boolean; onSet: (to: Value) => void }) {
   const id = useId();
+  const [seen, setSeen] = useState(false);
   if (field.holds === 'bool') return <div data-field={field.id}><Switch name={field.name} note={field.help} on={value === true} onSwitch={onSet} /></div>;
   return (
     <div className="nb-field" data-field={field.id} data-first={first || undefined} data-wrong={wrong !== undefined || undefined}>
-      {field.puts && field.puts.length > 0
+      {field.makes
+        ? <span className="nb-field-top"><label htmlFor={id}>{field.name}</label><button type="button" className="nb-act" data-kind="plain" onClick={() => { if (field.makes) onSet(field.makes.does()); setSeen(true); }}>{field.makes.label}</button></span>
+        : field.puts && field.puts.length > 0
         ? <span className="nb-field-top"><label htmlFor={id}>{field.name}</label><Puts id={id} field={field} value={value} onSet={onSet} /></span>
         : <label htmlFor={id}>{field.name}</label>}
-      <Input id={id} field={field} value={value} onSet={onSet} />
+      {field.holds === 'secret' && (field.peeks || field.makes)
+        ? <Peek id={id} field={field} value={value} seen={seen} onSeen={setSeen} onSet={onSet} />
+        : <Input id={id} field={field} value={value} onSet={onSet} />}
       {(wrong ?? field.help) && <small role={wrong ? 'alert' : undefined}>{wrong ?? field.help}</small>}
     </div>
+  );
+}
+
+/** A secret that whoever types it may look at. It hides itself when nobody looks
+ * at the page. */
+function Peek({ id, field, value, seen, onSeen, onSet }: { id: string; field: Field; value: Value | undefined; seen: boolean; onSeen: (seen: boolean) => void; onSet: (to: Value) => void }) {
+  useUnseen(() => onSeen(false), seen);
+  return (
+    <span className="nb-peek">
+      <input
+        id={id} type={seen ? 'text' : 'password'} name={field.id} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        value={typeof value === 'string' ? value : ''} placeholder={field.example} onChange={(e) => onSet(e.target.value)}
+      />
+      <button type="button" className="nb-act" data-kind="icon" aria-label={`${seen ? 'Hide' : 'Show'} ${field.name.toLowerCase()}`} aria-pressed={seen} onClick={() => onSeen(!seen)}>{seen ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button>
+    </span>
   );
 }
 
@@ -213,6 +241,8 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     case 'date':
       return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
+      // Such as a key in a file. A line would lose its line breaks.
+      if (field.long) return <span className="nb-long" data-secret><textarea id={id} rows={3} autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>;
       return <input id={id} type="password" name={field.id} autoComplete="new-password" defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     case 'user':
       return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} onPick={([one]) => onSet(one ?? null)} />;

@@ -1,4 +1,4 @@
-.nb-face { display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: light-dark(#dedee0, #3a3a3e); color: var(--text); font-weight: 600; line-height: 1; }
+.nb-face { display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: light-dark(color-mix(in srgb, var(--ground), var(--text) 13%), color-mix(in srgb, var(--ground), var(--text) 20%)); color: var(--text); font-weight: 600; line-height: 1; }
 .nb-face img { width: 100%; height: 100%; object-fit: cover; }
 .nb-face[data-is='stranger'] { background: var(--ground); color: var(--muted); outline: 1.5px solid var(--faint); outline-offset: -1.5px; }
 .nb-faces { display: inline-flex; align-items: center; }

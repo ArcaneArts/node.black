@@ -1,5 +1,6 @@
 //! What happened, and who looked.
 
+use crate::contents::HOW;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::{Me, Rights};
@@ -172,6 +173,16 @@ impl Inner {
         Ok(since)
     }
 
+    /// When the change happened that [`Self::known_since`] gives. For what has a time
+    /// and no number: up to that moment it is before their time as well.
+    pub fn time_of(&self, since: i64) -> Result<Option<Time>> {
+        if since == 0 {
+            return Ok(None);
+        }
+        let came = self.storage.change(since).map_err(|e| self.wrong(e))?;
+        Ok(came.map(|came| came.by.at))
+    }
+
     /// The versions of a node's contents that somebody may read, newest first:
     /// none that were replaced while it was somewhere they cannot open.
     pub fn versions_for(&self, me: &Me, at: &Found) -> Result<Vec<nbk_store::Version>> {
@@ -286,7 +297,7 @@ impl Inner {
             let all = page.len();
             page.retain(|changed| changed.number > since);
             let Some(last) = page.last() else {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             };
             before = Some(last.number);
             for changed in &page {
@@ -303,17 +314,17 @@ impl Inner {
                 items.push(it);
                 if items.len() == limit {
                     let next = Some(changed.number.to_string());
-                    return self.with_words(at, Page { items, next });
+                    return self.with_words(at, Page { items, next }, since);
                 }
             }
             if only.as_ref().is_some_and(|only| {
                 let first = only.last().copied().unwrap_or(Rev::MAX);
                 page.iter().any(|c| c.what == "inside" && c.after <= first)
             }) {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             }
             if all < 200 {
-                return self.with_words(at, Page { items, next: None });
+                return self.with_words(at, Page { items, next: None }, since);
             }
         }
     }
@@ -377,8 +388,15 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same time, and with the same avatar unless one is about somebody else.
-    fn with_words(&self, at: &Found, mut page: Page<Happened>) -> Result<Page<Happened>> {
+    /// same time, and with the same avatar unless one is about somebody else. A line
+    /// from up to `since` can have the same time as a later change, and is left out.
+    fn with_words(
+        &self,
+        at: &Found,
+        mut page: Page<Happened>,
+        since: i64,
+    ) -> Result<Page<Happened>> {
+        let came = self.time_of(since)?;
         // Not the first and the last. A change has the time when somebody began
         // with it, and another one may have been done sooner.
         let times = || page.items.iter().map(|it| it.at);
@@ -397,7 +415,8 @@ impl Inner {
             let Some(end) = lines.last() else { break };
             query.before = Some((end.by.at, end.number));
             let done = end.by.at < oldest || lines.len() < 500;
-            for logged in &lines {
+            let known = |logged: &&Logged| came.is_none_or(|came| logged.by.at > came);
+            for logged in lines.iter().filter(known) {
                 let same = |it: &Happened| it.at == logged.by.at;
                 let theirs = |it: &Happened| {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
@@ -605,21 +624,36 @@ impl Inner {
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
         };
-        let at = it.item.as_ref().and_then(|item| item.parse().ok());
+        let item = it.item.as_deref().unwrap_or_default();
+        let (item, how) = item.split_once(HOW).unwrap_or((item, ""));
+        let at = item.parse().ok();
         let who = self.who(&nbk_store::By {
             user: it.user.clone(),
             through: it.through.clone(),
             really: it.really.clone(),
             ..Default::default()
         });
+        let did = self.how_it_was_opened(&id, how);
         Ok(Some(Opened {
             r#ref: at.unwrap_or_else(|| id.into()),
             name,
             who,
+            did,
             at: it.first,
             last: it.last,
             times: u32::try_from(it.times).unwrap_or(u32::MAX),
         }))
+    }
+
+    /// What they did with it, if its driver says more than that it was opened.
+    fn how_it_was_opened(&self, node: &NodeId, how: &str) -> Option<String> {
+        if how.is_empty() {
+            return None;
+        }
+        let (_, entry) = self.place(node).ok()?;
+        let known = self.drivers.find(&entry.kind)?;
+        let def = known.kind.activity.iter().find(|def| def.id == how)?;
+        Some(def.text.clone())
     }
 
     /// What a node takes up. With something in it that is closed to them, only

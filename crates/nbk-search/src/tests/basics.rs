@@ -373,11 +373,47 @@ fn what_you_open_comes_first_for_you_only() {
         part: None,
         at,
         times: 4,
+        been: false,
     };
     world.with(|state| state.openings.push(opened));
     let (_other, index) = empty();
     world.index(&index);
     assert_eq!(first(&index, "sam"), "node:n9");
+}
+
+/// A picture in a chat is read by the chat, and a folder that is kept on a device by
+/// the device. Neither is a place where somebody was.
+#[test]
+fn where_somebody_was_comes_before_what_was_only_read() {
+    let world = office();
+    for name in ["list", "board", "photo"] {
+        world.node(name, Some("top"), name, "file");
+    }
+    let (folder, index) = empty();
+    world.index(&index);
+    let lately = |index: &Index| -> Vec<String> {
+        let ask = Suggest {
+            nodes: true,
+            limit: 8,
+            ..Suggest::default()
+        };
+        let all = index.suggest(&world, &world.viewer("dana"), &ask).unwrap();
+        all.into_iter().map(|it| it.name).collect()
+    };
+    let read =
+        |what: &str, at| index.opened(&id("dana"), &format!("node:{what}").parse().unwrap(), at);
+    index.was_at(&id("dana"), &id("list"), NOW - 50, true);
+    read("photo", NOW - 40);
+    read("board", NOW - 30);
+    assert_eq!(lately(&index), ["list", "board", "photo"]);
+    index.was_at(&id("dana"), &id("photo"), NOW - 20, false);
+    read("list", NOW - 10);
+    assert_eq!(lately(&index), ["photo", "list", "board"]);
+    // Once it is in the file as well.
+    world.index(&index);
+    drop(index);
+    let index = Index::open(&folder.path().join("search.db")).unwrap();
+    assert_eq!(lately(&index), ["photo", "list", "board"]);
 }
 
 #[test]

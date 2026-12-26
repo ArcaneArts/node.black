@@ -12,13 +12,15 @@ use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
 use crate::{Inner, Tree, hold, ids, keys, stored};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD_NO_PAD as BASE64;
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
     Answer, Arrival, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is,
-    Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value,
-    Wire, async_trait,
+    Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, SignIn, Tally, Test,
+    Value, Wire, async_trait,
 };
-use nbk_store::{Error as Stored, Held};
+use nbk_store::{Error as Stored, Held, Secret};
 use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -597,16 +599,8 @@ impl Host for Eyes {
             return Ok(None);
         };
         let from = from.min(blob.bytes);
-        let bytes = match from {
-            // From the start, damage is noticed.
-            0 => self.tree.storage.read_blob(&blob.id),
-            from => self.tree.storage.read_blob_from(&blob.id, from),
-        };
-        let bytes = bytes.map_err(|e| for_driver(self.tree.wrong(e)))?;
-        let body = Body {
-            bytes: Some(blob.bytes - from),
-            from: Box::new(Waiting(bytes)),
-        };
+        let node = stored::id(&self.node).map_err(for_driver)?;
+        let body = self.tree.body_of(&node, &blob, from).await?;
         Ok(Some((blob, body)))
     }
 
@@ -689,6 +683,32 @@ impl Host for Eyes {
         self.tree.reach().connect(to, &allowed, secrets).await
     }
 
+    async fn connect_ssh(
+        &self,
+        _node: &str,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Answered<(Box<dyn Wire>, String)> {
+        self.only_replies()?;
+        let allowed = self.tree.allowed().map_err(for_driver)?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        let reach = self.tree.reach();
+        reach.connect_ssh(to, sign_in, &allowed, secrets).await
+    }
+
+    async fn mac_for(
+        &self,
+        _node: &str,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Answered<[u8; 32]> {
+        self.only_replies()?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        nbk_reach::mac_for(&*secrets, secret, host, before, message)
+    }
+
     async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Answered<Vec<String>> {
         self.tree.reach().lookup(name, kind).await
     }
@@ -757,6 +777,27 @@ impl Host for Eyes {
         }
         let memo = self.tree.storage.memo(&self.node, runner);
         memo.map_err(|e| for_driver(self.tree.wrong(e)))
+    }
+
+    async fn seal(&self, _node: &str, about: &str, bytes: &[u8]) -> Answered<String> {
+        let secret = Secret::new(bytes);
+        let sealed = self.tree.storage.seal(&self.node, about, &secret);
+        let sealed = sealed.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        Ok(BASE64.encode(sealed))
+    }
+
+    async fn unseal(&self, _node: &str, about: &str, sealed: &str) -> Answered<Vec<u8>> {
+        // Which of the two it was is for whoever runs the server.
+        let wrong = || Error::broken("something here cannot be opened");
+        let bytes = BASE64.decode(sealed).map_err(|_| wrong())?;
+        match self.tree.storage.unseal(&self.node, about, &bytes) {
+            Ok(secret) => Ok(secret.reveal().to_vec()),
+            Err(e) => {
+                let node = &self.node;
+                (self.tree.trouble)(&format!("something in node {node} cannot be opened: {e}"));
+                Err(wrong())
+            }
+        }
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
@@ -852,7 +893,11 @@ impl Inner {
     fn lent(&self, node: &str, to: &str) -> Result<(Node, Arc<dyn Host>)> {
         // The same answer if it is not there, or anybody could try.
         let no = || nbk_core::Error::not_found("a node that gives something to this one");
-        let (place, entry) = self.place(&stored::id(node)?).map_err(|_| no())?;
+        let found = self.place(&stored::id(node)?);
+        let (place, entry) = found.map_err(|e| match e {
+            nbk_core::Error::NotFound { .. } => no(),
+            e => e,
+        })?;
         if place.in_trash().is_some() || !self.names(&entry, to)? {
             return Err(no());
         }

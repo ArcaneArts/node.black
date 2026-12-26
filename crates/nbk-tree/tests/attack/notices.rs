@@ -209,3 +209,40 @@ async fn asking_for_access_tells_nothing() {
     let other = answers.iter().find(|(_, answer)| *answer != first);
     assert_eq!(other, None);
 }
+
+/// What a notice says stays as it was then. A folder that was shared under another
+/// name, somewhere else, is moved to where the AI can look. Its old name is as little
+/// for the AI as its history from before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_ai_does_not_read_what_something_was_called_elsewhere() {
+    let (ground, sam, ai) = mentioned().await;
+    let folder = ground.make("/", "letting Kim go", "folder").await;
+    ground.share(&folder, "sam", "admin").await;
+    ground.wait(10);
+    let to = "/avatars/sam/for the AI";
+    let moved = json!({ "ref": folder, "to": to, "name": "a plan" });
+    ground.ok(&sam, "move", moved).await;
+    ground.wait(10);
+
+    // Sam was told, and goes on reading it. The AI sees the folder as it is now.
+    let read = ground.ok(&sam, "notices", json!({})).await.to_string();
+    assert!(read.contains("Kim"), "Sam was not told: {read}");
+    let seen = ground.ok(&ai, "get", json!({ "ref": folder })).await;
+    assert_eq!(seen["name"], "a plan");
+    let told = ground.ok(&ai, "notices", json!({})).await;
+    assert_eq!(told["items"], json!([]), "{told}");
+    assert_eq!(ground.ok(&ai, "me", json!({})).await["unseen"], 0);
+
+    // What happens there from now on is for both.
+    let board = ground.make_as(&sam, to, "a board", "board").await;
+    let dana = json!({ "ref": board, "user": "dana", "level": "write" });
+    ground.ok(&sam, "share", dana).await;
+    let input = json!({ "who": "sam", "text": "look here" });
+    let mention = json!({ "ref": board, "action": "mention", "input": input });
+    ground.ok(&ground.dana, "call", mention).await;
+    let told = ground.ok(&ai, "notices", json!({})).await.to_string();
+    assert!(
+        told.contains("look here") && !told.contains("Kim"),
+        "{told}"
+    );
+}

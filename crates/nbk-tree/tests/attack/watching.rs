@@ -247,3 +247,35 @@ async fn what_is_in_the_trash_is_not_told_to_whoever_runs_the_folder_around_it()
     let told = heard(&mut now).await;
     assert!(told.is_empty(), "{told:?}");
 }
+
+/// Whoever may only read has nothing in the trash. Dana takes back a new name of a
+/// folder there. Not even that their access could be another one now is said.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_name_in_the_trash_is_no_news_for_whoever_only_reads() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.share("/", "sam", "read").await;
+    let folder = ground.make("/", "plan", "folder").await;
+    let zebra = json!({ "ref": folder, "name": "zebra" });
+    ground.ok(&ground.dana, "move", zebra).await;
+    let history = json!({ "ref": folder, "limit": 1 });
+    let last = ground.ok(&ground.dana, "history", history).await;
+    let renamed = json!({ "changes": [last["items"][0]["change"]] });
+    ground
+        .ok(&ground.dana, "trash", json!({ "ref": folder }))
+        .await;
+    let mut events = watch(&ground, &sam, json!({})).await.unwrap();
+    let undone = ground.ok(&ground.dana, "undo", renamed).await;
+    assert_eq!(undone["changes"].as_array().unwrap().len(), 1, "{undone}");
+    let told = heard(&mut events).await;
+    assert!(told.is_empty(), "{told:?}");
+    // Out of the trash it is there for Sam, and Sam hears of it.
+    ground
+        .ok(&ground.dana, "restore", json!({ "ref": folder }))
+        .await;
+    let told = heard(&mut events).await;
+    assert!(
+        has(&told, "plan") > 0 && has(&told, "Access") > 0,
+        "{told:?}"
+    );
+}

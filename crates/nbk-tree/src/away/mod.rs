@@ -35,6 +35,7 @@ pub(crate) use read::Cached;
 
 use crate::drivers::{Known as Kind, Work};
 use crate::find::Found;
+use crate::live::Bell;
 use crate::place::Place;
 use crate::{Inner, hold, stored};
 use nbk_core::{Away, Error, Level, NodeId, Result, Time};
@@ -44,7 +45,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -201,6 +202,9 @@ pub(crate) struct Aways {
     looked: Mutex<HashMap<NodeId, Time>>,
     /// What is wrong with a server.
     trouble: Mutex<HashMap<NodeId, String>>,
+    /// Paths that something of ours has left over there a moment ago, by the connected
+    /// folder. A look that began before that still finds it there.
+    left: Mutex<Vec<(Instant, NodeId, String)>>,
     /// Nodes on their way right now.
     carrying: Mutex<HashSet<NodeId>>,
     /// Nodes that can go next, and how many are at work on that.
@@ -245,6 +249,18 @@ impl Way {
     fn there(&self) -> Result<&dyn Elsewhere> {
         let missing = || Error::broken("a folder elsewhere without a way there");
         self.kind.driver.elsewhere().ok_or_else(missing)
+    }
+    /// Whether nobody gets in until an Admin changes something in the settings, such as
+    /// a password that is another one by now. Then everything waits as if nobody was
+    /// there. Why, is told to the Admins, since it can name the server.
+    fn is_shut(&self, why: &Error) -> bool {
+        let Error::BadInput { field, .. } = why else {
+            return false;
+        };
+        // What is wrong with the connection itself is about its `host`: nobody allowed
+        // the server any more, or its certificate has ended.
+        let mut settings = self.kind.kind.settings.iter();
+        field == "host" || settings.any(|def| def.id == *field)
     }
 
     fn promises(&self) -> Promises {
@@ -466,15 +482,19 @@ impl Inner {
         patience: Duration,
         call: impl Future<Output = nbk_driver::Result<T>>,
     ) -> Result<T> {
-        let answer = work.ask(patience, &way.cx.node.name, call);
+        self.hear_back(way, work.ask(patience, &way.cx.node.name, call))
+    }
+
+    /// Remembers whether anybody gets through, going by an answer.
+    fn hear_back<T>(&self, way: &Way, answer: Result<T>) -> Result<T> {
         match answer {
-            Err(e @ Error::Unavailable { .. }) => {
+            Err(e) if matches!(e, Error::Unavailable { .. }) || way.is_shut(&e) => {
                 self.no_way_to(&way.root, &e);
                 Err(silent())
             }
             answer => {
                 // Also a no is an answer.
-                hold(&self.away.trouble).remove(&way.root);
+                self.way_is_clear(&way.root);
                 answer
             }
         }
@@ -482,7 +502,27 @@ impl Inner {
 
     /// Remembers why nobody gets through to a connected folder.
     fn no_way_to(&self, root: &NodeId, why: &Error) {
-        hold(&self.away.trouble).insert(root.clone(), why.to_string());
+        let why = why.to_string();
+        let was = hold(&self.away.trouble).insert(root.clone(), why.clone());
+        if was != Some(why) {
+            self.live.ring(Bell::Away(root.clone()));
+        }
+    }
+
+    /// Whatever kept us out does not any more.
+    fn way_is_clear(&self, root: &NodeId) {
+        if hold(&self.away.trouble).remove(root).is_some() {
+            self.live.ring(Bell::Away(root.clone()));
+        }
+    }
+
+    /// Remembers for a while that something was removed or renamed over there.
+    fn has_left(&self, root: &NodeId, at: &str) {
+        /// No look takes longer.
+        const WHILE: Duration = Duration::from_secs(10 * 60);
+        let mut left = hold(&self.away.left);
+        left.retain(|(when, ..)| when.elapsed() < WHILE);
+        left.push((Instant::now(), root.clone(), at.to_owned()));
     }
 
     /// Why nobody gets through, in the words of whoever tried. It can name the

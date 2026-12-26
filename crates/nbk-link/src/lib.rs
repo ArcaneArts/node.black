@@ -10,7 +10,8 @@
 //!   for this one connection.
 //! - [`link`] is what comes after that: many streams over one line, each with an
 //!   end, a way to stop it, and a limit to how much may be on its way.
-//! - [`words`] is what the two say to each other.
+//! - [`words`] is what the two say to each other, and [`terminal`] what is said in
+//!   the stream of one.
 //!
 //! Neither end believes the other. Whatever does not fit ends the connection.
 
@@ -18,11 +19,12 @@ pub mod code;
 pub mod keys;
 pub mod link;
 pub mod shake;
+pub mod terminal;
 pub mod words;
 
 pub use code::Code;
 pub use keys::{Pair, Public};
-pub use link::{Heard, Link, Piece, Side, Stream};
+pub use link::{Heard, In, Link, Out, Piece, Side, Stream};
 pub use shake::{Coming, Shaken};
 
 use tokio::sync::mpsc;
@@ -72,6 +74,10 @@ pub enum Error {
     /// The two are too far apart in their versions.
     #[error("the other side speaks version {0} of the protocol, and this one {SPEAKS}")]
     Version(u8),
+    /// The other side let go of one stream without a word, such as because it is
+    /// ending. Whether what it was for should end as well, nobody said.
+    #[error("nobody is there any more")]
+    Left,
     /// The other side ended one stream, and said why.
     #[error("{0}")]
     Stopped(String),

@@ -7,6 +7,7 @@ mod demo;
 mod drivers;
 mod export;
 mod import;
+mod job;
 mod keep;
 mod limits;
 mod login;
@@ -14,8 +15,11 @@ mod names;
 mod post;
 mod programs;
 mod reach;
+mod said;
 mod serve;
+mod shell;
 mod show;
+mod ssh;
 mod sync;
 mod there;
 mod worker;
@@ -63,7 +67,8 @@ enum What {
     /// Puts something in the trash
     Rm(acts::Rm),
     /// Brings in what another service gave you when you took your things out:
-    /// Slack or Trello. It says what is in it, and nothing is made twice
+    /// Slack, Trello, Notion or Google. It says what is in it, and nothing is made
+    /// twice
     Import(import::Import),
     /// Finds things by their names and what is in them
     Find(acts::Find),
@@ -81,6 +86,11 @@ enum What {
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Runs something on a computer of the organization, and shows what it prints
+    Job(job::Jobs),
+    /// A terminal on a computer of the organization. With a command, it runs that and
+    /// ends the way it does, also in a pipe: nbk shell /workshop ls -la
+    Shell(shell::Shell),
     /// Makes this computer a part of an organization: a terminal, files, the screen
     /// and jobs, for whom you say
     Worker(worker::Work),
@@ -102,6 +112,10 @@ fn main() -> ExitCode {
     // Before anything else: this program starts itself again to read a file from
     // a stranger, and that one must not do anything but read.
     nbk_formats::apart::serve_if_asked();
+    // The same for one that keeps a job, so that it ends when we do.
+    nbk_worker::jobs::serve_if_asked();
+    // And for one that hides the key of this computer before it is a shell.
+    nbk_worker::terminal::serve_if_asked();
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
@@ -124,6 +138,8 @@ fn main() -> ExitCode {
         What::Link(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Job(it) => it.run(),
+        What::Shell(it) => it.run(),
         What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),

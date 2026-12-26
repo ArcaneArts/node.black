@@ -5,9 +5,10 @@ A computer is a node, like a folder or a calendar. A program on it, `nbk worker`
 | Part | State |
 | --- | --- |
 | Joining, the connection, the settings, who may do what, the log | Built |
-| Jobs | Being built on this |
-| Terminal, files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
-| Workflows written for GitHub Actions | Not begun. They run as jobs |
+| Jobs, the page of a computer, the Computers app | Built |
+| Terminal, in the browser and with `nbk shell` | Built |
+| Files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
+| Workflows written for GitHub Actions | Not begun. They run as jobs, see [Starting one from a driver](#starting-one-from-a-driver) |
 
 ## Trying it
 
@@ -18,7 +19,21 @@ nbk op join_code ref=/workshop              # a code, for 15 minutes and once
 nbk worker join http://localhost:4747 7K3Q-M2ZD-81VX-R9TA-CW5E
 ```
 
-After that, `nbk worker run` is enough. `nbk worker show` says where the computer has joined and what it gives. Somebody who wants to give away only a container runs the worker inside one.
+In the app, add a computer to a folder. Its page makes the code. Then run something on it, from that page or like this:
+
+```sh
+nbk job run /workshop --image alpine:3 -- uname -a
+```
+
+After joining, `nbk worker run` is enough. `nbk worker show` says where the computer has joined and what it gives. Somebody who wants to give away only a container runs the worker inside one:
+
+```sh
+docker run -d --restart unless-stopped --cpus 4 --memory 8g \
+  -v nbk-worker:/worker -v ./nbk:/usr/local/bin/nbk:ro \
+  debian:bookworm-slim nbk worker --folder /worker/me run
+```
+
+The worker is root in there and runs commands as nobody, so that they cannot read its key. `user` below `[jobs]` names somebody else.
 
 ## Who may do what
 
@@ -40,6 +55,8 @@ commands = ["sam"]    # who may also run commands without a container
 
 [terminal]
 to = ["sam"]
+full = ["sam"]        # who gets everything you can do yourself, such as sudo
+ssh = 22              # where the SSH server of this computer listens
 
 [files]
 to = ["sam"]
@@ -93,7 +110,7 @@ From then on each message is one frame, encrypted: a byte for what it is, four f
 | `3` note | JSON, up to 60 KB. It arrives whole and in its place among the data |
 | `4` more | How many bytes more the other side may send |
 | `5` end | Nothing more comes from this side |
-| `6` stop | It is over in both directions, and why |
+| `6` stop | It is over in both directions, and why. Null if the other side only let go, such as because it is ending. A job goes on after that, and ends after a reason |
 | `7` say | JSON that is about no stream |
 | `8` `9` | Are you there, and yes |
 | `10` bye | The whole connection is over, and why |
@@ -105,6 +122,155 @@ From then on each message is one frame, encrypted: a byte for what it is, four f
 **First words.** The computer says what it is and what it gives (`Hello`), and the server says which node that is (`Welcome`). The computer says it again whenever something changes. Everything in it is shortened and cleaned, because whoever wrote the program can say anything.
 
 Only the server opens streams. The types are in [`nbk_link::words`](../crates/nbk-link/src/words.rs).
+
+## Jobs
+
+A job is an image or a command that runs on whichever computer is free, a bit like Google Cloud Tasks. It says which tags it needs, how many cores and how much memory, how long it may take, and how often it is tried.
+
+**It belongs to a node**: a folder, a computer, a repository. Whoever can read that sees the job with all it printed, and whoever can write there starts and stops it. Moving the node takes its jobs along. In the trash they end, and when it is gone for good they are gone as well. There is no queue to make first, and no other access to think about.
+
+**It runs for whoever started it.** A computer gets it if
+
+- that person has Write there,
+- it has all of the tags, and enough room,
+- and its own file allows it. The computer looks again by itself, and may say no. Then it is not asked again for a minute, unless it says something new about itself. Being refused is no try.
+
+Of those that fit, the one with the most free cores gets it. If none does, the job waits and says why, without naming a computer that somebody may not know of.
+
+A computer in somebody's own folder only takes jobs that were started in that same folder, or that name it. Otherwise pushing code that others wrote could run it on your laptop.
+
+### Never twice at once
+
+When the line to a computer breaks in the middle, nobody knows whether the job still runs. So:
+
+1. The server writes down who has a job before that computer hears of it.
+2. The computer goes on with the job, and keeps what it prints. If it has not heard of the server for **60 seconds**, it ends the job by itself. It looks at two clocks for that, because one of them stands still while a laptop sleeps.
+3. The server waits **90 seconds** before it counts the try as lost. If the computer is back before that, everything goes on where it was and no line is missing.
+4. If the computer is back and says that it does not have the job, it is lost at once. A worker only says that once nothing of the job is left.
+
+Then the job is tried again, if it has tries left, and the page shows each try with what became of it. A restart of the server changes nothing about this.
+
+Each job has a **keeper** on the computer, a process of its own that holds a pipe to the worker. If the worker is killed, the pipe ends, and the keeper ends everything the job started.
+
+What this cannot do: a command that runs without a container and leaves its process group on purpose goes on after the job. And a laptop that wakes up after an hour runs the job for up to a second more before it ends it.
+
+### Trying again
+
+`tries` is how often, all in all. Left out, it is once, because a job that sends something should not do it twice unless somebody says so. Ending with anything but 0, taking too long, and a computer that went away all count as a try. The first pause is `wait`, ten seconds if nobody says, and each one after it is twice as long, up to an hour.
+
+### In a container
+
+With `docker` or `podman`, whichever the computer has. The job starts in `/work`, where its files are. No folder of the computer is in there, and no way to Docker. It gets the cores and memory it asked for and cannot become more than it started as. The container is removed at the end, with everything in it. It can reach the network.
+
+### Without one
+
+Only for the names in `commands`. Such a job can read and change everything that whoever runs the worker can, with one exception: it does not see the folder with the key of the computer. On a Mac the system keeps it out (`sandbox-exec`). On Linux the job may open everything but that folder (Landlock, in every kernel since 5.13). It cannot make something new right in a folder that the key is somewhere below, such as the home of whoever runs the worker, and `sudo` does not work in it. Where a system has no Landlock, an empty folder is put over the key, in a view of the disk that only this job has (`unshare`). If neither works, such a job fails and says so. `hide_key = false` turns it off, and then whoever runs a command can become that computer.
+
+This keeps the job itself away from the key, and not what it leaves behind. A command that adds a line to the profile of a shell, or something that starts with the computer, has that run later as whoever runs the worker, with nothing in its way. So `commands` is for people who are trusted with the computer. Started by root, the worker runs commands as somebody else (`[jobs] user`, or `nobody`). What they leave behind runs as them, and they cannot read the key.
+
+### What it prints
+
+It comes as it is printed, and is kept with the job, up to 64 MB for each try. The computer takes secrets out before anything leaves it. The server takes out everything that a terminal would obey, apart from colors, so nobody's screen is taken over by somebody else's job.
+
+### Secrets
+
+They go in as variables. The server encrypts them, gives them to the computer that runs the job, and forgets them once it is over. What prints one shows `***`, also in Base64, in an address or in JSON. A program that wants to give one away can write it in another way, and whoever owns the computer can see it. So a job with a secret should name its computer, or tags that only trusted computers have.
+
+### Starting one from a driver
+
+An outcome can carry jobs. They are saved together with its changes or not at all, and begin after that.
+
+```rust
+let job = JobAsk::new(cx.new_id(), "Test")
+    .in_image("rust:1.93", "cargo test")
+    .then("tested");                       // this runner hears how it went
+Ok(Outcome::default().put(run_record).job(job))
+```
+
+- It runs for the caller. A runner has none. If somebody stands behind the node, as with an automation, it runs for them: only on computers in the places they gave the node, and only for as long as they stand behind it. Otherwise the runner asks for a run as somebody first (`Wake::mine`).
+- `secrets` take stand-ins from `Cx::secret`. The driver never sees the real one.
+- `files` are blobs of the node. What the job leaves goes in a folder, `into`.
+- The runner gets a `JobOver` with the ID, and perhaps twice.
+
+To run something that is neither a container nor a command, such as a whole workflow with its steps, add a `How` in [`keeper.rs`](../crates/nbk-worker/src/jobs/keeper.rs) and what it needs to `Spec`. Everything around it stays: the queue, trying again, the keeper, output and secrets.
+
+### Where it is
+
+| | |
+| --- | --- |
+| [`nbk-jobs`](../crates/nbk-jobs/src/lib.rs) | The queue on the server. `attend.rs` is one try, from a computer being chosen to its end |
+| [`nbk-worker/src/jobs`](../crates/nbk-worker/src/jobs/mod.rs) | Running one on the computer |
+| `jobs/` in the folder of the server | A database, and a folder for each job. Not in the backups: a job that waited then must not run because somebody restores one |
+| `worker-jobs/` next to the folder of a worker | What runs right now. Empty otherwise |
+
+Jobs that are over are kept for 90 days, and at most 2,000 for each node.
+
+| Operation | Needs | `nbk` |
+| --- | --- | --- |
+| `start_job` | Write at the node | `nbk job run` |
+| `jobs`, `get_job` | Read there | `nbk job list`, `nbk job show` |
+| `job_output` | Read there. It can wait for more | `nbk job log` |
+| `stop_job`, `run_job_again` | Write there | `nbk job stop`, `nbk job again` |
+
+## Terminal
+
+On the page of a computer, or from another terminal:
+
+```sh
+nbk shell /workshop                         # a terminal. A new line, ~ and . leave it, and it stays open
+nbk shell /workshop --list                  # the ones you have open there
+nbk shell /workshop --again ID              # back to one of them
+nbk shell /workshop 'make test' > log.txt   # a command: pipes, complaints apart, and its exit code
+nbk shell -t /workshop htop                 # a command that fills the screen
+```
+
+For `ssh`, `scp`, `git` and everything built on them, if the computer runs an SSH server:
+
+```text
+# ~/.ssh/config
+Host workshop
+  ProxyCommand nbk shell --ssh /workshop
+```
+
+Over the API and MCP, `run_command` gives back what a command printed and how it ended, for up to ten minutes. `terminals` lists your open ones, and `end_use` ends one. What takes longer is a [job](#jobs).
+
+### It stays
+
+The shell is on the computer, and the last 2 MB it printed are kept there. Every byte has a place, so whoever comes back says how much they have and gets the rest. Somebody on a new device gets all of it, with what was switched on before that, such as the second screen of an editor.
+
+| What happens | The shell |
+| --- | --- |
+| The browser is closed, or a phone goes to sleep | Stays for a day. The server holds its stream, and looks every second whether they still have access |
+| The line between the computer and the server breaks | Stays. The server takes it up again when the computer is back, also if nobody looks |
+| The server is started again, or stays away | Stays for 10 minutes after the line broke, for whoever comes back |
+| The same person opens it on another device | Goes there. The older one says so, and can take it back |
+| Somebody types `exit` | Ends. What they left running on purpose, with `nohup` or `tmux`, goes on, as with SSH |
+| They lose access, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
+
+Only who opened it can come back to it. Not somebody else with Write, and not an Admin.
+
+To end everything, the computer looks every second who came from whom. On Linux, what was started carries a mark in its environment as well. What cannot be found is in [KNOWN.md](KNOWN.md#computers).
+
+### Quick on a slow line
+
+At most 64 KB are on their way to somebody who has not said that they saw them. So Ctrl+C is never behind more than that, whatever a program prints. A program waits three seconds for somebody who says nothing, and then goes on without them.
+
+### Whose account
+
+A terminal is the account that runs `nbk worker`. For those below `full` there is nothing between them and it. From the others in `to`, the folder with the key of the computer is hidden, the same way as for [commands without a container](#without-one), and so `sudo`, `ps` and `top` do not work for them on a Mac, and `sudo` not on Linux. If the worker runs as root, only those in `full` get one.
+
+### What a program in it cannot do
+
+What is printed can come from anywhere, such as a file that somebody shows with `cat`.
+
+| It tries to | What happens |
+| --- | --- |
+| Show one address and lead to another | A link whose words are not its address asks first and shows where it leads. Only `http` and `https` open at all |
+| Put something in the clipboard, or read it | Nothing |
+| Have the terminal type something, by asking it a question | It answers a program that asks right now. When somebody comes back, old questions are not answered again |
+| Turn a title around, or put lines in it | Titles are cleaned and short |
+
+What is pasted can come from a page that put something else in the clipboard than what one sees. Everything a terminal would obey is taken out, also the sign that ends a paste. If the program does not know what a paste is, a new line at the end is left out, and several lines are shown before they run.
 
 ## Adding something a computer can give
 
@@ -131,7 +297,7 @@ What it has to keep to:
 
 - By the time `give` is called, both sides have said yes. Do not ask again who somebody is.
 - The first thing it sends is a note. Until then the person sees that it is being opened.
-- When `give` ends **or is dropped**, everything it started is over as well. It is dropped when somebody loses access, the settings close it, or the line ends.
+- When `give` ends **or is dropped**, everything it started is over as well. It is dropped when somebody loses access, the settings close it, or the line ends. Only jobs go on without their stream, see `look` and `closed`.
 - A path from the other side is hostile. Links can lead out of a folder that is given, and can change between looking and opening.
 - `asked.home` is the folder with the key of this computer. Nobody ever gets to see it, whatever `folders` says.
 
@@ -154,7 +320,9 @@ For a terminal, bytes are what is typed and what is printed, and a note is a new
 | --- | --- |
 | [`nbk-link`](../crates/nbk-link/src/lib.rs) | The line, for both ends |
 | [`nbk-worker`](../crates/nbk-worker/src/lib.rs) | The program on the computer |
+| [`nbk-hands`](../crates/nbk-hands/src/lib.rs) | Holds a terminal while nobody looks, and does the operations about using a computer |
 | [`nbk-dial`](../crates/nbk-dial/src/lib.rs) | Holds the connections, stands around the tree, and does the operations below |
+| [`nbk-jobs`](../crates/nbk-jobs/src/lib.rs) | Jobs, around both |
 | [`drivers/computer`](../drivers/computer/src/lib.rs) | Keeps what a computer says about itself, and its tags |
 
 | Operation | Needs | Does |
@@ -165,7 +333,7 @@ For a terminal, bytes are what is typed and what is printed, and a note is a new
 | `end_use` | Write | Ends something somebody is doing |
 | `cut_off` | Write | Forgets the key and hangs up |
 
-The driver contract has one addition. `Kind::dials` says that nodes of a kind are programs somewhere else, and names a runner that hears what such a program says about itself. The core does everything else, so another kind of thing that dials in needs no new connection.
+The driver contract has two additions. `Outcome::jobs` is [above](#starting-one-from-a-driver). `Kind::dials` says that nodes of a kind are programs somewhere else, and names a runner that hears what such a program says about itself. The core does everything else, so another kind of thing that dials in needs no new connection.
 
 Which key belongs to which node is kept next to the tree and not in the node. No action, device or undo can write it.
 
@@ -181,6 +349,11 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Has a worker and says it is another computer | Nothing without its key |
 | Takes over the server | What each computer's file gives, to the names in the file, because the server says who asks. What is off stays off |
 | Changes the program on their own computer | Their own node. Everything it says is cleaned, and what does not follow the protocol ends the line |
-| Loses access with a terminal open | Cut off within about a second |
+| Loses access with a terminal open | Cut off within about a second. Everything they started there ends, and half a line that they typed does not run |
+| Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
+| Loses access with a job running | The job is ended within a few seconds |
+| Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
+| Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |
+| Prints signs that a terminal obeys | Colors |
 
 A server that was taken over can say that Sam is asking when it is not Sam. The computer cannot know. So what nobody should ever get from a computer has to be off in its file, and not only be missing for some names.

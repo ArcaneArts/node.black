@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { Problem } = await load<typeof import('@node-black/client')>('@node-black/client');
+const { isNotThere } = await load<typeof import('../src/closed.ts')>('/src/closed.ts');
 const { pathLinks, pathsIn } = await load<typeof import('../src/paths.ts')>('/src/paths.ts');
 
 test('a path is looked for where it could end, the longest first', () => {
@@ -37,4 +38,13 @@ test('it becomes a link once it leads somewhere, and each is asked for once', as
   assert.equal(links.finish('It is in /nowhere'), 'It is in /nowhere');
   await type('/a [b] ');
   assert.equal(text, '[a \\[b\\]](node:5) ');
+});
+
+test('only a server that says so means that there is nothing', () => {
+  assert.equal(isNotThere(new Problem({ error: 'not_found', what: '/launch' })), true);
+  assert.equal(isNotThere(new Problem({ error: 'bad_input', field: 'ref', why: 'is no path' })), true);
+  // Its disk is gone, or something else is wrong with it. Nobody removed anything.
+  assert.equal(isNotThere(new Problem({ error: 'unavailable', what: 'the disk of this server' })), false);
+  assert.equal(isNotThere(new Problem({ error: 'broken', why: 'the server cannot use its storage' })), false);
+  assert.equal(isNotThere(new Error('a mistake in the page')), false);
 });

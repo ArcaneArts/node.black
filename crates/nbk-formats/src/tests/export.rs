@@ -1,7 +1,7 @@
 use super::archive::zip;
 use crate::export::slack::{self, Count, Openness, Place};
 use crate::export::trello::{self, Holds, Value};
-use crate::export::{Service, service};
+use crate::export::{Service, files, notion, service};
 use crate::{Error, Limit};
 use serde_json::json;
 use std::io::Cursor;
@@ -442,4 +442,59 @@ fn a_file_in_a_zip_bit_by_bit() {
     let list = file.windows(4).rposition(|w| w == b"PK\x01\x02").unwrap();
     file[list + 16] ^= 1;
     assert!(read(&file, 50_000).unwrap_err().contains("not what it was"));
+}
+
+/// 10 MB can hold 280 TB if every file in it uses the same bytes.
+#[test]
+fn an_archive_that_would_fill_any_disk() {
+    let names = [1, 2].map(|n| format!("Page {n} {n:032x}.md"));
+    let good = zip(&[(&names[0], b"# One"), (&names[1], b"# Two")]);
+    assert_eq!(service(Cursor::new(&good)), Ok(Service::Notion));
+    assert_eq!(files(Cursor::new(&good)).unwrap().entries.len(), 2);
+    let mut bad = good;
+    let last = bad.windows(4).rposition(|at| at == b"PK\x01\x02").unwrap();
+    bad[last + 42..last + 46].fill(0);
+    let refused = Err(Error::damaged(
+        "its files lie on top of each other, as in one that is made to fill a disk",
+    ));
+    assert_eq!(service(Cursor::new(&bad)), refused);
+    assert!(files(Cursor::new(&bad)).is_err());
+}
+
+/// What a page and a table say about each other.
+#[test]
+fn a_database_of_notion() {
+    let id = |n: usize| format!("{n:032x}");
+    let long = "A very long name that goes on and on ".repeat(5);
+    let table = format!("\u{feff}Name,Due,With\n{long},\"March 3, 2025\",node:dana\n");
+    let page =
+        format!("# {long}\n\nDue: March 3, 2025\nWith: node:dana\n\nWhy: it is not a column\n");
+    let callout = "# Home\n\n<aside>\n<img src=\"/icons/a.svg\" width=\"40px\" />\n\nMind the step\n\n</aside>\n\nBye";
+    let file = zip(&[
+        (&format!("Tasks {}_all.csv", id(1)), table.as_bytes()),
+        (&format!("Tasks/A very {}.md", id(2)), page.as_bytes()),
+        (&format!("Home {}.md", id(3)), callout.as_bytes()),
+    ]);
+    let table = notion::table(Cursor::new(&file), 0, "Tasks.csv").unwrap();
+    assert_eq!(table.columns, ["Name", "Due", "With"]);
+    // Nobody here is called by it.
+    assert_eq!(table.rows[0][1..], ["2025-03-03", "node: dana"]);
+    let wanted = |entry, columns: &[String]| notion::Wanted {
+        entry,
+        path: "Tasks/a.md".into(),
+        columns: columns.to_vec(),
+    };
+    let asked = [wanted(1, &table.columns), wanted(2, &[])];
+    let pages = notion::pages(Cursor::new(&file), &asked, "m").unwrap();
+    let [Ok(row), Ok(home)] = &pages[..] else {
+        panic!("{pages:?}");
+    };
+    // The name is cut off for people, and not for finding the row.
+    assert!(row.title.ends_with('…'));
+    assert_eq!(row.called, table.names[0]);
+    let values = [("Due", "2025-03-03"), ("With", "node: dana")];
+    let values = values.map(|(name, value)| (name.to_owned(), value.to_owned()));
+    assert_eq!(row.values, values);
+    assert_eq!(row.text, "Why: it is not a column");
+    assert_eq!(home.text, "# Home\n\n>\n> Mind the step\n>\n\nBye");
 }

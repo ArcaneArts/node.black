@@ -6,6 +6,7 @@ mod handoff;
 mod moment;
 mod nodes;
 mod reached;
+mod there;
 mod unfinished;
 mod upkeep;
 
@@ -69,7 +70,7 @@ pub struct Store {
     /// that settles it.
     in_doubt: Mutex<HashSet<String>>,
     /// Let go of last, when every file is closed.
-    _lock: Lock,
+    lock: Lock,
 }
 
 /// How much the store may have open.
@@ -167,7 +168,7 @@ impl Store {
             reached: Mutex::default(),
             behind: Mutex::default(),
             in_doubt: Mutex::default(),
-            _lock: lock,
+            lock,
         };
         store.look_for_restored()?;
         store.look_for_older()?;
@@ -505,6 +506,10 @@ impl Storage for Store {
         self.logs.openings(ask, failed)
     }
 
+    fn disk(&self) -> DiskIs {
+        self.look_at_disk()
+    }
+
     fn tidy(&self) -> Result<()> {
         self.keep_tidy()
     }
@@ -524,6 +529,21 @@ impl Storage for Store {
 
     fn secrets(&self, node: &str) -> Result<Vec<String>> {
         self.central.read(|conn| central::secrets(conn, node))
+    }
+
+    fn seal(&self, node: &str, about: &str, secret: &Secret) -> Result<Vec<u8>> {
+        // Written down before the first one leaves here. What was sealed is in a
+        // record, where nobody looks for it when the key is missing.
+        let others = self.central.read(central::has_sealed)?;
+        let sealed = self.seal.close(node, &sealed_as(about), secret, others)?;
+        if !self.central.read(central::has_sealed_records)? {
+            self.central.write(central::note_sealed)?;
+        }
+        Ok(sealed)
+    }
+
+    fn unseal(&self, node: &str, about: &str, sealed: &[u8]) -> Result<Secret> {
+        self.seal.open(node, &sealed_as(about), sealed)
     }
 
     fn folder(&self, node: &str) -> Result<PathBuf> {
@@ -722,4 +742,10 @@ impl Storage for Store {
     fn change(&self, number: i64) -> Result<Option<Changed>> {
         self.central.read(|conn| central::change(conn, number))
     }
+}
+
+/// What something in a record is sealed as. No secret can have such a name, so
+/// neither opens in the place of the other.
+fn sealed_as(about: &str) -> String {
+    format!("record {about}")
 }

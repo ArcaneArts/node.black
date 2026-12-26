@@ -119,3 +119,8 @@ test('a film that does not play says what it is and where it would', () => {
   assert.equal(said('a.mp4', { picture: 'avc1' }).name, 'this film');
   assert.equal(aboutOf('no'), undefined);
 });
+
+test('a name says that a file has variables in it', () => {
+  assert.deepEqual(['.env', '.env.local', '.ENV.production.local', 'prod.env', '.env.example'].map(whatIs), ['env', 'env', 'env', 'env', 'env']);
+  assert.deepEqual(['env', '.env.ts', '.envrc', 'env.md', '.environment'].map(whatIs), ['other', 'code', 'other', 'page', 'other']);
+});

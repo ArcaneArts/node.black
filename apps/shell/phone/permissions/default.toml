@@ -9,6 +9,8 @@ permissions = [
   "allow-reminders",
   "allow-badge",
   "allow-leave",
+  "allow-cover",
+  "allow-copy-secret",
   "allow-register-listener",
   "allow-remove-listener",
 ]

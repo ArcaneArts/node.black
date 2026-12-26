@@ -51,14 +51,19 @@ export const isNew = (one: Pick<Talk, 'unread' | 'calls'>): boolean => one.unrea
 export const rankOf = (one: Pick<Talk, 'unread' | 'calls' | 'direct'>): number => (one.calls > 0 ? (one.direct ? 0 : 1) : isNew(one) ? 2 : 3);
 const NOTHING = 3;
 
+/** Everyone else in a conversation. */
+export const othersIn = (about: NodeRecord | undefined, me: string): string[] => (Array.isArray(about?.fields.people) ? about.fields.people.map(String) : []).filter((id) => id !== me);
+/** What that makes it. Nobody else in it: notes to oneself. */
+export const calledAfter = (people: readonly string[], me: string, nameOf: (id: string) => string): string => (people.length > 0 ? people.map(nameOf).join(', ') : nameOf(me));
+
 /** Puts together what is known about one. `names` turns IDs into names. */
 export function talkOf(node: Entry, about: NodeRecord | undefined, status: Status | undefined, me: string, nameOf: (id: string) => string): Talk {
   const direct = node.kind === 'direct';
   const fields = about?.fields ?? {};
-  const people = (Array.isArray(fields.people) ? fields.people.map(String) : []).filter((id) => id !== me);
+  const people = othersIn(about, me);
   const folder = node.above.at(-1);
-  // Nobody else in it: notes to oneself. Not known yet: what the node says.
-  const name = !direct ? node.name : people.length > 0 ? people.map(nameOf).join(', ') : about ? nameOf(me) : node.name;
+  // Not known yet: what the node says.
+  const name = direct && about ? calledAfter(people, me, nameOf) : node.name;
   return {
     id: node.ref.replace(/^node:/, ''), node, direct, people, name, full: name,
     topic: String(fields.topic ?? ''), section: String(fields.section ?? ''), position: typeof fields.position === 'number' ? fields.position : Number.MAX_SAFE_INTEGER, main: fields.main === true,

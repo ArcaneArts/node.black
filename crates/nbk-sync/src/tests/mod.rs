@@ -6,5 +6,6 @@ mod closer;
 mod disk;
 pub mod faults;
 mod hands;
+mod own;
 mod play;
 mod world;

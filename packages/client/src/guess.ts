@@ -82,6 +82,9 @@ export function born<O extends OpId>(sent: Input<'create'>, op: O, input: Input<
   return answers[op] as Answer<O> | undefined;
 }
 
+/** Null takes one away. */
+const chosen = (now: Record<string, unknown>, next: Record<string, unknown>) => Object.fromEntries(Object.entries({ ...now, ...next }).filter(([, value]) => value !== null));
+
 /** What we can tell without asking, for the operations of the core itself. For
  * an action of a driver, the screen brings its own guess. */
 export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known, request: string): Guess | undefined {
@@ -213,9 +216,13 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       const { values } = all.input;
       return only((op, _, answer) => {
         if (op !== 'get_choices') return answer;
-        const now = { ...(answer as Answer<'get_choices'>).values, ...values };
-        return { values: Object.fromEntries(Object.entries(now).filter(([, value]) => value !== null)) };
+        const now = answer as Answer<'get_choices'>;
+        return { ...now, values: chosen(now.values, values) };
       });
+    }
+    case 'set_defaults': {
+      const { values } = all.input;
+      return only((op, _, answer) => (op === 'get_choices' ? { ...(answer as Answer<'get_choices'>), defaults: chosen((answer as Answer<'get_choices'>).defaults, values) } : answer));
     }
     default:
       return undefined;

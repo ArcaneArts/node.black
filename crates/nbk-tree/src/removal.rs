@@ -176,7 +176,7 @@ impl Inner {
             request: None,
             ..by.clone()
         };
-        self.make_plain(&to.id, &name, &self.kinds.top, also, &quiet)
+        self.make_plain(&to.id, &name, &self.kinds.top, also, &quiet, None)
     }
 
     /// What somebody put in their folder at the very last moment.
@@ -336,7 +336,7 @@ impl Inner {
                 one.on = false;
             }
             account.secrets.clear();
-            account.way_in = WayIn::default();
+            account.signs_in(WayIn::default(), by.at);
             account.invited = None;
             account.email = None;
         }

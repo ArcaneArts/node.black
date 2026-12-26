@@ -26,8 +26,8 @@ pub struct By {
     /// saved before, nothing is done and the first answer is given again.
     #[serde(skip)]
     pub request: Option<String>,
-    /// What a wake that is [theirs](nbk_driver::Wake::mine) is kept with, in place
-    /// of `through`. For something that says more about who it is than people read.
+    /// What a wake that is [theirs](nbk_driver::Wake::mine) and a job are kept with, in
+    /// place of `through`. It says more about who it is than people read.
     #[serde(skip)]
     pub way: Option<String>,
 }
@@ -108,6 +108,8 @@ pub struct Create {
     pub said: Vec<Line>,
     /// Whom to tell.
     pub tell: Vec<Tell>,
+    /// When it was last changed, if that was before it came here.
+    pub dated: Option<Time>,
 }
 
 /// Saves what a driver returned: all of it or nothing.
@@ -590,4 +592,19 @@ pub struct Pointer {
     pub from: String,
     /// What it points at.
     pub to: String,
+}
+
+/// How the disk of a store is. See [`Storage::disk`](crate::Storage::disk).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiskIs {
+    /// It is there and takes what is written.
+    There,
+    /// It is not there, or takes nothing. Nothing can be saved.
+    Gone {
+        /// What the system said, for whoever runs this.
+        why: String,
+    },
+    /// It was gone and is there again. The files that were open are of no use any
+    /// more, so this store has to be opened again.
+    Back,
 }

@@ -49,29 +49,31 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
 | WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
 | WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, and the same passkey works |
-| WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
+| WHO-20 | As Ines, open Lee's page | "What Lee can open": a line for each place, with Read, Write or Admin and where that comes from. Lee's own folder is there, and what is in it is not |
 | WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
 
 ## Avatars, and who comes in to them
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-22 | As Sam, open "avatars", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what. At the right: nobody signs in, one AI is connected, and you look after it |
+| WHO-22 | As Sam, open "avatars", then "claude" | What Claude can open and change, in a sentence and then as a list. Until when, and how often it opened something. "Lately" says what. At the right: nobody signs in, one AI is connected, and you look after it |
+| WHO-60 | In that list, press "booking", and then a folder in it | It unfolds. Each line says "From booking". At the end it says that everything else is closed to it |
+| WHO-61 | As Dana, open your own page, then Lee's | Yours begins with what you can open. Lee's says what is left out, such as "except legal". No color has to be read |
 | WHO-23 | Press "Cut off Claude", and then Undo | Whatever works as Claude can reach nothing, and then can again. It may ask whether it is still you |
-| WHO-24 | Under the map, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
+| WHO-24 | Under the list, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
 | WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app, and that it can do everything you can |
 | WHO-26 | Press "A key for a script". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
 | WHO-27 | Use the key: `curl -H "Authorization: Bearer <key>" "<address>/v1/list?ref=/booking"`, and then with `/launch` | The list, and then "no access" |
 | WHO-28 | Back on your page, press "Cut off". Try the key again | "this was cut off" |
 | WHO-29 | Let an AI app connect to the address of WHO-25 | It opens a page that asks "Let … in?", with the name the app gave itself. It lists you and the avatars you look after, and picks none |
 | WHO-30 | Press "Make a new avatar for it", type `Helper`, press "Make it", then "Let it in", and show that it is you if it asks | Helper is picked by itself. You are back in the app, and it can open nothing but Helper's own folder |
-| WHO-50 | As Jo, open "avatars", press Add, then "Avatar", type `Notes robot`, press "Make it" | Anybody can make one. "Make a link" is dimmed: "Needs somebody who manages avatars" |
-| WHO-51 | As Sam, open Helper's page. At "An AI, over MCP" open the menu and press "Move to another avatar". Pick Sam, press "Move it" | The app still works, and is Sam now. Helper has nothing connected |
-| WHO-52 | On your own page, the same menu, "Take off", and then "Take it off" | The app is out for good. "Let it back in" is nowhere |
-| WHO-53 | On your own page, at "A person", press "Move to another avatar", pick Helper, press "Move it" | You are signed out in every browser. The same passkey signs you in as Helper, and on Sam's page it says that you look after it |
-| WHO-54 | Do the same from Helper back to Sam | You are Sam again, with everything there as it was |
-| WHO-55 | As Dana, make an avatar called `Plans` and let an AI app in to it. As Ines, open its page, press "Let a person in" at "A person" and then "Make a link", and open the link in another browser | Whoever came in is Plans. The AI is out, and Dana cannot open the folder of Plans any more |
-| WHO-56 | As Dana, on your own page, at "A person", press "Take off", and then "Take it off" | It is refused: Tidewater needs at least one Admin |
+| WHO-62 | As Jo, open "avatars", press Add, then "Avatar", type `Notes robot`, press "Make it" | Anybody can make one. "Make a link" is dimmed: "Needs somebody who manages avatars" |
+| WHO-63 | As Sam, open Helper's page. At "An AI, over MCP" open the menu and press "Move to another avatar". Pick Sam, press "Move it" | The app still works, and is Sam now. Helper has nothing connected |
+| WHO-64 | On your own page, the same menu, "Take off", and then "Take it off" | The app is out for good. "Let it back in" is nowhere |
+| WHO-65 | On your own page, at "A person", press "Move to another avatar", pick Helper, press "Move it" | You are signed out in every browser. The same passkey signs you in as Helper, and on Sam's page it says that you look after it |
+| WHO-66 | Do the same from Helper back to Sam | You are Sam again, with everything there as it was |
+| WHO-67 | As Dana, make an avatar called `Plans` and let an AI app in to it. As Ines, open its page, press "Let a person in" at "A person" and then "Make a link", and open the link in another browser | Whoever came in is Plans. The AI is out, and Dana cannot open the folder of Plans any more |
+| WHO-68 | As Dana, on your own page, at "A person", press "Take off", and then "Take it off" | It is refused: Tidewater needs at least one Admin |
 
 ## Your own page
 
@@ -80,6 +82,13 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in, and nobody asked for a name |
 | WHO-32 | Open the same link in a second browser. In the first, press "Sign out everywhere else" | The second browser is signed out by itself |
 | WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | Your zone. Without one it follows your device |
+| WHO-50 | On your own page, at the bottom of the panel, switch on "High contrast". Then open the command bar and type `contrast` | Pure white, or pure black in the dark. The command bar has "Turn high contrast off" |
+| WHO-51 | Press "Dark", then "System" | It is dark, whatever your computer does. Then it follows your computer again |
+| WHO-52 | Under Background, move the first line, then the second | The page changes while you move. The first is the hue, the second how much of it. Everything can still be read |
+| WHO-53 | Load the page again | It opens in your colors at once, and never in others first |
+| WHO-54 | Open your page in a second browser, and change a color in the first | The second follows by itself |
+| WHO-55 | Sign out, and sign in as Lee | The page to sign in is plain, and Lee sees nothing of yours |
+| WHO-59 | With a color of your own, open the link for anybody from LINK-1, and then `/invite/abc` | Both are plain, and your own pages still have your color |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
 
 ## Signing in
@@ -107,6 +116,9 @@ Without a password anywhere. For a new organization start `nbk serve --folder /t
 | --- | --- | --- |
 | WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
 | WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
+| WHO-56 | As Dana, under Colors, move the accent. Look at Mika in another browser | Mika's buttons have that color at once. There is no switch for light, dark or contrast here |
+| WHO-57 | As Mika, choose an accent of your own. As Dana, change the default again. As Mika, press "Back to the default" | Mika's own stays when Dana changes it, and then the new default is there |
+| WHO-58 | As Dana, move the background, and press Undo in the message | Everybody has the background they had before |
 | WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
 
 ## What does not work yet

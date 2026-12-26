@@ -1,11 +1,13 @@
 //! Taking connections, and which address leads where.
 
 use crate::contents::WORTH_IT;
-use crate::crowd::{Crowd, Seated};
+use crate::crowd::Seated;
 use crate::door::Door;
 use crate::reply::Reply;
+use crate::sign_in::SESSION_LASTS;
 use crate::{
-    connect, kinds, left, live, mcp, open, operations, programs, protocols, sign_in, texts, uploads,
+    connect, cookies, kinds, left, live, mcp, open, operations, programs, protocols, sign_in,
+    texts, uploads,
 };
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, header};
@@ -16,7 +18,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
-use nbk_core::Error;
+use nbk_core::{Error, Seat};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -130,6 +132,20 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let web = &door.settings.web;
     let page = web.send(request.method(), request.uri(), request.headers());
     let mut page = page.await?;
+    let mime = page.headers().get(header::CONTENT_TYPE);
+    if mime.is_some_and(|mime| mime.as_bytes().starts_with(b"text/html")) {
+        // Somebody may have been cut off since they were here last. Then the page must
+        // not begin as if they were still there.
+        let (headers, address) = (request.headers(), door.address());
+        let who = match cookies::read(headers, cookies::SESSION, address) {
+            Some(key) => door.caller(&key, None, None).await.ok(),
+            None => None,
+        };
+        let who = who.as_ref().map(|caller| caller.user.as_str());
+        if let Some(set) = cookies::who(who, SESSION_LASTS, address, headers) {
+            page.headers_mut().append(header::SET_COOKIE, set);
+        }
+    }
     if path.starts_with("/open/") {
         // Whoever has the link may look, and no search engine is to spread it.
         let not = HeaderValue::from_static("noindex");
@@ -168,8 +184,17 @@ pub async fn serve_and_tell(
         .keep_alive_timeout(Duration::from_secs(20))
         .max_concurrent_streams(200)
         .max_header_list_size(64 << 10);
+    // If somebody else has the port, that is worth ending for: whoever turned it on
+    // would wonder why calls do not work.
+    let _relay = match &door.settings.relay {
+        Some(relay) => {
+            let accounts = door.accounts.clone();
+            let present = move |seat: &Seat| accounts.is_in_call(seat);
+            Some(relay.open(Arc::new(present)).await?)
+        }
+        None => None,
+    };
     let ending = GracefulShutdown::new();
-    let crowd = Crowd::new(door.settings.connections);
     let mut tidy = tokio::time::interval(TIDY);
     let mut end = std::pin::pin!(end);
     loop {
@@ -192,7 +217,7 @@ pub async fn serve_and_tell(
             },
         };
         // Full, and everybody in it belongs here.
-        let Some(seat) = crowd.enter() else {
+        let Some(seat) = door.crowd.enter() else {
             continue;
         };
         came(peer.ip());

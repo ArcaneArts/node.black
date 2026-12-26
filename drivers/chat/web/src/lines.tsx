@@ -7,7 +7,7 @@ import { AlarmClock, Clock, Copy, Link2, Lock, MailOpen, MessageSquare, Pencil, 
 import { useMemo } from 'react';
 import { Carried, OnTheirWay } from './carried.tsx';
 import * as doing from './doing.ts';
-import { callsFor, inShort, type Later, readSaid, type Said, type Sign } from './model.ts';
+import { aboutCall, callsFor, inShort, type Later, readSaid, type Said, type Sign } from './model.ts';
 import { outboxOf, type Shown } from './outbox.ts';
 import { PollIn } from './polls.tsx';
 
@@ -36,7 +36,7 @@ export function useLines(node: Entry, { said, signs, outs }: { said: readonly Sa
     return of && { who: of.brought ? { name: of.brought.name, address: '' } : of.from, text: of.gone ? 'A deleted message' : inShort(of) };
   };
   return useMemo(() => [
-    ...said.map((one): Line => ({
+    ...said.map((one): Line => (one.call && !one.gone ? { id: one.id, who: one.from, at: one.at, said: one, note: true, body: aboutCall(one.call, one.from, nameOf) } : {
       id: one.id, who: one.brought ? { name: one.brought.name, address: '' } : one.from, aside: one.brought && `from ${one.brought.service}, brought in by ${nameOf(one.from)}`, through: one.ai ? undefined : one.through, at: one.at, said: one,
       body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text, pinned: one.pinnedBy,
       under: !one.gone && one.options.length > 0 ? <PollIn node={node} said={one} /> : !one.gone && (one.files.length + one.attached.length > 0 || one.text.includes('](node:') || one.text.includes('://')) && <Carried node={node} said={one} />,
@@ -97,7 +97,7 @@ export function lineActs(client: Client, node: Entry, { onReply, onEdit, links, 
   const box = outboxOf(client);
   // Nobody changes the words of somebody who is not here.
   const mine = (line: Line) => line.said?.from === client.me;
-  const own = (line: Line) => mine(line) && line.said?.brought === undefined;
+  const own = (line: Line) => mine(line) && line.said?.brought === undefined && line.said?.call === undefined;
   const there = (line: Line) => line.said !== undefined && !line.said.gone;
   const not = () => (node.level === 'read' ? 'Needs Write' : undefined);
   const copy = (text: string) => void copyText(text).then((worked) => say(worked ? 'Text copied' : 'This browser does not let us copy it'));

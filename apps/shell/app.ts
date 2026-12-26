@@ -32,9 +32,11 @@ interface Words {
   /** What touching and holding the icon offers, and where each one goes. */
   adds?: { name: string; link: string }[];
   exact?: boolean;
+  /** People can call each other in it. */
+  calls?: boolean;
 }
 const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; identifier: string; build: { frontendDist: string }; plugins?: { 'node-black'?: Words } };
-const { takes = [], adds = [], exact = false } = config.plugins?.['node-black'] ?? {};
+const { takes = [], adds = [], exact = false, calls = false } = config.plugins?.['node-black'] ?? {};
 /** The main app also takes `nodeblack:` in front of any link to a server, as on a computer. */
 const schemes = [`nbk-${name}`, ...(name === 'main' ? ['nodeblack'] : [])];
 const target = process.env['CARGO_TARGET_DIR'] ?? join(shell, '..', 'target');
@@ -156,7 +158,9 @@ function template(): string {
   ];
   const file = join(target, 'xcode', `${name}.yml`);
   mkdirSync(join(target, 'xcode'), { recursive: true });
-  writeFileSync(file, project().replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
+  writeFileSync(file, project().replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`)
+    // A call goes on when somebody looks at another app. Nothing else has a reason for that.
+    .replace('[MODES]', () => (calls ? '[fetch, audio]' : '[fetch]')).replace('[ADDS]', () => JSON.stringify(
     adds.map(({ name: title, link }) => ({ UIApplicationShortcutItemType: link, UIApplicationShortcutItemTitle: title, UIApplicationShortcutItemIconSymbolName: link.includes('search') ? 'magnifyingglass' : 'plus' })),
   )));
   return file;
@@ -171,7 +175,11 @@ function manifest(file: string) {
     ...(takes.length > 0 ? [filter(['SEND', 'SEND_MULTIPLE'], takes.map((one) => `<data android:mimeType="${one}" />`))] : []),
   ];
   const icon = addsFor(join(dirname(file), 'res'));
-  const permission = exact ? '<uses-permission android:name="android.permission.USE_EXACT_ALARM" />' : '';
+  // The web view asks the person for the microphone and the camera once a page wants them.
+  const wants = [...(exact ? ['USE_EXACT_ALARM'] : []), ...(calls ? ['RECORD_AUDIO', 'CAMERA', 'MODIFY_AUDIO_SETTINGS'] : [])];
+  // Or the store would keep the app from everything that has neither.
+  const without = calls ? ['camera', 'microphone'] : [];
+  const permission = [...wants.map((one) => `<uses-permission android:name="android.permission.${one}" />`), ...without.map((one) => `<uses-feature android:name="android.hardware.${one}" android:required="false" />`)].join('');
   const block = (text: string) => `<!-- app.ts -->${text}<!-- /app.ts -->`;
   const before = readFileSync(file, 'utf8').replaceAll(/<!-- app\.ts -->.*?<!-- \/app\.ts -->/gs, '');
   let after = before.replace('</activity>', () => `${block(mine.join('') + icon)}</activity>`).replace('<application', () => `${block(permission)}<application`);

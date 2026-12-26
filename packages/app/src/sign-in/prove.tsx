@@ -1,7 +1,7 @@
 // "Is it still you?" Before somebody changes how they sign in, or opens what is
 // kept behind this, the server wants a passkey or a code once more.
 
-import { type AboutServer, Problem, type Ways, type Wire } from '@node-black/client';
+import { type AboutServer, type PasskeySecret, Problem, type Ways, type Wire } from '@node-black/client';
 import { Act, Dialog, Form, Loading, show, Strip } from '@node-black/ui';
 import { Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -9,24 +9,32 @@ import { DIGITS, nextDigits } from './app-code.tsx';
 import { type Auth, whyNot } from './auth.ts';
 import { AskBeside } from './beside.tsx';
 
+/** For something that encrypts with a passkey: what the passkey is asked, and who
+ * hears the answer. Only if they use one, and if it can. */
+export interface AsksPasskey {
+  question: Uint8Array;
+  hears: (secret: PasskeySecret) => void;
+}
+
 /** Does something, and asks for proof first if the server wants it. Null if they
  * changed their mind. */
-export async function proven<T>(auth: Auth, does: () => Promise<T>): Promise<T | null> {
+export async function proven<T>(auth: Auth, does: () => Promise<T>, asks?: AsksPasskey): Promise<T | null> {
   try {
     return await does();
   } catch (e) {
     if (!(e instanceof Problem && e.prove)) throw e;
   }
-  return (await isThem(auth)) ? does() : null;
+  return (await isThem(auth, asks)) ? does() : null;
 }
 
-/** The same for every operation, so that no screen has to think of it. */
+/** The same for every operation, so that no screen has to think of it. One that does
+ * says so, such as a vault, which has a question of its own for the passkey. */
 export function withProof(wire: Wire, auth: Auth): Wire {
   const run: Wire['run'] = async (op, input, options) => {
     try {
       return await wire.run(op, input, options);
     } catch (e) {
-      if (!(e instanceof Problem && e.prove) || !(await isThem(auth))) throw e;
+      if (!(e instanceof Problem && e.prove) || options?.provesItself || !(await isThem(auth))) throw e;
       return wire.run(op, input, options);
     }
   };
@@ -34,17 +42,19 @@ export function withProof(wire: Wire, auth: Auth): Wire {
 }
 
 let asking: Promise<boolean> | undefined;
-/** Asks once, however many things want to know. */
-function isThem(auth: Auth): Promise<boolean> {
+/** Asks once, however many things want to know. One that has a question of its own for
+ * the passkey waits for the others, and then asks that. */
+async function isThem(auth: Auth, asks?: AsksPasskey): Promise<boolean> {
+  while (asks && asking) await asking;
   asking ??= new Promise<boolean>((answer) => {
-    show((close) => <Prove auth={auth} onClose={(yes) => { close(); answer(yes); }} />, () => answer(false));
+    show((close) => <Prove auth={auth} asks={asks} onClose={(yes) => { close(); answer(yes); }} />, () => answer(false));
   }).finally(() => { asking = undefined; });
   return asking;
 }
 
 type How = 'app' | 'code' | 'beside';
 
-function Prove({ auth, onClose }: { auth: Auth; onClose: (isThem: boolean) => void }) {
+function Prove({ auth, asks, onClose }: { auth: Auth; asks: AsksPasskey | undefined; onClose: (isThem: boolean) => void }) {
   const [wrong, setWrong] = useState<string | null>(null);
   const [known, setKnown] = useState<{ ways: Ways; about: AboutServer }>();
   const [how, setHow] = useState<How>();
@@ -62,7 +72,7 @@ function Prove({ auth, onClose }: { auth: Auth; onClose: (isThem: boolean) => vo
   return (
     <Dialog title="Is it still you?" onClose={() => onClose(false)}>
       {about.demo && <Act main do={{ label: 'It is me', does: () => run(auth.prove({})) }} />}
-      {passkey && <Act main={!about.demo} do={{ label: 'Use a passkey', icon: Fingerprint, does: () => run(auth.proveWithPasskey()) }} />}
+      {passkey && <Act main={!about.demo} do={{ label: 'Use a passkey', icon: Fingerprint, does: () => run(auth.proveWithPasskey(asks?.question).then((secret) => { if (secret) asks?.hears(secret); })) }} />}
       {wrong && <Strip>{wrong}</Strip>}
       {now === 'app' && (
         <Form

@@ -694,7 +694,7 @@ pub(crate) async fn add_as(
     message.set("folders", Some(json!([folder])));
     let account = work.find(ACCOUNT, ACCOUNT).await?;
     message.flag("upload", account.is_some());
-    let thread = thread::find(work, &message).await?;
+    let thread = thread::find(work, &message, None).await?;
     message.set("thread", Some(thread));
     work.put(message.clone());
     Ok(Some(message))

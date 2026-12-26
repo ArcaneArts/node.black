@@ -2,8 +2,8 @@
 // gives back every byte of it that nobody touched.
 
 import { insertBracket } from '@codemirror/autocomplete';
-import { Compartment, EditorState, type Extension, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
-import { indentLess, indentMore, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
+import { type ChangeDesc, Compartment, EditorState, type Extension, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { indentLess, indentMore, isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { between } from './between.ts';
 import { type Kept, open, openText, save } from './bytes.ts';
@@ -86,6 +86,7 @@ export type Action = CommandName | 'link' | 'picture' | 'undo' | 'redo' | 'find'
 export class Editor {
   readonly view: EditorView;
   private readonly watching = new Set<() => void>();
+  private readonly following = new Set<(changes: ChangeDesc) => void>();
   private last: Now | null = null;
   private readonly kept: Omit<Kept, 'odd'>;
   private readonly lock = new Compartment();
@@ -113,6 +114,7 @@ export class Editor {
           show.kind === 'page' ? page(show) : show.kind === 'rich' ? (written?.extension ?? []) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
           now ? talking({ now, words: show.kind === 'page' ? (state) => wordsIn(selected(state), 'file') : (state) => state.sliceDoc(state.selection.main.from, state.selection.main.to) }) : [],
           EditorView.updateListener.of((update) => {
+            if (update.docChanged) for (const tell of this.following) tell(update.changes);
             if (update.docChanged || (written && sourceOf(update.startState) !== sourceOf(update.state))) (update.transactions.every((tr) => tr.annotation(Transaction.remote)) ? onTheirs : onChange)?.();
             if (update.docChanged || update.selectionSet || update.focusChanged || update.transactions.some((tr) => tr.effects.length > 0)) {
               onUpdate?.();
@@ -167,6 +169,21 @@ export class Editor {
     this.watching.add(tell);
     return () => this.watching.delete(tell);
   };
+
+  /** Tells how places in the text moved, after every change, whoever made it. */
+  follow = (tell: (changes: ChangeDesc) => void): (() => void) => {
+    this.following.add(tell);
+    return () => this.following.delete(tell);
+  };
+
+  /** Puts letters in the place of others, for something that is drawn from the
+   * text and changes it, such as a switch. It is one step to undo, and like
+   * typing for everybody else in the text. False if nobody may write here now. */
+  put(puts: readonly { from: number; to: number; insert: string }[]): boolean {
+    if (this.view.state.readOnly) return false;
+    this.view.dispatch({ changes: puts, userEvent: 'input', annotations: isolateHistory.of('full') });
+    return true;
+  }
 
   /** The same object as long as nothing in it changed. */
   now = (): Now => {

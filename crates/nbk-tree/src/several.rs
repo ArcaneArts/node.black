@@ -98,6 +98,12 @@ impl Inner {
                     needs,
                     ..
                 } = vetted.map_err(which)?;
+                if !outcome.opened.is_empty() {
+                    // The answers of a step are kept, and the calls after it could
+                    // write down somewhere what this one shows.
+                    let why = "shows something hidden, so it has to be sent by itself";
+                    return Err(Error::bad_input(format!("calls[{n}].action"), why));
+                }
                 eyes.go_ahead(&outcome.changes);
                 if let Some(by) = &known.kind.defined_by
                     && outcome.changes.iter().any(|c| kind_of(c) == Some(by))
@@ -113,6 +119,7 @@ impl Inner {
                 whole.outcome.changes.extend(outcome.changes);
                 whole.outcome.activity.extend(outcome.activity);
                 whole.outcome.wakes.extend(outcome.wakes);
+                whole.outcome.jobs.extend(outcome.jobs);
                 whole.notices.extend(notices);
                 whole.undo = undo;
                 // All of it is taken back at once, so whoever does could have done

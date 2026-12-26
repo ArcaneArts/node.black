@@ -1,3 +1,4 @@
+import { early } from '@node-black/ui/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -9,7 +10,7 @@ const page = (name: string) => new URL(`./web/${name}.html`, import.meta.url).pa
 // has those.
 export default defineConfig(({ mode }) => ({
   root: 'web',
-  plugins: [react()],
+  plugins: [react(), early()],
   base: './',
   build: { outDir: '../dist', emptyOutDir: true, target: 'es2022', rollupOptions: { input: mode === 'looks' ? [page('tray'), page('look')] : page('tray') } },
 }));

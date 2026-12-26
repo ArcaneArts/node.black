@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { applet } from '@node-black/applet-web/build';
+import { settings } from '@node-black/settings/vite';
 import { isWordFrame, wordFrame } from '@node-black/word/vite';
+import { early } from '@node-black/ui/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -43,8 +45,8 @@ addEventListener('fetch', (e) => {
 // `--mode made-up` is the app without a server, for trying it, for the checks
 // and for the pictures. It goes in a folder of its own, so it is never sent by
 // a server by mistake.
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), applet(), wordFrame(), offline()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [react(), early({ plain: ['open', 'invite', 'in'], cookie: command === 'build' && mode !== 'made-up' }), applet(), wordFrame(), settings(), offline()],
   // The made-up organization is large, and nobody downloads it. In the real one, a
   // warning mostly means that something came in which only one page needs.
   build: mode === 'made-up' ? { chunkSizeWarningLimit: 2000, outDir: 'dist-made-up' } : { chunkSizeWarningLimit: 600, outDir: 'dist' },

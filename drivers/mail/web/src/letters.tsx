@@ -5,6 +5,7 @@ import { type Entry, refInto, useAsk, useClient, useList, useRecords, useSignals
 import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWidth, useWords } from '@node-black/ui';
 import { Ban, CalendarCheck, Download, Forward, Mail, MailX, Pencil, Reply, ReplyAll, RotateCw, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { NO_ADDRESS } from './acts.ts';
 import { sort } from './do.ts';
 import { Notes } from './notes.tsx';
 import { type FileIn, type Folder, type Letter, letterOf, type Out, outOf, personOf, type Talk } from './model.ts';
@@ -13,7 +14,7 @@ import { inWords, type Invite, type Moment, type Page } from './page.ts';
 
 type Shown = Message & { letter?: Letter; out?: Out };
 
-export function Letters({ talk, folders, onAnswer, onEdit, writing }: { talk: Talk; folders: readonly Folder[]; onAnswer: (letter: Letter, how: 'reply' | 'all' | 'forward') => void; onEdit: (out: Out) => void; writing: boolean }) {
+export function Letters({ talk, mute, folders, onAnswer, onEdit, writing }: { talk: Talk; mute: boolean; folders: readonly Folder[]; onAnswer: (letter: Letter, how: 'reply' | 'all' | 'forward') => void; onEdit: (out: Out) => void; writing: boolean }) {
   const client = useClient();
   const { moment } = useWords();
   const { inbox } = talk;
@@ -39,10 +40,11 @@ export function Letters({ talk, folders, onAnswer, onEdit, writing }: { talk: Ta
     const isLetter = (one: Shown) => one.letter !== undefined;
     const call = (action: string) => (one: Shown) => { if (one.out) client.do('call', { ref: inbox.ref, action, on: one.out.id, input: {} }); };
     const not = () => (can ? undefined : 'Needs Write');
+    const notSent = () => (mute ? NO_ADDRESS : not());
     return [
-      { id: 'letter.reply', label: 'Reply', icon: Reply, fits: isLetter, not, does: on((letter) => onAnswer(letter, 'reply')) },
-      { id: 'letter.all', label: 'Reply to all', icon: ReplyAll, fits: (one) => (one.letter ? one.letter.to.length + one.letter.cc.length > 1 : false), not, does: on((letter) => onAnswer(letter, 'all')) },
-      { id: 'letter.forward', label: 'Forward', icon: Forward, fits: isLetter, not, does: on((letter) => onAnswer(letter, 'forward')) },
+      { id: 'letter.reply', label: 'Reply', icon: Reply, fits: isLetter, not: notSent, does: on((letter) => onAnswer(letter, 'reply')) },
+      { id: 'letter.all', label: 'Reply to all', icon: ReplyAll, fits: (one) => (one.letter ? one.letter.to.length + one.letter.cc.length > 1 : false), not: notSent, does: on((letter) => onAnswer(letter, 'all')) },
+      { id: 'letter.forward', label: 'Forward', icon: Forward, fits: isLetter, not: notSent, does: on((letter) => onAnswer(letter, 'forward')) },
       '-',
       { id: 'letter.star', label: 'Star', icon: Star, fits: isLetter, on: (one) => one.letter?.starred ?? false, not, does: on((letter) => sort(client, [talk], letter.starred ? { action: 'unstar', only: letter.id, says: 'Star removed' } : { action: 'star', only: letter.id, says: 'Starred' })) },
       { id: 'letter.unread', label: 'Mark as unread', icon: Mail, fits: isLetter, not, does: on((letter) => sort(client, [talk], { action: 'unread', only: letter.id, says: 'Marked as unread' })) },
@@ -52,20 +54,26 @@ export function Letters({ talk, folders, onAnswer, onEdit, writing }: { talk: Ta
       { id: 'out.edit', label: 'Change it', icon: Pencil, fits: (one) => one.out !== undefined && one.out.state !== 'sending', not, does: (one) => { if (one.out) onEdit(one.out); } },
       { id: 'out.again', label: 'Send again', icon: RotateCw, fits: (one) => one.out !== undefined && ['failed', 'unknown', 'stopped'].includes(one.out.state), not, does: call('retry') },
     ];
-  }, [client, inbox, can, talk, onAnswer, onEdit]);
+  }, [client, inbox, can, mute, talk, onAnswer, onEdit]);
   const quick = letterActs.filter((one): one is Action<Shown> => one !== '-' && ['letter.reply', 'out.stop'].includes(one.id));
 
+  // A file can say anything, so each letter from one says who took it from there.
+  const { records: sources } = useRecords(letters.some((one) => one.brought) ? inbox.ref : null, { kind: 'brought', limit: 100 });
+  const sayBrought = (letter: Letter) => {
+    const it = sources.find((one) => one.id === letter.brought)?.fields;
+    return it ? <Text quiet small>{`Brought in from ${String(it.source)} by ${nameOfUser(typeof it.who === 'string' ? it.who : undefined)}. It was not received here.`}</Text> : null;
+  };
   const messages = useMemo((): Shown[] => [
     ...letters.map((one): Shown => ({
       id: one.id, who: { name: one.name, address: one.from }, at: one.at, to: toWords(one), start: one.start, letter: one,
-      body: <Body inbox={inbox} letter={one} />,
+      body: <>{sayBrought(one)}<Body inbox={inbox} letter={one} /></>,
     })),
     ...outs.map((one): Shown => ({
       id: `out-${one.id}`, who: one.who ?? { name: one.rule ?? inbox.name }, at: one.at, to: one.to.map((each) => personOf(each).name).join(', '), start: one.text.slice(0, 160), out: one,
       ...(one.state === 'failed' ? { state: 'failed' as const } : one.state === 'sending' ? { state: 'sending' as const } : {}),
       body: <OutBody out={one} says={sayOut(one, moment, nameOfUser(one.who))} />,
     })),
-  ], [letters, outs, inbox, users, moment]);
+  ], [letters, outs, inbox, users, moment, sources]);
 
   // Answering means the last one that somebody else wrote.
   const newest = messages.findLast((one) => one.letter && !one.letter.mine) ?? messages.findLast((one) => one.letter);

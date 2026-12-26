@@ -3,6 +3,7 @@
 //! undo, and what is left when the program ends.
 
 mod attack;
+mod backup;
 #[path = "../driver/door.rs"]
 mod door;
 #[path = "../git/support/mod.rs"]
@@ -25,16 +26,18 @@ use tokio::io::AsyncReadExt;
 /// A small organization with one repository, `/code`.
 struct Place {
     tree: Tree,
+    store: Arc<Store>,
     dana: Caller,
     folder: tempfile::TempDir,
     trouble: Arc<Mutex<Vec<String>>>,
 }
 
-fn open(folder: &Path, trouble: &Arc<Mutex<Vec<String>>>) -> Tree {
+fn open(folder: &Path, trouble: &Arc<Mutex<Vec<String>>>) -> (Tree, Arc<Store>) {
     let clock = AtomicI64::new(1_798_128_000_000);
     let trouble = trouble.clone();
-    Tree::open(Setup {
-        storage: Arc::new(Store::open(folder).unwrap()),
+    let store = Arc::new(Store::open(folder).unwrap());
+    let tree = Tree::open(Setup {
+        storage: store.clone(),
         drivers: vec![
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
@@ -49,8 +52,8 @@ fn open(folder: &Path, trouble: &Arc<Mutex<Vec<String>>>) -> Tree {
         clock: Arc::new(move || clock.fetch_add(1000, Ordering::SeqCst)),
         patience: Duration::from_secs(60),
         trouble: Arc::new(move |text| trouble.lock().unwrap().push(text.into())),
-    })
-    .unwrap()
+    });
+    (tree.unwrap(), store)
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
@@ -75,11 +78,12 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
 impl Place {
     async fn new() -> Self {
         let (folder, trouble) = (tempfile::tempdir().unwrap(), Arc::default());
-        let tree = open(folder.path(), &trouble);
+        let (tree, store) = open(folder.path(), &trouble);
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let place = Self {
             dana: enter(&tree, &code).await,
             tree,
+            store,
             folder,
             trouble,
         };
@@ -92,9 +96,13 @@ impl Place {
 
     /// Ends the program and starts it again.
     fn again(self) -> Self {
-        drop(self.tree);
-        let tree = open(self.folder.path(), &self.trouble);
-        Self { tree, ..self }
+        drop((self.tree, self.store));
+        let (tree, store) = open(self.folder.path(), &self.trouble);
+        Self {
+            tree,
+            store,
+            ..self
+        }
     }
 
     async fn run(&self, who: &Caller, id: &str, input: Value) -> nbk_core::Result<Value> {

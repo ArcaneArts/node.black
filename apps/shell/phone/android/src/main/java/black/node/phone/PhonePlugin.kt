@@ -2,6 +2,10 @@ package black.node.phone
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
@@ -9,10 +13,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -32,9 +38,25 @@ import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
 
-@InvokeArg class LookArgs { var dark: Boolean? = null }
+/** A color for when it is light, and one for when it is dark. */
+@InvokeArg class Pair {
+  var light: String? = null
+  var dark: String? = null
+}
+
+@InvokeArg class LookArgs {
+  var dark: Boolean? = null
+  var edge: Pair? = null
+}
 
 @InvokeArg class LeaveArgs { lateinit var link: String }
+
+@InvokeArg class CoverArgs { var on: Boolean = false }
+
+@InvokeArg class CopySecretArgs {
+  lateinit var text: String
+  var seconds: Double = 60.0
+}
 
 @InvokeArg class ShareArgs {
   var text: String? = null
@@ -53,6 +75,8 @@ class PhonePlugin(first: Activity) : Plugin(first) {
   private val shared = mutableListOf<JSObject>()
   private var link: String? = null
   private var changing = false
+  /** Something is open that must not be in a picture of the screen. */
+  private var covers = false
 
   override fun load(webView: WebView) {
     hook(webView)
@@ -82,6 +106,7 @@ class PhonePlugin(first: Activity) : Plugin(first) {
   override fun onResume(activity: AppCompatActivity) {
     if (activity === this.activity) return
     this.activity = activity
+    coverNow()
     findPage(activity, 200)
     // The same screen again brings the same intent again.
     val again = changing || activity.intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
@@ -117,10 +142,42 @@ class PhonePlugin(first: Activity) : Plugin(first) {
     }
   }
 
-  /** Follows the system by itself. This is for a page that is dark while the phone is not. */
+  /** The colors that the page has on. */
   @Command fun look(invoke: Invoke) {
     val args = invoke.parseArgs(LookArgs::class.java)
-    main.post { edges?.look(args.dark); invoke.resolve() }
+    main.post { edges?.look(args.dark, args.edge?.light, args.edge?.dark); invoke.resolve() }
+  }
+
+  // What must not be seen or lie around.
+
+  /** Android takes a picture for its list of open apps, and leaves these out. */
+  private fun coverNow() {
+    val secure = WindowManager.LayoutParams.FLAG_SECURE
+    if (covers) activity.window.setFlags(secure, secure) else activity.window.clearFlags(secure)
+  }
+
+  @Command fun cover(invoke: Invoke) {
+    covers = invoke.parseArgs(CoverArgs::class.java).on
+    main.post { coverNow(); invoke.resolve() }
+  }
+
+  /**
+   * Copies something that Android does not show while it does so, and that is gone after a while.
+   * What somebody copied since then stays, as far as we may look.
+   */
+  @Command fun copySecret(invoke: Invoke) {
+    val args = invoke.parseArgs(CopySecretArgs::class.java)
+    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val label = "node.black ${UUID.randomUUID()}"
+    val clip = ClipData.newPlainText(label, args.text)
+    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    clipboard.setPrimaryClip(clip)
+    main.postDelayed({
+      // An app that is not in front reads nothing, and then nobody knows whose it is.
+      val now = clipboard.primaryClipDescription?.label
+      if (now == null || now == label) clipboard.clearPrimaryClip()
+    }, (args.seconds * 1000).toLong())
+    invoke.resolve()
   }
 
   // Notices.

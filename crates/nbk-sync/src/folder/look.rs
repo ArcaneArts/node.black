@@ -8,7 +8,7 @@
 use super::disk::{Seen, Shape};
 use super::names::stays_out;
 use super::take_in::Found;
-use super::{Root, Row, Why, rows_in, why};
+use super::{Root, Row, Why, own, rows_in, why};
 use crate::cache::{PART, text};
 use crate::device::Inner;
 use crate::nodes;
@@ -67,6 +67,12 @@ struct Look<'a> {
     made_again: Vec<(Row, Seen)>,
     problems: Vec<(PathBuf, Why)>,
     files: usize,
+    /// What something else looks after in here. Nobody looks into those.
+    own: Vec<Root>,
+    /// Which of them are where they were.
+    own_there: HashSet<i64>,
+    /// Which are somewhere else: the folder and the name.
+    own_moved: Vec<(Root, NodeId, String, PathBuf)>,
 }
 
 impl Inner {
@@ -85,6 +91,9 @@ impl Inner {
             made_again: Vec::new(),
             problems: Vec::new(),
             files: 0,
+            own: self.db.read(|c| own::inside(c, root.id))?,
+            own_there: HashSet::new(),
+            own_moved: Vec::new(),
         };
         look.walk(&root.node, &root.path)?;
         look.follow()?;
@@ -100,13 +109,18 @@ impl Inner {
         };
         let about = |e: std::io::Error| Error::io(path, &e);
         // A copy that shares its bytes with the original costs nothing.
-        let shares = crate::cache::copies_are_free();
-        let aside = shares || seen.bytes <= 1024 * 1024;
         let (mut from, at_first) = disk.open(path).map_err(about)?;
         if !at_first.untouched(seen) {
             return Err(busy());
         }
-        let done = if aside {
+        // Reading it is what takes long, and nobody can change it meanwhile.
+        let shared = match crate::cache::copies_are_free() {
+            true => self.cache.put_made(|to| disk.share(path, to))?,
+            false => None,
+        };
+        let done = if let Some((hash, bytes)) = shared {
+            (hash, bytes, true)
+        } else if seen.bytes <= 1024 * 1024 {
             let (hash, bytes) = self.cache.put(&mut from)?;
             (hash, bytes, true)
         } else {
@@ -170,6 +184,11 @@ impl Look<'_> {
                 continue;
             }
             let at = path.join(&name);
+            let is_here = |one: &&Root| one.path == at || one.was.as_ref() == Some(&at);
+            if let Some(one) = self.own.iter().find(is_here) {
+                self.own_there.insert(one.id);
+                continue;
+            }
             let Some(name) = name.to_str().map(str::to_owned) else {
                 self.problem(&at, Why::Name("is not text".into()));
                 continue;
@@ -294,6 +313,16 @@ impl Look<'_> {
             }
             for folder in folders {
                 let git = self.it.disk.look(&folder.path.join(".git"));
+                let same = |one: &&Root| one.file == Some(folder.seen.file);
+                if let Some(one) = self.own.iter().find(same).cloned()
+                    && !self.own_there.contains(&one.id)
+                    && matches!(self.it.disk.look(&one.path), Ok(None))
+                {
+                    self.own_there.insert(one.id);
+                    let place = (one, folder.parent, folder.name, folder.path);
+                    self.own_moved.push(place);
+                    continue;
+                }
                 if git.is_ok_and(|git| git.is_some()) {
                     self.problem(&folder.path, Why::Repository);
                     continue;
@@ -333,7 +362,31 @@ impl Look<'_> {
         Ok(())
     }
 
+    /// Says how much was seen and not read yet, and tells people if that is new.
+    fn unread(&self, now: usize) {
+        let mut tended = self.it.tended();
+        let Some(one) = tended.get_mut(&self.root.id) else {
+            return;
+        };
+        let before = std::mem::replace(&mut one.unread, now);
+        drop(tended);
+        if (before > 0) != (now > 0) {
+            self.it.tell(crate::Heard::Folder(self.root.id));
+        }
+    }
+
     fn take_in(mut self) -> Result<Looked> {
+        // Reading takes a while, and until then nobody else knows of any of this.
+        let is_file = |row: &Row| !row.is_folder;
+        let written = |one: &&(Row, NodeId, String, PathBuf, Seen)| {
+            is_file(&one.0) && !one.0.seen.is_some_and(|was| was.same_contents(&one.4))
+        };
+        let all = self.changed.len() + self.fresh.len() + self.moved.iter().filter(written).count();
+        if !broken!("says that all is well while it has not read everything") {
+            self.unread(all);
+        }
+        // What waits for another look.
+        let waits = std::cell::Cell::new(0);
         let mut found = Found::default();
         let mut wait: Option<Duration> = None;
         let (mut files, mut bytes) = (0, 0);
@@ -341,10 +394,12 @@ impl Look<'_> {
         let mut read = |look: &mut Self, path: &Path, seen: &Seen| -> Result<Option<_>> {
             if let Err(left) = look.is_quiet(path, seen) {
                 wait = Some(wait.map_or(left, |wait| wait.min(left)));
+                waits.set(waits.get() + 1);
                 return Ok(None);
             }
             if files >= FILES || bytes >= BYTES {
                 more = true;
+                waits.set(waits.get() + 1);
                 return Ok(None);
             }
             match look.it.capture(path, seen) {
@@ -358,6 +413,7 @@ impl Look<'_> {
                 }
                 Err(Error::Busy { .. }) => {
                     wait = Some(wait.map_or(QUIET, |wait| wait.min(QUIET)));
+                    waits.set(waits.get() + 1);
                     Ok(None)
                 }
                 Err(Error::Full) => Err(Error::Full),
@@ -414,6 +470,7 @@ impl Look<'_> {
         found.folders = std::mem::take(&mut self.folders);
         found.made_again = std::mem::take(&mut self.made_again);
         found.problems = std::mem::take(&mut self.problems);
+        found.own_moved = std::mem::take(&mut self.own_moved);
         found.whole = !more;
 
         let gone: Vec<Row> = std::mem::take(&mut self.gone)
@@ -432,9 +489,20 @@ impl Look<'_> {
         if let Some((gone, of)) = found.asks {
             return Ok(Looked::Asks { gone, of });
         }
+        let soon = match more {
+            true => soon,
+            false => soon.into_iter().chain(self.own_is_gone(&mut found)?).min(),
+        };
         let went = !found.gone.is_empty();
         self.it.take_in(self.root, found)?;
         drop(storing);
+        // Not before the rest is written down, so that it is counted there or here.
+        if !broken!("says that all is well while it has not read everything") {
+            self.unread(waits.get());
+        }
+        if let Some(one) = self.it.tended().get_mut(&self.root.id) {
+            one.looked = true;
+        }
         if went && let Some(one) = self.it.tended().get_mut(&self.root.id) {
             // The answer was about this, and not about the next time.
             one.may_go = false;
@@ -445,6 +513,31 @@ impl Look<'_> {
             (false, Some(wait)) => Looked::Soon(wait),
             (false, None) => Looked::Done,
         })
+    }
+
+    /// The same for what something else looks after. Only what was there once.
+    fn own_is_gone(&self, found: &mut Found) -> Result<Option<Duration>> {
+        let now = self.it.clock.running();
+        let mut soon = None;
+        let mut tended = self.it.tended();
+        let Some(one) = tended.get_mut(&self.root.id) else {
+            return Ok(None);
+        };
+        for own in &self.own {
+            let there = self.own_there.contains(&own.id) || own.file.is_none();
+            if there || !matches!(self.it.disk.look(&own.path), Ok(None)) {
+                one.own_gone.remove(&own.id);
+                continue;
+            }
+            let away = now.saturating_sub(*one.own_gone.entry(own.id).or_insert(now));
+            if away >= QUIET {
+                found.own_gone.push(own.id);
+            } else {
+                let left = QUIET - away;
+                soon = Some(soon.map_or(left, |soon: Duration| soon.min(left)));
+            }
+        }
+        Ok(soon)
     }
 
     /// Decides what is really gone. Something can be missing for a moment while a

@@ -19,7 +19,7 @@ mod total;
 
 pub(crate) use common::{above, changed_by_request, first_answer, read_json, usage_of, write_json};
 pub(crate) use edit::{edit, edit_all};
-pub(crate) use keep::{keep, kept, kept_by};
+pub(crate) use keep::{has_sealed, has_sealed_records, keep, kept, kept_by, note_sealed};
 pub(crate) use node::{Begun, begin, create, create_all, delete};
 pub(crate) use older::{accept_older, found_older, go_on, is_older, last_number};
 pub(crate) use point::{Found, point, pointing_at, points_there};

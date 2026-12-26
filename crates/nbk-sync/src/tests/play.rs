@@ -398,6 +398,7 @@ impl Play {
                 text: None,
                 blob: None,
                 rename: self.dice.often(30),
+                dated: None,
             };
             let saved = is_file.then_some((hash, None));
             (said, create.into(), is_file.then_some(bytes), saved)

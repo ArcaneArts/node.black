@@ -12,6 +12,7 @@
 pub(crate) mod disk;
 pub(crate) mod look;
 pub(crate) mod names;
+pub(crate) mod own;
 pub(crate) mod put;
 pub(crate) mod take_in;
 
@@ -58,8 +59,20 @@ pub struct Folder {
     pub state: FolderState,
     /// How many files are still to come, or to go out.
     pub left: usize,
+    /// How many of those are only seen: somebody changed them here, and they are not read
+    /// yet, because they have to be quiet for a moment or there are many. The server
+    /// knows nothing of them.
+    pub unread: usize,
+    /// Whether everything in it was looked at since this program started. Before that,
+    /// nobody knows what somebody did in it meanwhile.
+    pub looked: bool,
     /// What cannot be kept in step in it, and why.
     pub problems: Vec<Problem>,
+    /// How it stands, if something else looks after it, such as Git.
+    pub own: Option<own::OwnState>,
+    /// The number of the folder that it came here with. Nobody chose it by itself then,
+    /// and it goes with that one.
+    pub inside: Option<i64>,
 }
 
 /// How a folder is doing.
@@ -224,6 +237,18 @@ pub(crate) struct Tended {
     pub gone: HashMap<NodeId, Duration>,
     /// Somebody said that all of it may go.
     pub may_go: bool,
+    /// See [`Folder::unread`].
+    pub unread: usize,
+    /// See [`Folder::looked`].
+    pub looked: bool,
+    /// The same for what something else looks after in there.
+    pub own_gone: HashMap<i64, Duration>,
+    /// The node, if something else looks after this folder.
+    pub own: Option<NodeId>,
+    /// Whoever looks after it should come to an end.
+    pub stop: bool,
+    /// What it says while it is at it.
+    pub said: Option<own::OwnState>,
     /// What was left and what was wrong when people were last told to look.
     pub told: Option<(usize, Vec<Problem>)>,
 }
@@ -239,6 +264,17 @@ pub(crate) struct Root {
     pub state: FolderState,
     /// Somebody wants it gone from this computer.
     pub leaving: bool,
+    /// The kind of its node, if something else looks after it. The rest is only for
+    /// those.
+    pub own: Option<String>,
+    /// The folder that it came with.
+    pub inside: Option<i64>,
+    /// The number the disk gave it.
+    pub file: Option<u64>,
+    /// Where it was, while it moves.
+    pub was: Option<PathBuf>,
+    /// How it stood the last time.
+    pub said: Option<own::OwnState>,
 }
 
 /// Something on the disk, as it was when we last looked or put it there.
@@ -264,7 +300,8 @@ pub(crate) struct Next {
     pub hash: Option<String>,
 }
 
-const ROOTS: &str = "SELECT id, node, path, made, mark, state, leaving FROM folders";
+const ROOTS: &str = "SELECT id, node, path, made, mark, state, leaving,
+                       own, inside, file, was, said FROM folders";
 
 fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
     Ok(Root {
@@ -275,6 +312,14 @@ fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
         mark: r.get(4)?,
         state: serde_json::from_str(&r.get::<_, String>(5)?)?,
         leaving: r.get(6)?,
+        own: r.get(7)?,
+        inside: r.get(8)?,
+        file: r.get::<_, Option<i64>>(9)?.map(|file| file as u64),
+        was: r.get::<_, Option<String>>(10)?.map(PathBuf::from),
+        said: match r.get::<_, Option<String>>(11)? {
+            Some(said) => Some(serde_json::from_str(&said)?),
+            None => None,
+        },
     })
 }
 
@@ -298,6 +343,10 @@ pub(crate) fn elsewhere(conn: &Connection, root: &Root) -> Result<HashSet<NodeId
 /// How much waits to go out, or is not on the disk yet. What the server does not take,
 /// and what is in it, is told as stuck.
 fn left(conn: &Connection, root: &Root) -> Result<usize> {
+    if root.own.is_some() {
+        // Only whoever looks after it knows.
+        return Ok(root.said.as_ref().map_or(0, |said| said.unsent));
+    }
     let sql = format!(
         "WITH RECURSIVE below (id, stuck) AS (
                  SELECT ?1, 0 UNION ALL
@@ -446,6 +495,8 @@ const ALL_FILES: &str = "DELETE FROM files WHERE folder = ?1 RETURNING node";
 /// device of something that has to be here. Then it has to come again.
 fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Result<usize> {
     let gone = all(tx, sql, values, |r| crate::db::id(r, 0))?;
+    // Copies that were only here because of them can go too.
+    tx.dropped.set(tx.dropped.get() || !gone.is_empty());
     if broken!("does not get again what went with a folder") {
         return Ok(gone.len());
     }
@@ -462,12 +513,21 @@ fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Resu
 /// Forgets what is written down as being in a folder that is not. It has no place on
 /// the disk then. If the file is still there, it is found like any other, and if not,
 /// it is put there again.
+///
+/// That is whatever cannot be reached from the top. Two folders can also be written down
+/// as being inside each other, after they changed places on both sides at once.
 fn forget_lost(tx: &Tx<'_>, root: &Root) -> Result<()> {
-    let sql = "DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL AND parent <> ?2
-               AND NOT EXISTS (SELECT 1 FROM files AS above
-                 WHERE above.folder = ?1 AND above.node = files.parent)
+    if broken!("leaves folders that are inside each other") {
+        return Ok(());
+    }
+    let sql = "WITH RECURSIVE inside (node) AS (
+                 SELECT node FROM files WHERE folder = ?1 AND parent = ?2 UNION
+                 SELECT files.node FROM files JOIN inside ON files.parent = inside.node
+                 WHERE files.folder = ?1)
+               DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL
+                 AND node NOT IN (SELECT node FROM inside)
                RETURNING node";
-    while forget_files(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
+    forget_files(tx, sql, &[&root.id, &root.node.as_str()])?;
     Ok(())
 }
 
@@ -503,7 +563,8 @@ pub(crate) fn with_hash(conn: &Connection, hash: &str) -> Result<Vec<(i64, NodeI
     all(conn, sql, &[&hash], |r| Ok((r.get(0)?, id(r, 1)?)))
 }
 
-/// The path of a node on the disk. `None` if it is not there.
+/// The path of a node on the disk. `None` if it is not there, or if nobody can say where
+/// because it is written down as being inside itself. [`forget_lost`] puts that right.
 pub(crate) fn path_of(conn: &Connection, root: &Root, node: &NodeId) -> Result<Option<PathBuf>> {
     let mut names = Vec::new();
     let mut at = node.clone();
@@ -517,7 +578,7 @@ pub(crate) fn path_of(conn: &Connection, root: &Root, node: &NodeId) -> Result<O
         names.push(found.name);
         at = parent;
         if names.len() > 1000 {
-            return Err(Error::broken("folders on the disk are inside each other"));
+            return Ok(None);
         }
     }
     let mut path = root.path.clone();
@@ -579,10 +640,20 @@ impl Inner {
 
     /// Something in some nodes is different. Folders that have them look whether
     /// the disk is too.
-    pub fn stir(&self, any: bool) {
-        if any {
-            self.tended().values_mut().for_each(|one| one.put = true);
+    pub fn stir(&self, nodes: &std::collections::BTreeSet<NodeId>) {
+        if nodes.is_empty() {
+            return;
         }
+        for one in self.tended().values_mut() {
+            // Whatever has a way of its own only cares about itself.
+            one.put |= one.own.as_ref().is_none_or(|node| nodes.contains(node));
+        }
+    }
+
+    /// The same for all of them, whatever it was.
+    pub fn stir_all(&self) {
+        self.tended().values_mut().for_each(|one| one.put = true);
+        self.ring();
     }
 
     /// Looks at the top of a folder: whether it is the one we know, and whether we
@@ -685,10 +756,16 @@ impl Inner {
         // Somebody may have looked in between, and still shows that.
         let mut news = before != now;
         if let Some(one) = self.tended().get_mut(&folder) {
-            one.rest = began + took * 4 + Duration::from_millis(300);
-            // One with very many files is looked at less often, so that this is never
-            // more than a small part of what the computer does.
-            one.look_at = one.look_at.max(began + took * 10);
+            one.rest = match one.own {
+                None => began + took * 4 + Duration::from_millis(300),
+                // It can have been at it for an hour, and that was no work for us.
+                Some(_) => began + took + (took * 10).clamp(Duration::from_secs(2), own::OFTEN),
+            };
+            if one.own.is_none() {
+                // One with very many files is looked at less often, so that this is
+                // never more than a small part of what the computer does.
+                one.look_at = one.look_at.max(began + took * 10);
+            }
             news |= one.told != now;
             one.told = now;
         }
@@ -699,6 +776,12 @@ impl Inner {
     }
 
     fn tend_once(&self, folder: i64) -> Result<()> {
+        if let Some(one) = self.tended().get_mut(&folder)
+            && one.own.is_some()
+        {
+            // Before anything is read, so that whatever happens from here on counts.
+            (one.put, one.stop) = (false, false);
+        }
         let Some(root) = self.db.read(|c| root(c, folder))? else {
             self.tended().remove(&folder);
             return Ok(());
@@ -708,6 +791,9 @@ impl Inner {
             // all the time.
             self.tended().remove(&folder);
             return Ok(());
+        }
+        if let Some(kind) = &root.own {
+            return self.tend_own(&root, kind);
         }
         let now = self.clock.running();
         let again = |after: Duration| {
@@ -762,6 +848,13 @@ impl Inner {
                     // It is looked at again as soon as something went out.
                     return self.set_folder(&root, FolderState::Fine);
                 } else if root.leaving {
+                    let inside = self.db.read(|c| own::inside(c, root.id))?;
+                    if !inside.is_empty() {
+                        // They go first, each in its own way.
+                        inside.iter().for_each(|one| self.wake(one.id));
+                        again(Duration::from_secs(1));
+                        return self.set_folder(&root, FolderState::Fine);
+                    }
                     let kept = self.empty(&root)?;
                     return self.let_folder_go(&root, FolderState::PutAway { kept });
                 }
@@ -773,6 +866,9 @@ impl Inner {
                 one.put = false;
             }
             self.put_on_disk(&root)?;
+        }
+        if !root.leaving {
+            self.place_own(&root)?;
         }
         self.set_folder(&root, FolderState::Fine)
     }
@@ -848,6 +944,15 @@ impl Inner {
             return Ok(false);
         }
         if root.made {
+            let inside = self.db.read(|c| own::inside(c, root.id))?;
+            if !inside.is_empty() {
+                // They go first, each in its own way.
+                inside.iter().for_each(|one| self.wake(one.id));
+                if let Some(one) = self.tended().get_mut(&root.id) {
+                    one.look_at = self.clock.running() + Duration::from_secs(1);
+                }
+                return Ok(true);
+            }
             self.finish(root)?;
             self.empty(root)?;
         }
@@ -860,10 +965,14 @@ impl Inner {
         self.save(|tx| {
             forget_files(tx, ALL_FILES, &[&root.id])?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&root.id])?;
+            if matches!(state, FolderState::PutAway { .. }) && find(tx, &root.node)?.is_some() {
+                // Also what somebody still put in it while it was leaving.
+                nodes::let_rest(tx, &root.node)?;
+            }
             set_state(tx, root.id, &state)
         })?;
         // It may belong into another folder now.
-        self.stir(true);
+        self.stir_all();
         self.tell(crate::Heard::Folder(root.id));
         Ok(())
     }
@@ -871,11 +980,20 @@ impl Inner {
     /// This device was cut off. What we put on the disk goes, as far as the server has
     /// it. A folder that somebody had before is made of their own files, and stays.
     pub fn leave_folders(&self) -> Result<()> {
-        for root in self.db.read(roots)? {
+        let mut all = self.db.read(roots)?;
+        // What is in another one goes first.
+        all.sort_by_key(|root| root.own.is_none());
+        for root in all {
             if root.state.is_over() {
                 continue;
             }
-            if root.made && self.is_it(&root)?.is_ok() {
+            if let Some(way) = root.own.as_ref().and_then(|kind| self.way(kind)) {
+                if let Err(e) = self.leave_own(&root, &*way, root.made, |_| FolderState::Lost) {
+                    self.tell(crate::Heard::Trouble(e));
+                }
+                continue;
+            }
+            if root.made && root.own.is_none() && self.is_it(&root)?.is_ok() {
                 let done = self.finish(&root).and_then(|()| self.empty(&root));
                 // Whatever is wrong with that disk does not keep the rest here.
                 if let Err(e) = done {
@@ -935,7 +1053,8 @@ impl Device {
         self.may_connect(&path)?;
         let id = it.save(|tx| {
             let mut found = nodes::get(tx, &node)?;
-            if !found.holds {
+            let own = it.way(&found.kind).map(|_| found.kind.clone());
+            if !found.holds && own.is_none() {
                 let why = format!("{} is not a folder", found.name);
                 return Err(refused(why).into());
             }
@@ -953,12 +1072,21 @@ impl Device {
                 }
             }
             let id = add_root(tx, &node, &path, how)?;
+            if own.is_some() {
+                let sql = "UPDATE folders SET own = ?2 WHERE id = ?1";
+                run(tx, sql, &[&id, &own])?;
+            }
             found.chosen = true;
             found.store(tx)?;
             nodes::settle(tx, &node)?;
             Ok(id)
         })?;
-        it.tended().insert(id, Tended::default());
+        let own = it.db.read(|c| root(c, id))?.and_then(|root| root.own);
+        let new = Tended {
+            own: own.map(|_| node),
+            ..Tended::default()
+        };
+        it.tended().insert(id, new);
         it.ring();
         Ok(id)
     }
@@ -989,6 +1117,7 @@ impl Device {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         if let Err(e) = self.run(nbk_core::Request::from(op::Op::from(create))) {
             it.save(|tx| run(tx, "DELETE FROM folders WHERE id = ?1", &[&id]))?;
@@ -1054,28 +1183,43 @@ impl Device {
             if let Some(mut node) = find(tx, &root.node)? {
                 node.chosen = false;
                 node.store(tx)?;
-                nodes::settle(tx, &root.node)?;
+                nodes::let_rest(tx, &root.node)?;
             }
             Ok(())
         })?;
+        if let Some(one) = self.it.tended().get_mut(&folder) {
+            one.stop = true;
+        }
         self.look_now(folder);
         Ok(())
     }
 
     /// Stops keeping a folder in step. Both sides stay as they are.
+    ///
+    /// Something inside another folder that has [a way of its own](crate::OwnWay), and
+    /// was put away or removed from the disk, comes again after this.
     pub fn disconnect(&self, folder: i64) -> nbk_core::Result<()> {
         let it = &self.it;
         let root = it.db.read(|c| root(c, folder))?;
         it.save(|tx| {
-            run(tx, "DELETE FROM folders WHERE id = ?1", &[&folder])?;
+            // With what came along with it.
+            run(
+                tx,
+                "DELETE FROM folders WHERE id = ?1 OR inside = ?1",
+                &[&folder],
+            )?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&folder])?;
             forget_files(tx, ALL_FILES, &[&folder]).map(|_| ())
         })?;
-        it.tended().remove(&folder);
+        let inside = it.tended().remove(&folder).is_some();
+        if inside {
+            // Whoever is at one of those hears that it is over.
+            let left: HashSet<i64> = it.db.read(roots)?.into_iter().map(|one| one.id).collect();
+            it.tended().retain(|id, _| left.contains(id));
+        }
         // It may belong into another folder now.
-        it.stir(true);
-        it.ring();
-        if let Some(root) = root {
+        it.stir_all();
+        if let Some(root) = root.filter(|root| root.own.is_none()) {
             // If this does not work, a hidden folder of ours stays behind.
             let _ = std::fs::remove_file(root.path.join(OURS).join("folder.json"));
             let _ = std::fs::remove_dir(root.path.join(OURS).join("new"));
@@ -1128,15 +1272,31 @@ impl Device {
     /// Every folder on this computer that is kept in step.
     pub fn folders(&self) -> nbk_core::Result<Vec<Folder>> {
         self.it.may_show()?;
+        // What is only known while the program runs.
+        let now: HashMap<i64, (Option<own::OwnState>, usize, bool)> = {
+            let tended = self.it.tended();
+            let now = tended.iter();
+            now.map(|(id, one)| (*id, (one.said.clone(), one.unread, one.looked)))
+                .collect()
+        };
         let all = self.it.db.read(|c| {
             let mut out = Vec::new();
             for root in roots(c)? {
                 let node = find(c, &root.node)?;
+                let (said, unread, looked) = now.get(&root.id).cloned().unwrap_or_default();
                 out.push(Folder {
                     id: root.id,
                     name: node.map(|node| node.name).unwrap_or_default(),
-                    left: left(c, &root)?,
+                    left: left(c, &root)? + unread,
+                    unread,
+                    // Whoever looks after it by itself says how it stands.
+                    looked: looked || root.own.is_some(),
                     problems: problems(c, root.id, 1000)?,
+                    own: root
+                        .own
+                        .as_ref()
+                        .map(|_| said.or_else(|| root.said.clone()).unwrap_or_default()),
+                    inside: root.inside,
                     node: root.node,
                     path: root.path,
                     made: root.made,

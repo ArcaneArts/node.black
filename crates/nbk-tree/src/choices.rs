@@ -8,10 +8,10 @@
 use crate::faces::speaks_for_them;
 use crate::live::Bell;
 use crate::people::Me;
-use crate::{Inner, hold};
+use crate::{Inner, TOP, hold, stored};
 use nbk_core::*;
-use nbk_driver::{Fields, Value};
-use nbk_store::Keep;
+use nbk_driver::Value;
+use nbk_store::{By, Keep};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -35,6 +35,45 @@ struct Chosen {
     at: Time,
 }
 
+/// What an Admin may choose for everybody. How bright it is and how strong the
+/// contrast is are for each person alone.
+const FOR_ALL: &[&str] = &["colors/accent", "colors/surface"];
+
+/// Whether something we know by its name is what it should be, so that whoever
+/// sets it hears so, and not nothing. Every other name is for whoever made it up.
+fn check_known(name: &str, value: &Value) -> Result<()> {
+    let wrong = |why: &str| {
+        Err(Error::bad_input(
+            "values",
+            format!("need {name} to be {why}"),
+        ))
+    };
+    let up_to = |value: Option<&Value>, most: f64| {
+        let value = value.and_then(Value::as_f64);
+        value.is_some_and(|it| (0.0..=most).contains(&it))
+    };
+    match (name, value) {
+        (_, Value::Null) => Ok(()),
+        ("colors/accent" | "colors/surface", value) => {
+            let whole = value.as_object().is_some_and(|it| it.len() == 2)
+                && up_to(value.get("hue"), 360.0)
+                && up_to(value.get("saturation"), 100.0);
+            match whole {
+                true => Ok(()),
+                false => wrong("a hue from 0 to 360 and a saturation from 0 to 100"),
+            }
+        }
+        ("colors/contrast", value) if !value.is_boolean() => wrong("true or false"),
+        ("colors/brightness", value) if !["light", "dark"].iter().any(|it| value == it) => {
+            wrong("light or dark")
+        }
+        (name, value) if name.starts_with("pins/") && !value.is_number() => {
+            wrong("a number. Lower ones come first")
+        }
+        _ => Ok(()),
+    }
+}
+
 fn check(name: &str, value: &Value) -> Result<()> {
     let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_./".contains(c);
     if name.is_empty() || name.len() > LONGEST_NAME || !name.chars().all(fits) {
@@ -45,7 +84,7 @@ fn check(name: &str, value: &Value) -> Result<()> {
         let why = format!("have more than {LARGEST} bytes for {name}");
         return Err(Error::bad_input("values", why));
     }
-    Ok(())
+    check_known(name, value)
 }
 
 impl Inner {
@@ -55,7 +94,37 @@ impl Inner {
             let needs = Level::Read;
             return Err(Error::NoAccess { needs });
         }
-        Ok(said(self.chosen(me.id())?))
+        self.as_chosen(self.chosen(me.id())?)
+    }
+
+    /// What they see of it.
+    fn as_chosen(&self, all: BTreeMap<String, Chosen>) -> Result<Choices> {
+        let all = all.into_iter().filter(|(_, one)| !one.value.is_null());
+        Ok(Choices {
+            values: all.map(|(name, one)| (name, one.value)).collect(),
+            defaults: self.top()?.bag.defaults.clone(),
+        })
+    }
+
+    /// Chooses for everybody who did not. It is a setting of the top, so it is in
+    /// the history there and can be undone.
+    pub fn set_defaults(&self, me: &Me, by: &By, ask: op::SetDefaults) -> Result<Choices> {
+        for (name, value) in &ask.values {
+            if !FOR_ALL.contains(&name.as_str()) {
+                let why = format!("can only be for {}", FOR_ALL.join(" and "));
+                return Err(Error::bad_input("values", why));
+            }
+            check(name, value)?;
+        }
+        let alone = self.alone();
+        self.needs_top(&self.me(&me.caller)?)?;
+        let (place, entry) = self.place(&stored::id(TOP)?)?;
+        let mut bag = place.bag.clone();
+        bag.defaults.extend(ask.values);
+        bag.defaults.retain(|_, value| !value.is_null());
+        self.set_bag(&place, by, entry.rev, &bag)?;
+        drop(alone);
+        self.get_choices(me)
     }
 
     pub fn set_choices(&self, me: &Me, ask: op::SetChoices) -> Result<Choices> {
@@ -81,7 +150,7 @@ impl Inner {
             all.insert(name, chosen);
         }
         if keep.is_empty() {
-            return Ok(said(all));
+            return self.as_chosen(all);
         }
         if all.values().filter(|one| !one.value.is_null()).count() > MOST {
             return Err(Error::bad_input("values", "are too many"));
@@ -93,7 +162,7 @@ impl Inner {
         self.storage.keep(keep).map_err(|e| self.wrong(e))?;
         drop(one_at_a_time);
         self.live.ring(Bell::Chose(me.id().clone()));
-        Ok(said(all))
+        self.as_chosen(all)
     }
 
     fn chosen(&self, user: &NodeId) -> Result<BTreeMap<String, Chosen>> {
@@ -118,13 +187,6 @@ impl Inner {
                 .map_err(wrong)?,
         })
     }
-}
-
-/// What they see of it.
-fn said(all: BTreeMap<String, Chosen>) -> Choices {
-    let all = all.into_iter().filter(|(_, one)| !one.value.is_null());
-    let values: Fields = all.map(|(name, one)| (name, one.value)).collect();
-    Choices { values }
 }
 
 /// Those that were taken back so long ago that nobody has to know any more, and

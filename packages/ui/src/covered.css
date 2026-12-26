@@ -1,0 +1,32 @@
+.nb-secrets { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 -10px; }
+.nb-act-row + .nb-secrets { margin-top: 10px; }
+.nb-secrets ~ .nb-act-row, .nb-secrets ~ .nb-act-row + .nb-facts { margin-top: 18px; }
+.nb-secret { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; padding-right: 6px; border-radius: 12px; transition: background 220ms var(--ease); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.nb-secret[data-menu], .nb-secret[data-chosen] { background: var(--fill-2); }
+@media (hover: hover) { .nb-secret:not([data-menu], [data-chosen]):hover { background: var(--fill-1); } }
+.nb-secret > input { margin: 0 2px 0 10px; }
+/* Pressing any of it copies. The buttons at its end keep their own press. */
+.nb-secret-main { flex: 1; min-width: 0; display: grid; grid-template-columns: clamp(88px, 30cqi, 260px) minmax(0, 1fr); gap: 2px 16px; align-items: baseline; padding: 9px 0 9px 10px; border-radius: 12px; text-align: left; }
+.nb-secret-main::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.nb-secret > :is(input, .nb-act, .nb-ring) { position: relative; z-index: 1; }
+.nb-secret-main > b { min-width: 0; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.nb-secrets[data-names] .nb-secret-main > b { font: 13px/1.45 var(--mono); color: var(--text); }
+.nb-secret-main > span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 210px; overflow-y: auto; }
+.nb-secret-main > span[data-mono] { font: 13px/1.55 var(--mono); }
+.nb-secret-main > span[data-code] { font: 600 19px/24px var(--mono); letter-spacing: 0.04em; }
+.nb-secret-main > span[data-dots] { letter-spacing: 0.12em; color: var(--muted); }
+.nb-secret-main > span[data-none] { color: var(--faint); }
+.nb-secret-main > small { grid-column: 2; min-width: 0; line-height: 17px; color: var(--muted); }
+.nb-ring { flex: none; display: grid; place-items: center; width: 30px; height: 30px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.nb-ring > * { grid-area: 1 / 1; }
+.nb-ring circle { fill: none; stroke-width: 2.5; stroke: var(--fill-3); }
+.nb-ring circle + circle { stroke: currentColor; stroke-linecap: round; rotate: -90deg; transform-origin: center; }
+.nb-ring[data-soon] { color: var(--trouble); }
+@media (max-width: 699px) {
+  .nb-secret { min-height: 60px; }
+  .nb-secret-main { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .nb-secret-main > small { grid-column: 1; font-size: 13px; }
+  .nb-secret-main > b { font-size: 13px; }
+  .nb-secret-main > span { font-size: 16px; }
+  .nb-secret-main > span[data-mono] { font-size: 15px; }
+}

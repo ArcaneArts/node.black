@@ -83,8 +83,13 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
                 .filter_map(|node| known(node))
                 .map(|n| name_key(&n)),
         );
-        // What is not kept in step keeps its place too.
-        if let Some(path) = path_of(conn, root, &folder)?
+        // What is not kept in step keeps its place too, and what something else looks
+        // after.
+        let at = path_of(conn, root, &folder)?;
+        if let Some(at) = &at {
+            taken.extend(super::own::names_in(conn, root, at)?);
+        }
+        if let Some(path) = &at
             && let Ok(path) = path.strip_prefix(&root.path)
         {
             taken.extend(in_the_way.remove(path).into_iter().flatten());
@@ -665,6 +670,12 @@ impl Put<'_> {
         if row.is_folder {
             let mut empty = true;
             for inside in self.it.db.read(|c| rows_in(c, self.root.id, node))? {
+                if self.is_parked(&inside.node)
+                    && !broken!("waits for something that has left already")
+                {
+                    // It has left, and perhaps for the very place of this folder.
+                    continue;
+                }
                 if wanted.contains(&inside.node) {
                     // It goes somewhere else first.
                     self.later = true;
@@ -765,8 +776,14 @@ impl Put<'_> {
             return Ok(());
         }
         let _storing = self.it.storing.read();
-        let (mut from, _) = self.it.disk.open(path).map_err(|e| Error::io(path, &e))?;
-        let (found, bytes) = self.it.cache.put(&mut from)?;
+        let shared = self.it.cache.put_made(|to| self.it.disk.share(path, to))?;
+        let (found, bytes) = match shared {
+            Some(done) => done,
+            None => {
+                let (mut from, _) = self.it.disk.open(path).map_err(|e| Error::io(path, &e))?;
+                self.it.cache.put(&mut from)?
+            }
+        };
         if found != *hash || bytes != seen.bytes {
             let file = path.display().to_string();
             return Err(Error::Busy { file });

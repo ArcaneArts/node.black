@@ -11,6 +11,7 @@ use nbk_formats::mbox::{self, Page};
 use nbk_formats::media::{self, Media};
 use nbk_formats::packed::{self, Place, Walked};
 use nbk_formats::photo::{self, Photo, Small};
+use nbk_formats::settings::{self, Done, Wish};
 use nbk_formats::table::{self, Grid};
 use nbk_formats::vcf::{self, Contact};
 use nbk_formats::{Apart, Result, Source};
@@ -127,6 +128,13 @@ impl Reader {
         match self {
             Self::Here => mbox::one(Cursor::new(file), at, 64 << 20),
             Self::Apart(apart) => Ok(apart.mbox_one(file, at).await?.0),
+        }
+    }
+    /// What to change in a file with settings.
+    pub async fn settings(&self, text: &str, wish: Wish) -> Result<Done> {
+        match self {
+            Self::Here => Ok(settings::change(text, &wish)),
+            Self::Apart(apart) => apart.settings(text.as_bytes().to_vec(), wish).await,
         }
     }
     pub async fn people(&self, file: Vec<u8>) -> Result<Vec<Contact>> {

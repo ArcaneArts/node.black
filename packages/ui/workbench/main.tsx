@@ -1,6 +1,6 @@
 import { Component, type ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { type Theme, Ui } from '../src/index.ts';
+import { type Colors, PLAIN, Ui } from '../src/index.ts';
 import type { Specimen } from './bench.ts';
 import { ASK } from './parts/ask.tsx';
 import { DO } from './parts/do.tsx';
@@ -46,18 +46,21 @@ class Safe extends Component<{ children: ReactNode }, { wrong?: Error }> {
 
 function Bench() {
   const [kind, id] = usePlace();
-  const [theme, setTheme] = useState<Theme>('system');
+  const [colors, setColors] = useState<Colors>(PLAIN);
+  const { brightness } = colors;
   const example = kind === 'screen' ? EXAMPLES.find((one) => one.id === id) : undefined;
-  if (example) return <Ui host={host} theme={theme}><Safe key={example.id}>{example.draw()}</Safe></Ui>;
+  if (example) return <Ui host={host} colors={colors}><Safe key={example.id}>{example.draw()}</Safe></Ui>;
   const sheets = kind === 'sheet' && id && SHEETS[id] ? { [id]: SHEETS[id] } : SHEETS;
   return (
-    <Ui host={host} theme={theme}>
+    <Ui host={host} colors={colors}>
       <div className="wb" data-scroll>
         <nav>
           <b>Workbench</b>
           {Object.keys(SHEETS).map((one) => <a key={one} href={`#/sheet/${one}`} aria-current={one === id || undefined}>{one}</a>)}
           <span>{EXAMPLES.map((one) => <a key={one.id} href={`#/screen/${one.id}`}>{one.title}</a>)}</span>
-          <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
+          <button type="button" onClick={() => setColors({ ...colors, brightness: brightness === 'dark' ? 'light' : 'dark' })}>{brightness === 'dark' ? 'Light' : 'Dark'}</button>
+          <button type="button" onClick={() => setColors({ ...colors, contrast: !colors.contrast })}>Contrast</button>
+          <button type="button" onClick={() => setColors({ ...colors, accent: { hue: ((colors.accent?.hue ?? 210) + 40) % 360, saturation: 70 }, surface: { hue: ((colors.surface?.hue ?? 210) + 40) % 360, saturation: 70 } })}>Hue</button>
         </nav>
         {Object.entries(sheets).map(([name, all]) => (
           <section key={name}>

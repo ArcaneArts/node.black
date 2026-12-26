@@ -11,6 +11,9 @@ export interface RunOptions {
   bytes?: Blob | undefined;
   signal?: AbortSignal | undefined;
   onProgress?: ((sent: number, all: number) => void) | undefined;
+  /** Whoever asks for this deals with it if somebody has to show who they are.
+   * Otherwise the app asks them, and then does it. */
+  provesItself?: boolean | undefined;
 }
 
 /** A connection for one text that several people have open. What is said on it
@@ -18,6 +21,32 @@ export interface RunOptions {
 export interface TextLine {
   send(text: string): void;
   close(): void;
+}
+
+/** Something that goes on with the program of a node, such as a terminal on a
+ * computer. Bytes and notes arrive in the order they were sent. */
+export interface ProgramLine {
+  send(bytes: Uint8Array): void;
+  /** Something in between the bytes. */
+  note(note: unknown): void;
+  /** Nothing more comes from here. */
+  end(): void;
+  /** Hangs up. */
+  close(): void;
+  /** How many bytes wait here for the network. */
+  waiting(): number;
+}
+
+export interface ProgramHears {
+  /** The program said yes. `use` is its ID for `end_use`. */
+  open(ready: unknown, use: string): void;
+  bytes(bytes: Uint8Array): void;
+  note(note: unknown): void;
+  /** Nothing more comes from the program. */
+  end?(): void;
+  /** The last thing. With a `problem` it never began, and with `why` the other side
+   * ended it. With neither, the connection broke. */
+  over(how: { problem?: Problem; why?: string }): void;
 }
 
 export interface Wire {
@@ -33,6 +62,9 @@ export interface Wire {
    * asks for as `connect`. Nothing where there can be no lasting connection, and
    * then the text has to be saved with `write`. */
   text?(input: Input<'get'>, hears: { open: () => void; message: (text: string) => void; close: () => void }): TextLine | undefined;
+  /** Opens something at the program of a node. Trying again is up to whoever opened
+   * it. */
+  program?(input: { ref: string; what: string; ask: unknown }, hears: ProgramHears): ProgramLine;
   /** Whether the server can be reached right now. */
   online: { get(): boolean; subscribe(tell: () => void): () => void };
 }

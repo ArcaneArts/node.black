@@ -2,7 +2,7 @@
 
 use crate::shed::Shed;
 use crate::stage::Stage;
-use nbk_core::{Bytes, Caller, Core, Error, op};
+use nbk_core::{Accounts, Bytes, Caller, Core, Error, Event, op};
 use nbk_driver::{Level, Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -401,6 +401,49 @@ async fn a_server_that_is_gone_holds_up_nobody() {
         (json!(0), json!(13))
     );
     assert!(yard.entry("/shed/notes.txt").await["away"]["trouble"].is_null());
+}
+
+/// Nobody gets in until an Admin types the new password. Nothing is lost until then,
+/// and only Admins hear which server it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_password_stops_everything_and_loses_nothing() {
+    let yard = Yard::new("locked").await;
+    yard.names("/shed").await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    yard.shed.now().locked = true;
+    yard.write("/shed/notes.txt", "meanwhile").await;
+    for _ in 0..5 {
+        yard.try_to_carry().await;
+    }
+    let status = async |who: &Caller| {
+        let status = yard.stage.ok(who, "get_status", json!({ "ref": "/shed" }));
+        status.await["health"].to_string()
+    };
+    let why = status(yard.dana()).await;
+    assert!(why.contains("this password"), "{why}");
+    assert!(status(&sam).await.contains("not answering"));
+    let never = json!({ "ref": "/shed/work" });
+    let never = yard.stage.run(&sam, "list", never).await.unwrap_err();
+    assert!(matches!(never, Error::Unavailable { .. }), "{never}");
+    assert!(!never.to_string().contains("secret"), "{never}");
+    let entry = yard.entry("/shed/notes.txt").await;
+    assert_eq!(entry["away"]["waiting"], true, "{entry}");
+    assert_eq!(yard.names("/shed").await, ["notes.txt", "private", "work"]);
+    // The old password is not good enough to be saved again.
+    let own = json!({ "ref": "/shed", "own": { "shed": "locked" } });
+    let set = async || {
+        yard.stage
+            .run(yard.dana(), "set_settings", own.clone())
+            .await
+    };
+    assert!(set().await.is_err());
+
+    yard.shed.now().locked = false;
+    set().await.unwrap();
+    assert!(!status(yard.dana()).await.contains("this password"));
+    yard.carry().await;
+    assert!(yard.all().contains(&"notes.txt: meanwhile".into()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -912,4 +955,185 @@ async fn it_goes_on_after_the_program_ended() {
     let all = yard.all();
     assert!(all.contains(&"notes.txt: before the end".into()), "{all:?}");
     assert!(all.contains(&"job/plan.txt: the plan".into()), "{all:?}");
+}
+
+/// Whoever has a link sees what is in the folder, and cannot make us ask the other
+/// server for whatever they type. Nor do they learn that something is closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_for_anybody_asks_the_other_server_nothing_new() {
+    let yard = Yard::new("link").await;
+    yard.names("/shed").await;
+    yard.ok("limit", json!({ "ref": "/shed/private", "on": true }))
+        .await;
+    let made = yard.ok("make_link", json!({ "ref": "/shed" })).await;
+    let key = made["key"].as_str().unwrap();
+    let anybody = yard.stage.tree.open_link(key).await.unwrap();
+    assert_eq!(yard.stage.names(&anybody, "/").await, ["notes.txt", "work"]);
+    assert_eq!(
+        yard.stage.names(&anybody, "/work").await,
+        ["deep", "plan.txt"]
+    );
+    yard.shed.now().put("late.txt", "nobody has seen this");
+    let looks = yard.shed.now().looks;
+    let get = async |who: &Caller, at: &str| {
+        let got = yard.stage.run(who, "get", json!({ "ref": at })).await;
+        got.map(|_| ()).map_err(|e| e.to_string().replace(at, "it"))
+    };
+    let nothing = get(&anybody, "/nothing.txt").await;
+    assert!(nothing.is_err());
+    for at in ["/late.txt", "/private", "/private/pay.txt", "/work/x.txt"] {
+        assert_eq!(get(&anybody, at).await, nothing, "{at}");
+    }
+    assert_eq!(yard.shed.now().looks, looks);
+    // Somebody who works here gets there by its name.
+    assert_eq!(get(yard.dana(), "/shed/late.txt").await, Ok(()));
+    assert!(yard.shed.now().looks > looks);
+    assert_eq!(get(&anybody, "/late.txt").await, Ok(()));
+}
+
+/// A folder that gets another name over there is the same folder, with what people
+/// said in it and who may open it. One that only has a little in common is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_gets_another_name_there_stays_the_same() {
+    let files = &[
+        ("work/plan.txt", "the plan"),
+        ("work/list.txt", "one, two"),
+        ("work/deep/far.txt", "far away"),
+        ("trip/map.txt", "a map"),
+        ("trip/list.txt", "three, four"),
+    ];
+    let yard = Yard::with("other name", files, json!({})).await;
+    yard.look().await;
+    let work = yard.entry("/shed/work").await["ref"].clone();
+    let trip = yard.entry("/shed/trip").await["ref"].clone();
+    let lee = yard.stage.person("Lee").await;
+    yard.stage.share("/shed/work", "lee", "read").await;
+    yard.ok(
+        "comment",
+        json!({ "ref": "/shed/work/plan.txt", "text": "Is this it?" }),
+    )
+    .await;
+    yard.shed.now().rename("work", "job");
+    {
+        // This one is thrown away, and another one has one file like it.
+        let mut shed = yard.shed.now();
+        shed.remove("trip");
+        shed.put("travel/list.txt", "three, four");
+        shed.put("travel/a.txt", "a");
+        shed.put("travel/b.txt", "b");
+    }
+    yard.look().await;
+    yard.look().await;
+    assert_eq!(yard.names("/shed").await, ["job", "travel"]);
+    assert_eq!(yard.entry("/shed/job").await["ref"], work);
+    assert_ne!(yard.entry("/shed/travel").await["ref"], trip);
+    let talks = yard
+        .ok("comments", json!({ "ref": "/shed/job/plan.txt" }))
+        .await;
+    assert!(talks.to_string().contains("Is this it?"), "{talks}");
+    let level = yard.stage.level(&lee, work.as_str().unwrap()).await;
+    assert_eq!(level.as_deref(), Some("read"));
+    let gone = yard.ok("list_trash", json!({})).await;
+    assert_eq!(gone["items"].as_array().unwrap().len(), 1, "{gone}");
+    assert_eq!(gone["items"][0]["ref"], trip);
+}
+
+/// What was deleted, thrown away or renamed here is still over there for a moment, and
+/// a page that has it open asks for it by its old path. That brings nothing back.
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_for_the_old_path_brings_nothing_back() {
+    let files = &[("a.txt", "a"), ("b.txt", "bb"), ("c.txt", "ccc")];
+    let yard = Yard::with("old path", files, json!({})).await;
+    yard.names("/shed").await;
+    yard.ok("trash", json!({ "ref": "/shed/a.txt" })).await;
+    yard.ok("move", json!({ "ref": "/shed/b.txt", "name": "d.txt" }))
+        .await;
+    yard.ok("delete", json!({ "ref": "/shed/c.txt" })).await;
+    let ask = async || {
+        for at in ["/shed/a.txt", "/shed/b.txt", "/shed/c.txt"] {
+            let got = yard
+                .stage
+                .run(yard.dana(), "get", json!({ "ref": at }))
+                .await;
+            assert!(matches!(got, Err(Error::NotFound { .. })), "{at}: {got:?}");
+        }
+        assert_eq!(yard.names("/shed").await, ["d.txt"]);
+    };
+    ask().await;
+    yard.look().await;
+    ask().await;
+    yard.carry().await;
+    ask().await;
+    yard.look().await;
+    ask().await;
+    assert_eq!(yard.all(), ["d.txt: bb"]);
+    let gone = yard.ok("list_trash", json!({})).await;
+    assert_eq!(gone["items"].as_array().unwrap().len(), 1, "{gone}");
+}
+
+/// The same if the answer was on its way while we took the file away.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_answer_brings_nothing_back() {
+    let yard = Yard::with("old answer", &[("a.txt", "a")], json!({})).await;
+    yard.names("/shed").await;
+    // Nobody knows of this one, and somebody asks for it by its name.
+    yard.shed.now().put("b.txt", "bb");
+    yard.shed.now().slow = Duration::from_millis(600);
+    let looks = yard.shed.now().looks;
+    let (tree, dana) = (yard.stage.tree.clone(), yard.dana().clone());
+    let asks = tokio::spawn(async move {
+        let get = nbk_core::Op::parse("get", json!({ "ref": "/shed/b.txt" })).unwrap();
+        tree.run(&dana, get.into()).await
+    });
+    while yard.shed.now().looks == looks {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Somebody else finds it sooner, and deletes it for good.
+    yard.shed.now().slow = Duration::ZERO;
+    yard.look().await;
+    yard.ok("delete", json!({ "ref": "/shed/b.txt" })).await;
+    yard.carry().await;
+    yard.look().await;
+    assert!(!asks.is_finished(), "the answer came too soon to try this");
+    let got = asks.await.unwrap();
+    assert!(matches!(got, Err(Error::NotFound { .. })), "{got:?}");
+    assert_eq!(yard.names("/shed").await, ["a.txt"]);
+}
+
+/// Whoever has the folder open hears that the server is gone, and that it is back.
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_hears_when_the_server_goes_and_comes_back() {
+    let yard = Yard::new("hears").await;
+    yard.names("/shed").await;
+    let sam = yard.stage.person("Sam").await;
+    let watch = async |who: &Caller| {
+        let all = op::Watch {
+            on: vec![],
+            after: None,
+        };
+        yard.stage.tree.watch(who, all).await.unwrap()
+    };
+    yard.ok("limit", json!({ "ref": "/shed", "on": true }))
+        .await;
+    let (mut danas, mut sams) = (watch(yard.dana()).await, watch(&sam).await);
+    let heard = async |events: &mut Box<dyn nbk_core::Events>| {
+        let away = async {
+            loop {
+                if matches!(events.next().await, Some(Event::Away { .. })) {
+                    return;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(2), away).await
+    };
+    yard.shed.now().down = true;
+    yard.look().await;
+    yard.look().await;
+    heard(&mut danas).await.unwrap();
+    // Once is enough.
+    heard(&mut danas).await.unwrap_err();
+    yard.shed.now().down = false;
+    yard.look().await;
+    heard(&mut danas).await.unwrap();
+    heard(&mut sams).await.unwrap_err();
 }

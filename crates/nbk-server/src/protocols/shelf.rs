@@ -130,6 +130,7 @@ impl dav::Shelf for Shelf<'_> {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         Ok(self.run(create).await?.entry.r#ref.node.to_string())
     }

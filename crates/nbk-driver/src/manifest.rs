@@ -90,9 +90,9 @@ pub struct Kind {
     /// it is in sees it under the names of the other people in it.
     #[serde(default)]
     pub tucked: bool,
-    /// For [`SyncWay::Own`]: names at the top of the folder that a backup copies
-    /// last, because the rest points at them. No action or runner runs on the
-    /// node during the copy.
+    /// For [`SyncWay::Own`]: names that a backup copies last, because what is beside
+    /// them points at them. This counts in the folder of the node and in every
+    /// folder below it. No action or runner runs on the node during the copy.
     #[serde(default)]
     pub copy_last: Vec<String>,
     /// For a kind that does things in other nodes, such as an automation: the
@@ -183,6 +183,14 @@ pub struct RecordDef {
     /// [`import`](crate::Driver::import).
     #[serde(default)]
     pub file: Option<String>,
+    /// Whether these never leave the server by themselves. Only the driver reads
+    /// them, and gives out what its actions want to. No query, count, history,
+    /// search, sync, export or comment reaches one, and asking for one that is
+    /// there and for one that is not gives the same answer. For what must not lie
+    /// around, such as the entries of a vault. What is in them belongs through
+    /// [`Cx::seal`](crate::Cx::seal) first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
 }
 
 /// One field of a record or of an action's input.
@@ -450,8 +458,8 @@ pub struct CallDef {
     #[serde(default)]
     pub rings: bool,
     /// The runner that runs once when a call is over, as nobody. In place of its
-    /// memo it gets a [`CallOver`], and nobody else can give it one. It is one
-    /// that runs when [`Asked`](When::Asked).
+    /// memo it gets a [`CallOver`] to [read](CallOver::read), and nobody else can
+    /// give it one. It is one that runs when [`Asked`](When::Asked).
     pub over: String,
 }
 
@@ -501,6 +509,13 @@ pub struct CallOver {
     pub ended: Time,
     /// Who was in it, in the order they came.
     pub people: Vec<CallPerson>,
+}
+
+impl CallOver {
+    /// Reads what a runner was handed. Nothing if it ran for another reason.
+    pub fn read(memo: Value) -> Option<Self> {
+        serde_json::from_value(memo).ok()
+    }
 }
 
 /// Somebody who was in a call.
@@ -566,6 +581,11 @@ impl RecordDef {
     /// Each belongs to one person.
     pub fn personal(mut self) -> Self {
         self.personal = true;
+        self
+    }
+    /// Only the driver reads them, see [`closed`](RecordDef::closed).
+    pub fn closed(mut self) -> Self {
+        self.closed = true;
         self
     }
 }
@@ -860,6 +880,46 @@ impl Kind {
         self.records.iter().find(|r| r.id == id)
     }
 
+    /// Finds a type of record that people and programs may ask for, which a
+    /// [`closed`](RecordDef::closed) one is not.
+    pub fn open_record(&self, id: &str) -> Option<&RecordDef> {
+        self.record(id).filter(|r| !r.closed)
+    }
+
+    /// Everything that would give away what is in a record that is closed.
+    fn leaks(&self, r: &RecordDef, out: &mut Vec<String>) {
+        let me = &self.id;
+        let adds = |a: &ActionDef| a.adds.as_ref() == Some(&r.id);
+        for (leaks, how) in [
+            (r.personal, "is personal, which devices keep"),
+            (r.file.is_some(), "is a file on disk"),
+            (
+                self.provides.iter().any(|p| p.record == r.id),
+                "fits a shape, by which everybody finds it",
+            ),
+            (
+                self.defined_by.as_ref() == Some(&r.id),
+                "says which fields there are",
+            ),
+            (
+                self.acts_by.contains(&r.id),
+                "says what the node does for somebody, who has to see it first",
+            ),
+            (
+                self.actions.iter().any(adds),
+                "can be added by people without access",
+            ),
+            (
+                self.actions.iter().any(|a| a.can_wait),
+                "an action of the kind may wait, on the disk of a device and in the open",
+            ),
+        ] {
+            if leaks {
+                out.push(format!("{me}: {} is closed, and {how}", r.id));
+            }
+        }
+    }
+
     fn problems(&self, out: &mut Vec<String>) {
         let me = &self.id;
         unique(
@@ -932,6 +992,9 @@ impl Kind {
                 )),
                 Some(_) => {}
             }
+        }
+        for r in self.records.iter().filter(|r| r.closed) {
+            self.leaks(r, out);
         }
         for r in &self.records {
             for field in r.fields.iter().filter(|f| f.keeps_count) {

@@ -10,7 +10,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | [A screen](docs/screen.md) | `Screen`, `Split`, `Section`, `Beside`, `Tabs`, words, `Canvas` |
 | [Show](docs/show.md) | `Browse`, `Board`, `List`, `Summary`, `Feed`, `History`, charts, marks |
 | [Do](docs/do.md) | Actions, `Act`, `ActMenu`, `Dialog`, `rename` |
-| [Ask](docs/ask.md) | `Form`, choices, pickers, `Addresses`, `Find`, `Found` |
+| [Ask](docs/ask.md) | `Form`, `Settings`, choices, pickers, `Addresses`, `Find`, `Found` |
 | [Talk](docs/talk.md) | `Comments`, `Thread`, `Compose`, `Letter` |
 | [Tell](docs/tell.md) | `say`, `Strip`, `Offline`, `Nothing`, `NoAccess`, `Loading` |
 
@@ -27,12 +27,16 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | A list with what is chosen from it beside it | `Split` |
 | Messages between people | `Thread` with `Compose` in the `foot` |
 | A mail somebody writes | `Letter` |
+| Passwords, keys or variables | `Covered` |
 | Remarks about a thing | `Comments`, in the `panel` |
+| What a program printed | `Printed` |
 | Several fields to fill in | `Form` |
 | One setting that is on or off | `Switch` |
+| Hundreds of values somebody else named, such as in a file | `Settings` |
 | What a search found, with some of its text | `Found` |
 | One of up to five | `OneOf` |
 | One of many | `PickOne` |
+| A color | `PickColor` |
 
 ## Rules
 

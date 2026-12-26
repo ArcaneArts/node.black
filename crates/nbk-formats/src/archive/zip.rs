@@ -75,7 +75,12 @@ pub fn zip_end(tail: &[u8], long: u64) -> Result<End> {
 
 /// What is in a zip, from its list alone.
 pub fn zip_list(list: &[u8], end: &End) -> Result<Listing> {
-    let (entries, cut) = read_list(list, end, ENTRIES)?;
+    zip_list_of(list, end, ENTRIES)
+}
+
+/// The same, for more files than anybody would look through.
+pub(crate) fn zip_list_of(list: &[u8], end: &End, most: usize) -> Result<Listing> {
+    let (entries, cut) = read_list(list, end, most)?;
     Ok(listing(&entries, cut))
 }
 

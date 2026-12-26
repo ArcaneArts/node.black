@@ -6,7 +6,8 @@
   "license": "AGPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./tools/testing.ts"
+    "./testing": "./tools/testing.ts",
+    "./vite": "./vite.ts"
   },
   "scripts": {
     "dev": "vite --port 5181",

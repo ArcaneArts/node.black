@@ -13,10 +13,12 @@
 mod dial;
 mod facts;
 mod home;
+pub mod jobs;
 mod log;
 mod rules;
 mod run;
 mod settings;
+pub mod terminal;
 
 pub use dial::address;
 pub use facts::facts;

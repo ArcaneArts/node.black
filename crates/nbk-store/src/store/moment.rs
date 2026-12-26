@@ -47,15 +47,20 @@ pub struct Database {
     /// Changes whenever the file does. Nothing if it was changed so recently that
     /// nobody can tell.
     pub mark: Option<String>,
-    /// Whether the file is there. If it is not, what was in it is lost.
+    /// Whether the file is there.
     pub there: bool,
+    /// Whether it has to be. If it is not there, what was in it is lost. Otherwise
+    /// somebody may only have been about to make it, and nobody was told that
+    /// anything is in it.
+    pub expected: bool,
 }
 
 /// The store at one moment. Drop it as soon as everything was read.
 pub struct Moment<'a> {
     store: &'a Store,
     central: RefCell<Option<Still>>,
-    nodes: Vec<String>,
+    /// With whether each has to have a file.
+    nodes: Vec<(String, bool)>,
     folders: Vec<String>,
     last: i64,
     /// Let go of last.
@@ -136,11 +141,12 @@ impl Store {
         let (nodes, folders, last) = central.read(|conn| {
             // Also one whose file was only just made. Its first note may not have
             // been heard, and still somebody was told that it is saved.
-            let sql = "SELECT id FROM nodes WHERE own_file = 1
-                       UNION SELECT node FROM marks JOIN nodes ON id = node ORDER BY 1";
+            let sql = "SELECT id, 1 FROM nodes WHERE own_file = 1
+                       UNION ALL SELECT id, 0 FROM marks JOIN nodes ON id = node
+                       WHERE own_file = 0 ORDER BY 1";
             let mut find = conn.prepare(sql)?;
-            let nodes = find.query_map([], |r| r.get(0))?;
-            let nodes = nodes.collect::<rusqlite::Result<Vec<String>>>()?;
+            let nodes = find.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let nodes = nodes.collect::<rusqlite::Result<Vec<(String, bool)>>>()?;
             let mut there = conn.prepare("SELECT 1 FROM nodes WHERE id = ?1")?;
             let mut folders = Vec::new();
             for node in on_disk {
@@ -166,6 +172,12 @@ impl Store {
         let hash = crate::central::named(blob)?;
         self.central
             .read(|conn| crate::central::who_has(conn, hash))
+    }
+
+    /// What a node is called, and everything above it, from the top down.
+    pub fn whereabouts(&self, node: &str) -> Result<String> {
+        self.central
+            .read(|conn| crate::central::whereabouts(conn, node))
     }
 
     fn folders_on_disk(&self) -> Result<Vec<String>> {
@@ -200,12 +212,18 @@ impl Moment<'_> {
 
     /// Every database, in the order to read them: `org.db` first.
     pub fn databases(&self) -> Result<Vec<Database>> {
-        let org = std::iter::once("org.db".to_owned());
-        let nodes = self.nodes.iter().map(|node| format!("nodes/{node}.db"));
+        let org = std::iter::once(("org.db".to_owned(), true));
+        let nodes = self.nodes.iter();
+        let nodes = nodes.map(|(node, expected)| (format!("nodes/{node}.db"), *expected));
         let mut all = Vec::new();
-        for name in org.chain(nodes) {
+        for (name, expected) in org.chain(nodes) {
             let (there, mark) = self.look(&name)?;
-            all.push(Database { name, mark, there });
+            all.push(Database {
+                name,
+                mark,
+                there,
+                expected,
+            });
         }
         // After `org.db`: a line goes from there to a log, never back.
         let folder = self.store.folder.join("logs");
@@ -219,7 +237,15 @@ impl Moment<'_> {
         for log in logs {
             let name = format!("logs/{log}");
             let (there, mark) = self.look(&name)?;
-            all.push(Database { name, mark, there });
+            // The first line of a new month may just be on its way. Until it is in
+            // here, `org.db` has it.
+            let expected = false;
+            all.push(Database {
+                name,
+                mark,
+                there,
+                expected,
+            });
         }
         Ok(all)
     }

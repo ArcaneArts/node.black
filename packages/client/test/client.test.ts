@@ -618,7 +618,7 @@ test('a choice shows at once, on this device and on the others, and for nobody e
   assert.deepEqual(here.now().data?.values, { 'open/json': 'code' });
   await calm();
   assert.deepEqual(there.now().data?.values, { 'open/json': 'code' });
-  assert.deepEqual(await wire.other('dana', 'get_choices', {}), { values: {} });
+  assert.deepEqual(await wire.other('dana', 'get_choices', {}), { values: {}, defaults: {} });
 });
 
 test('choices made on two devices without a connection meet, and the later one stays', async (t) => {

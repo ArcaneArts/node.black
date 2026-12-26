@@ -8,8 +8,13 @@ import { go, type Links, toRef } from '@node-black/app';
 import { type Sorting, sort } from './do.ts';
 import type { Talk } from './model.ts';
 
+/** Why nothing can be sent from an inbox that only keeps what was brought in. */
+export const NO_ADDRESS = 'This inbox has no address to send from';
+
 export interface Asks {
   client: Client;
+  /** The inboxes without an address, by their refs. */
+  mute: ReadonlySet<string>;
   answer: (talk: Talk) => void;
   snooze: (talks: readonly Talk[]) => void;
   move: (talks: readonly Talk[]) => void;
@@ -29,7 +34,7 @@ export function talkActs(asks: Asks): { one: Acts<Talk>; many: Acts<readonly Tal
   const { client } = asks;
   const does = (sorting: Sorting) => (talk: Talk) => sort(client, [talk], sorting);
   const a = acts<Talk>()('mail', {
-    answer: { label: 'Reply', icon: Reply, keys: 'R', not: needsWrite, does: (talk) => asks.answer(talk) },
+    answer: { label: 'Reply', icon: Reply, keys: 'R', not: (talk) => (asks.mute.has(talk.inbox.ref) ? NO_ADDRESS : needsWrite(talk)), does: (talk) => asks.answer(talk) },
     archive: { label: 'Archive', icon: Archive, keys: 'E', fits: (talk) => inside(talk, 'inbox'), not: needsWrite, command: command('archive'), does: does({ action: 'archive', says: 'Archived' }) },
     inbox: { label: 'Move to inbox', icon: Inbox, keys: 'E', fits: (talk) => !inside(talk, 'inbox'), not: needsWrite, command: command('to_inbox'), does: does({ action: 'to_inbox', says: 'In the inbox' }) },
     snooze: { label: 'Snooze', icon: Clock, keys: 'H', fits: (talk) => talk.snoozed === undefined, not: needsWrite, does: (talk) => asks.snooze([talk]) },

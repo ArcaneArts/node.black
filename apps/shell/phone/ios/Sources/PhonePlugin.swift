@@ -4,7 +4,36 @@ import UIKit
 import UserNotifications
 import WebKit
 
-struct LookArgs: Decodable { let dark: Bool? }
+/// A color for when it is light, and one for when it is dark, as `#0e0e0f`.
+struct Pair: Codable {
+  let light: String
+  let dark: String
+
+  private static func read(_ text: String) -> UIColor {
+    let number = UInt32(text.dropFirst(), radix: 16) ?? 0
+    let part = { (shift: UInt32) in CGFloat((number >> shift) & 255) / 255 }
+    return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
+  }
+
+  var color: UIColor {
+    let (light, dark) = (Pair.read(light), Pair.read(dark))
+    return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+  }
+}
+
+/// The colors that the page has on. They are kept, so that they are on before there is a page.
+struct LookArgs: Codable {
+  let dark: Bool?
+  let edge: Pair
+  let sheet: Pair
+
+  /// From `packages/ui`.
+  static let plain = LookArgs(dark: nil, edge: Pair(light: "#fbfbfa", dark: "#0e0e0f"), sheet: Pair(light: "#ffffff", dark: "#1a1a1c"))
+  static var kept: LookArgs {
+    get { UserDefaults.standard.data(forKey: "nbk-look").flatMap { try? JSONDecoder().decode(LookArgs.self, from: $0) } ?? plain }
+    set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "nbk-look") }
+  }
+}
 struct ShareArgs: Decodable {
   let text: String?
   let url: String?
@@ -13,14 +42,21 @@ struct ShareArgs: Decodable {
 
 struct BadgeArgs: Decodable { let count: Int }
 struct LeaveArgs: Decodable { let link: String }
+struct CoverArgs: Decodable { let on: Bool }
+struct CopySecretArgs: Decodable {
+  let text: String
+  let seconds: Double
+}
 
 /// The phone, for the pages and for Rust. Reminders and background work have files of their own.
 class PhonePlugin: Plugin {
   private weak var web: WKWebView?
-  // Only the top corners of a docked keyboard show through to this view.
-  // Match the sheet (--panel) even when the app overrides the system theme.
+  // Only the top corners of a docked keyboard show through to this view, on the color of a sheet.
   private let behindKeys = UIView()
   private static weak var one: PhonePlugin?
+  /// Something is open that must not be in the picture that iOS takes for the app switcher.
+  private var covers = false
+  private var cover: UIView?
 
   override init() {
     super.init()
@@ -32,10 +68,16 @@ class PhonePlugin: Plugin {
     // The page draws up to the edges and knows them. Before iOS 27 the web view took them off as well,
     // and left an empty strip at the bottom.
     webview.scrollView.contentInsetAdjustmentBehavior = .never
+    // Otherwise it is white until the page has drawn something.
+    webview.isOpaque = false
+    wear(LookArgs.kept)
+    // There is no window yet, and it is the window that is dark or light.
+    DispatchQueue.main.async { self.wear(LookArgs.kept) }
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
     center.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
+    center.addObserver(self, selector: #selector(leaves), name: UIApplication.willResignActiveNotification, object: nil)
   }
 
   /// The page ends where the keyboard begins, and moves together with it. So whatever a screen has
@@ -48,9 +90,6 @@ class PhonePlugin: Plugin {
     let covered = hides ? 0 : max(0, holder.bounds.maxY - keys.minY)
     if covered > 0 && behindKeys.superview !== holder {
       behindKeys.isUserInteractionEnabled = false
-      behindKeys.backgroundColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 26/255, green: 26/255, blue: 28/255, alpha: 1) : .white
-      }
       behindKeys.frame = CGRect(x: 0, y: holder.bounds.height, width: holder.bounds.width, height: 0)
       holder.insertSubview(behindKeys, belowSubview: web)
     }
@@ -62,11 +101,20 @@ class PhonePlugin: Plugin {
     }
   }
 
-  /// Follows the system by itself. This is for a page that is dark while the phone is not.
+  private func wear(_ look: LookArgs) {
+    let window = web?.window ?? manager.viewController?.view.window
+    window?.overrideUserInterfaceStyle = look.dark.map { $0 ? .dark : .light } ?? .unspecified
+    let behind: [UIView?] = [window, web?.superview, web, web?.scrollView]
+    for view in behind { view?.backgroundColor = look.edge.color }
+    web?.underPageBackgroundColor = look.edge.color
+    behindKeys.backgroundColor = look.sheet.color
+  }
+
   @objc public func look(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(LookArgs.self)
+    LookArgs.kept = args
     DispatchQueue.main.async {
-      self.manager.viewController?.view.window?.overrideUserInterfaceStyle = args.dark.map { $0 ? .dark : .light } ?? .unspecified
+      self.wear(args)
       invoke.resolve()
     }
   }
@@ -180,7 +228,45 @@ class PhonePlugin: Plugin {
     invoke.resolve(value.map { ["value": $0] } ?? [:])
   }
 
+  // What must not be seen or lie around.
+
+  /// Until this is off again, the app is blank whenever somebody looks at it from outside. The page
+  /// covers itself as well, but iOS does not wait for it.
+  @objc public func cover(_ invoke: Invoke) throws {
+    let on = try invoke.parseArgs(CoverArgs.self).on
+    DispatchQueue.main.async {
+      self.covers = on
+      invoke.resolve()
+    }
+  }
+
+  @objc private func leaves() {
+    guard covers, cover == nil, let window = manager.viewController?.view.window else { return }
+    let blank = UIView(frame: window.bounds)
+    blank.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    blank.backgroundColor = .systemBackground
+    let lock = UIImageView(image: UIImage(systemName: "lock"))
+    lock.tintColor = .secondaryLabel
+    lock.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 34, weight: .light)
+    lock.sizeToFit()
+    lock.center = blank.center
+    lock.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+    blank.addSubview(lock)
+    window.addSubview(blank)
+    cover = blank
+  }
+
+  /// Copies something that is gone from the clipboard after so long, and that other devices of the
+  /// same person never get.
+  @objc public func copySecret(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(CopySecretArgs.self)
+    UIPasteboard.general.setItems([["public.utf8-plain-text": args.text]], options: [.expirationDate: Date().addingTimeInterval(args.seconds), .localOnly: true])
+    invoke.resolve()
+  }
+
   @objc private func back() {
+    cover?.removeFromSuperview()
+    cover = nil
     if Inbox.waits() { trigger("arrived", data: [:]) }
   }
 }

@@ -308,6 +308,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 | A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
 | A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A166 | Going from one value to its place in the code is not a choice for the format. Only the button is. |
+| A167 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
+| A168 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
+| A169 | `.json`, `.jsonc` and `.json5` are one format for the choice between values and code, as `.yml` and `.yaml` are. Of the files without a fixed way to write them only `.ini` opens as values, not `.cfg` and `.conf`. |
+| A170 | An AI, a script and an automation can use a vault that does not ask, with the access they have, and nothing in one that does: not opening, and not adding either. S52 says that MCP can do what the avatar can, but a vault asks for the person and not for the avatar. Whoever wants an AI to read variables makes a vault that does not ask. |
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
 | A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
 | A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
@@ -349,6 +354,60 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A209 | "Cut off" can be taken back, and "Take off" cannot. Cutting off never asks for anything. |
 | A210 | An AI beside a person does not ask for access in their name and is not in calls. No AI acts as somebody else, or makes a link for anybody (A129). Those are the only things its avatar can do and it cannot, beside what takes a passkey. |
 | A211 | An AI that was connected with limits before S52 does not come in any more and has to be connected again. It would otherwise have more than somebody once chose. A demo from before has to be made again. |
+| A202 | What changes one value in a file with settings is written once, in Rust, and runs in the server and in the browser, there as WebAssembly. Two versions of it would disagree one day about what is safe. The price: building the web app needs `rustup target add wasm32-unknown-unknown`. |
+| A203 | After every such change the file is read again and compared before anything is written. If any other value would be another one, nothing happens, and the page leads to the code. |
+| A204 | A file is taken for one with variables if it is called `.env`, `.env.` and anything without a known ending, or `something.env`. `.envrc` is a program and stays code. |
+| A205 | A vault that is encrypted end to end always asks who somebody is. The server cannot see whether there are only variables in it. |
+| A206 | A vault that asks goes on asking. No action stops it, and taking back the step that started it does not either. |
+| A207 | Reading needs proof as well as Read, and so does every change, because whoever changes the address or the password of an entry can lead others astray. |
+| A208 | Everybody has one key for all encrypted vaults, not one for each device. A new device gets it from a passkey, or from another device after comparing two codes. Whoever loses it everywhere gets a new one, and has to be let in again. |
+| A209 | Access to an encrypted vault is given in two steps: sharing, and then "Let in" by somebody with Write who can open it. Nothing does the second by itself, because a server could name anybody. |
+| A210 | A new key for an encrypted vault is made when somebody saves something after a person lost access, and not at the moment they lose it. What was there before is not encrypted anew, because they could read it anyway. |
+| A211 | What the server keeps of an ordinary vault is sealed with the key that passwords for other services are sealed with. So the same piece of paper that opens a backup also brings vaults back. |
+| A212 | The log of who opened what says which entry was shown, copied or exported, by its ID, and its Admins see it with names while the vault is open. The activity that everybody reads says only that something was changed. |
+| A213 | An encrypted vault can be made without saving its file. The offer comes once, and is in its menu later. |
+| A214 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
+| A215 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
+| A216 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
+| A217 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
+| A218 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
+| A219 | Light, dark and high contrast go with the account, like the hues. "System" is what holds at first and follows each device. |
+| A220 | Whoever is not signed in gets the plain colors: signing in, an invitation, a code, and a link for anybody. The colors of an organization would say whose it is, for the reason in A64, and those of the last account are nobody else's business. |
+| A221 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
+| A222 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
+| A223 | A folder that somebody only came through on the way to something in it is not in Recent. One they went back to is. |
+| A224 | Direct messages count as places, like channels. Accounts do not. |
+| A225 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
+| A226 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
+| A227 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
+| A228 | The protocols for folders on another server are small clients of our own and not OpenDAL, because that one opens its own connections and has to be given the real passwords. [ELSEWHERE.md](ELSEWHERE.md#why-not-opendal) weighs them. |
+| A229 | Whoever can open a connected folder uses it with the one account that was typed in when it was connected. Who may open which folder in it is decided here. |
+| A230 | A checkout follows the server by itself only where nothing can get lost: the branch somebody is on moves forward if it is behind, has no commit of its own, and no file is changed. Everything else waits for them. |
+| A231 | What was not pushed goes to the unfinished work of its owner about a minute later, up to 200 MB, without a question. It is only for them, and what Git ignores stays on the computer. |
+| A232 | A checkout only leaves a computer if the server has everything in it. One file that Git ignores, one stash, or one commit that somebody threw away keeps all of it there. |
+| A233 | Deleting a checkout by hand is only about that computer. The repository stays, and the checkout comes back when somebody asks for it in the tray. |
+| A234 | Whoever signs out has not cut off their computer, although the server ends the key in the same way. The app stops its engine first and tells the server last. |
+| A235 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
+| A236 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
+| A237 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
+| A238 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
+| A239 | Joining a call needs Read, and starting one needs Write, because speaking in a channel does. So whoever may only read a channel can still talk in a call there. |
+| A240 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
+| A241 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
+| A242 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
+| A243 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
+| A244 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
+| A245 | A relation that Notion wrote down in both tables becomes one relation with two sides, if both say exactly the same. Otherwise each side is a column of its own. |
+| A246 | A row of a Notion table and its page belong together by name, and by their values if several rows have that name. A page that fits no row stays a note beside the table, so nothing is put in the wrong place without a trace. |
+| A247 | An archive whose files share the same bytes is refused whole. No program packs like that, and 10 MB of it can fill 280 TB. |
+| A248 | Something that is brought here from elsewhere can keep the day it was last changed. Lists and sorting use that day, and the history says when it really came and who brought it. A day in the future becomes now. |
+| A249 | All conversations of Google Chat are closed ones, also spaces, because the file does not say who could read them. They come along only if somebody asks, and then only for them. |
+| A250 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
+| A251 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
+| A252 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
+| A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
+| A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
+| A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
 
 ## Open questions
 

@@ -30,6 +30,9 @@ percent-encoding = "2"
 qrcodegen = "1.8.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+# 0.66.2 and 0.67.1 are younger than two weeks. What 0.67.1 closes for a server is
+# closed in `ssh.rs` as well.
+russh = { version = "=0.66.1", default-features = false, features = ["aws-lc-rs", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa"] }
 serde.workspace = true
 serde_json.workspace = true
 sha1 = "0.11.0"
@@ -38,6 +41,7 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.6", features = ["compression-br", "compression-gzip"] }
+turn-server-proto = { version = "0.8.0", default-features = false, features = ["std"] }
 url = "2"
 uuid = "1"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
@@ -49,6 +53,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 p256 = "0.14.0"
 tokio = { workspace = true, features = ["macros", "signal"] }
 tokio-tungstenite = "0.29.0"
+turn-client-proto = { version = "0.8.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

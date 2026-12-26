@@ -607,6 +607,7 @@ impl Inner {
                 Err(Error::NotFound { .. }) => return gone(self),
                 renamed => renamed?,
             }
+            self.has_left(&way.root, &from);
         }
         let known = Known {
             folder: self.folder_of(entry)?,
@@ -961,6 +962,7 @@ impl Inner {
                 by: None,
             }],
             tell: vec![],
+            dated: None,
         });
         let made = stored::id(&made.map_err(|e| self.wrong(e))?.node)?;
         self.write_waits(vec![(made, Some(Waits::default()))])
@@ -1066,6 +1068,7 @@ impl Inner {
                 Err(Error::NotFound { .. }) => {}
                 removed => removed?,
             }
+            self.has_left(&root, &at);
         }
         self.write_known(vec![(id.clone(), None)])?;
         Ok(Went::Well)
@@ -1190,8 +1193,9 @@ impl Inner {
             for (key, unwanted) in self.unwanted(root)? {
                 let way = self.way(root, Lane::Held)?;
                 match self.remove_all(&way, &unwanted.at, unwanted.version.as_deref(), work) {
+                    Ok(()) => self.has_left(root, &unwanted.at),
                     // It is something else by now, so somebody wants it.
-                    Ok(()) | Err(Error::Conflict { .. } | Error::NotFound { .. }) => {}
+                    Err(Error::Conflict { .. } | Error::NotFound { .. }) => {}
                     Err(e) => return Err(e),
                 }
                 self.keep_away(vec![Keep {

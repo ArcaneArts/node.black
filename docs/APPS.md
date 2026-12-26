@@ -130,6 +130,7 @@ Two more links lead to pages that only these builds have. `nbk-main:/try` tries 
 ## Building
 
 ```sh
+rustup target add wasm32-unknown-unknown      # once
 pnpm install
 node apps/shell/app.ts main desktop
 node apps/shell/app.ts main iphone            # for the simulator
@@ -168,7 +169,7 @@ An app is a folder with three files, one of them a picture:
    }
    ```
 
-   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute.
+   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute. An app with [calls](CALLS.md) says `"calls": true`: only then may it ask for the microphone and the camera, and sound goes on in the background on an iPhone.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
 3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one spot in the color of the app. The spot means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in.
@@ -214,7 +215,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | The keyboard | Our plugin makes the page smaller with it | The same | Plugin |
 | Going back | About 40 lines in the page. The web view's own swipe did not work. | The system's Back closes what is open, then goes back, and on the first page steps aside. Tauri would end the app there. | Page and plugin |
 | Haptics | Tauri's `haptics` | The same | |
-| Dark mode, and the clock's color | By themselves | Our plugin colors the clock | Plugin |
+| Dark mode, and the clock's color | By themselves, and our plugin for a page that is dark while the phone is not | Our plugin colors the clock | Plugin |
+| Colors that somebody chose, behind the page and before it is there | Our plugin remembers them | Our plugin remembers them | Plugin |
 | Notices, now and later | Our plugin | Our plugin | Plugin |
 | Being allowed to show them | The page of the notices offers it, once | The same | The page |
 | The number on the icon | Our plugin, for an app with one job | The phone counts by itself | Plugin |
@@ -236,6 +238,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 - **Files on Android.** Bytes from the page to Rust would turn into JSON there. So they go around Tauri, as bytes, into a file.
 - **Another app cannot get at our files.** It can only share what belongs to itself, and the page gets a name for it and never a path.
 - **All commands of the iPhone are in one Swift file.** In a debug build a linker leaves out a file that only adds to a class, and then the command does not exist.
+- **An open vault is in no picture.** Both systems keep one of each app for the list of open ones. While a vault is open the app is blank there, with a lock on the iPhone. The page says when, and the system does it, because it does not wait for the page. On Android that also keeps screenshots out.
+- **A copied password goes away.** The iPhone forgets it by itself after a minute, also if the app is closed, and does not hand it to other devices of the same person. Android has no such date, so the app empties the clipboard while it still runs.
 - **Work in the background.** A short time after leaving, given back the moment nothing is moving, and the regular job of each system.
 - **Later:** widgets and push.
 
@@ -285,26 +289,20 @@ pnpm --dir apps/desktop check        # uses it like a person
 
 To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
 
-### Trying it on a Mac
+### Trying it
 
-For the QA guide. A fresh Mac on GitHub followed these lines, apart from what is marked with a star. There is no account and no server in it yet: `NBK_SCENE` fills the tray with made-up things, and nothing is synced.
+[The steps for a person](qa/desktop.md) are for a Mac and the demo. A script goes through most of them by itself, on the real app and a real server:
 
-| | Do this | And this happens |
-| --- | --- | --- |
-| DESK-1 | `pnpm install && node apps/shell/app.ts main desktop --bundles app`, then `cp -R apps/target/debug/bundle/macos/node.black.app /Applications/` | It builds. Two minutes on GitHub's Mac, longer on a busy one. |
-| DESK-2 | `open --env NBK_SCENE=stuck /Applications/node.black.app` | A window opens, and three connected dots with an exclamation mark are in the menu bar. macOS asks whether the app may send notices. Allow it.* |
-| DESK-3 | Click the dots | A small window under them: "3 things need you". Each says why, and what to do. A click beside it closes it. |
-| DESK-4 | Press "Put them back" | That one goes, and it says "2 things need you" |
-| DESK-5 | Press the two bars, then "For an hour" | "Paused", and when it goes on. The icon has two bars. "Go on" ends it. |
-| DESK-6 | Close the large window | It leaves the Dock. The dots stay and still open. |
-| DESK-7 | In Finder, right-click any folder and choose "Sync with node.black" | It stands under "Folders" in the small window, and a notice says who can open it.* Pressing the notice opens the app.* |
-| DESK-8 | `open "nodeblack:/node/k29x"` | The app comes to the front |
-| DESK-9 | In the small window, press the three dots and switch on "Start with this computer". Restart the Mac.* | The dots are there, without a window and without an icon in the Dock |
-| DESK-10 | Quit in the same menu. Do DESK-2 again with `moving`, `offline` or `in-step` in place of `stuck`. | One dot goes round, three dots without lines, three connected dots |
+```sh
+node apps/shell/app.ts main desktop --bundles app
+apps/desktop/real/run.sh apps/target/debug/bundle/macos/node.black.app/Contents/MacOS/nbk-main nbk
+```
 
-*Nobody has seen this part yet. GitHub's Macs do not show notices, and were not restarted.
+Somebody can work on the same Mac meanwhile. The app stays behind every other window, prints notices and shows none, and never asks for a folder. It has a home and a keychain of its own, and all of that is gone at the end. What the script does with a page is JavaScript that it puts in the folder `NBK_DRIVE`, which only builds for ourselves look at. With `NBK_SEEN` as well, the windows are shown as usual, for pictures.
 
-To remove it: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app` and `~/Library/Application Support/black.node.main`.
+It takes about two minutes. A page that nobody sees gets its timers later and later, up to minutes, because the web view saves power there. So the script waits with answers from Rust and never with a timer. The app itself is not slowed down: after a minute without anybody, and with no window, a change on the disk was on the server within two seconds.
+
+To look at the tray without a server, start a build for ourselves with `NBK_SCENE` set to `stuck`, `moving`, `offline` or `in-step`.
 
 ### The first start
 
@@ -312,12 +310,16 @@ To remove it: switch "Start with this computer" off, quit, and delete `/Applicat
 2. **Signing in**, on the web app's own pages.
 3. **What should always be on this Mac?** Only on a computer. Their own folder is chosen to begin with, unless it takes more than a quarter of what is free. More than fits cannot be chosen. Starting with the computer is offered here, and off.
 
-The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx). `pnpm --dir apps/desktop pictures` takes all of them, in the window of the app and on a phone. They are not in the app yet.
+The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx). `pnpm --dir apps/desktop pictures` takes all of them, in the window of the app and on a phone.
 
 ### Folders on the disk
 
 - **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
 - **Switching "Always sync" off** takes the files off the disk that the server has confirmed. Each is looked at once more right before it goes. A file the server does not have stays where it is, and the tray says so.
+- **A repository** is a checkout, also inside of a synced folder. [DESIGN.md](DESIGN.md#repositories-sync-as-checkouts) says what happens in one by itself. It needs the Git of the computer. Without one the tray says how to get it.
+- **Signing out** stops everything and leaves every file. The app stops its engine first, and only then does the server hear of it, because a key that was signed out gets the same answer as one that somebody cut off.
+- **"Everything is in step"** is only said once everything was read. A file that somebody just saved waits for a moment of quiet, and counts as on its way from the first look.
+- **After the lid was closed,** or in another network, the app notices within three seconds and asks the server at once.
 - **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
 
 "Sync with node.black" is a service, which any Mac app may offer in its `Info.plist` ([`mac.plist`](../apps/main/mac.plist)). On macOS 26 it stands right in the menu of a folder. With more than a few services, macOS moves all of them one level down, to "Services". It works with the signature that every build has, comes and goes with the app, and starts the app if it is not running. A Finder extension was tried as well and loaded. It could put marks on icons, but somebody has to allow it in System Settings first, so it is not used.

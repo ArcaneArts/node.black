@@ -18,12 +18,44 @@ pub(crate) const TRAY: &str = if cfg!(target_os = "macos") {
     "beside the clock"
 };
 
+/// The same at the start of one.
+pub(crate) fn here() -> String {
+    sentence(HERE).trim_end_matches('.').to_owned()
+}
+
 /// `1 file`, `3 files`.
 pub(crate) fn count(of: usize, one: &str) -> String {
     match of {
         1 => format!("1 {one}"),
         _ => format!("{of} {one}s"),
     }
+}
+
+/// How a repository on this disk is doing.
+pub(crate) fn checkout(own: &nbk_sync::OwnState) -> Option<String> {
+    let about = |name: &str| own.about[name].as_u64();
+    if let Some(percent) = about("coming") {
+        return Some(format!("Coming, {percent}%"));
+    }
+    let some = |name, one: &str| {
+        let many = usize::try_from(about(name)?)
+            .ok()
+            .filter(|many| *many > 0)?;
+        Some(count(many, one))
+    };
+    let parts: Vec<String> = [
+        some("commits", "commit"),
+        some("files", "changed file"),
+        some("stashes", "stash").map(|text| text.replace("stashs", "stashes")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !parts.is_empty() {
+        return Some(format!("{} not pushed", parts.join(", ")));
+    }
+    let branch = own.about["branch"].as_str()?;
+    Some(format!("On {branch}"))
 }
 
 /// A name that fits. What is left out is in the middle, because the ending says what it is.
@@ -75,58 +107,63 @@ pub(crate) fn refused(why: &Error) -> String {
 }
 
 /// What is wrong with files. `files` has all of them with the same problem in one folder.
-pub(crate) fn problem(files: &[&str], why: &Why) -> (String, String) {
-    let one = files.first().copied().unwrap_or_default();
-    let name = match files.len() {
-        1 => one.rsplit('/').next().unwrap_or(one).to_owned(),
-        many => count(many, "file"),
-    };
+pub(crate) fn problem(files: &[&Path], why: &Why) -> (String, String) {
+    let one = files.first().copied().unwrap_or(Path::new(""));
     let several = files.len() != 1;
-    let (it, is) = if several {
-        ("Them", "are")
-    } else {
-        ("It", "is")
+    let name = match several {
+        true => count(files.len(), "file"),
+        false => one
+            .file_name()
+            .unwrap_or(one.as_os_str())
+            .to_string_lossy()
+            .into_owned(),
     };
-    let they = if several { "They" } else { "It" };
+    let here = here();
+    // `It is` or `They are`, and so on.
+    let of = |one: &'static str, many: &'static str| if several { many } else { one };
+    let they_are = of("It is", "They are");
+    let they = of("it", "them");
     let why = match why {
-        Why::Name if several => {
-            format!(
-                "{} cannot have files with these names.",
-                sentence_start(HERE)
-            )
+        Why::Name(why) if several => {
+            format!("Not every computer can have these names. The first one {why}.")
         }
-        Why::Name => format!(
-            "{} cannot have a file with this name.",
-            sentence_start(HERE)
-        ),
+        Why::Name(why) => format!("Not every computer can have this name. It {why}."),
         Why::TooLong => format!(
-            "The {} too long for this disk.",
-            if several { "names are" } else { "name is" }
+            "{} too long for {HERE}.",
+            of("The path to it is", "The paths to them are")
         ),
-        Why::SameName(other) => format!(
-            "For {HERE} this is the same name as {}.",
-            other.rsplit('/').next().unwrap_or(other)
+        Why::Link => format!(
+            "{} to another place, and {} here.",
+            of("It only leads", "They only lead"),
+            of("stays", "stay")
         ),
-        Why::Leads => format!(
-            "{they} only {} to something else.",
-            if several { "lead" } else { "leads" }
-        ),
-        Why::Repository => {
-            format!("{they} {is} a Git repository, which has its own place in node.black.")
+        Why::NotAFile => format!("There is nothing in {they} to send."),
+        Why::InTheCloud => {
+            format!("{they_are} in another cloud and not on this disk. Opening {they} once helps.")
         }
-        Why::NotAllowed => format!(
-            "{} does not let node.black open {}.",
-            sentence_start(HERE),
-            it.to_lowercase()
+        Why::NotAllowed => format!("{here} does not let node.black open {they}."),
+        Why::Repository => format!(
+            "{they_are} {}, and Git keeps those in step.",
+            of("a Git repository", "Git repositories")
         ),
-        Why::Elsewhere => format!("{they} {is} in another cloud and not on this disk."),
+        Why::AnotherDisk => {
+            format!("Another disk begins there, so what is in {they} is left alone.")
+        }
+        Why::InTheWay => format!(
+            "{} removed elsewhere, and something in {they} is only on {HERE}.",
+            of("It was", "They were")
+        ),
+        Why::Closed => format!(
+            "You cannot open the folder {} in on the server any more. Only {HERE} has {they}.",
+            of("it is", "they are")
+        ),
+        Why::Full => format!(
+            "The disk is full, so {} only on the server.",
+            of("it is", "they are")
+        ),
+        Why::Disk(said) => format!("The disk of {HERE} refuses. {}", sentence(said)),
     };
     (name, why)
-}
-
-fn sentence_start(text: &str) -> String {
-    let whole = sentence(text);
-    whole.trim_end_matches('.').to_owned()
 }
 
 /// How long it still takes, as far as anybody can tell.
@@ -168,6 +205,31 @@ mod tests {
                 "More than a day left"
             ]
         );
+    }
+
+    #[test]
+    fn a_repository_says_what_was_not_pushed() {
+        let says = |about: serde_json::Value| {
+            checkout(&nbk_sync::OwnState {
+                about,
+                ..Default::default()
+            })
+        };
+        let of = |commits, files, stashes| {
+            let all = serde_json::json!({
+                "branch": "main", "commits": commits, "files": files, "stashes": stashes,
+            });
+            says(all).unwrap()
+        };
+        assert_eq!(of(0, 0, 0), "On main");
+        assert_eq!(of(1, 0, 0), "1 commit not pushed");
+        assert_eq!(of(2, 3, 0), "2 commits, 3 changed files not pushed");
+        assert_eq!(of(0, 0, 2), "2 stashes not pushed");
+        assert_eq!(
+            says(serde_json::json!({ "coming": 42 })).unwrap(),
+            "Coming, 42%"
+        );
+        assert_eq!(says(serde_json::Value::Null), None);
     }
 
     #[test]

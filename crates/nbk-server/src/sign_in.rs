@@ -41,7 +41,7 @@ use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 /// answer of a passkey is the largest, with a few thousand bytes.
 pub(crate) const LARGEST: usize = 64 << 10;
 /// How long a browser stays signed in.
-const SESSION_LASTS: Duration = Duration::from_secs(90 * 24 * 3600);
+pub(crate) const SESSION_LASTS: Duration = Duration::from_secs(90 * 24 * 3600);
 /// How long we remember a browser, which is as long as browsers allow.
 const KNOWN_LASTS: Duration = Duration::from_secs(400 * 24 * 3600);
 /// How many browsers we remember for one avatar.
@@ -922,7 +922,8 @@ impl Visit {
             None => self.fresh().await?.user,
         };
         let mut way = self.door.accounts.way_in(&user.id).await?;
-        if user.state == UserState::New || way.id.is_empty() {
+        // Whoever comes to an avatar that nobody signs in to is somebody new.
+        if user.state == UserState::New || !way.opens() || way.id.is_empty() {
             way = WayIn {
                 id: random_id()?,
                 ..WayIn::default()

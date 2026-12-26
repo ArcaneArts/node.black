@@ -5,7 +5,7 @@
 // It has two lines: one to the worker and one to the page around it. Neither
 // side trusts it with anything. The page checks every request by itself.
 
-import { type Host, Loading, say, Strip, type Theme, Ui } from '@node-black/ui';
+import { type Colors, type Host, Loading, say, Strip, Ui } from '@node-black/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { NAMES } from '../kit/parts.ts';
@@ -18,8 +18,8 @@ declare const __KIT__: string;
 
 /** What the page says to the frame. */
 export type ToFrame =
-  | { t: 'open'; code: string; people: readonly Person[]; me: string; theme: Theme; device: string }
-  | { t: 'theme'; theme: Theme }
+  | { t: 'open'; code: string; people: readonly Person[]; me: string; colors: Colors; device: string }
+  | { t: 'colors'; colors: Colors }
   | { t: 'answer'; id: number; answer: { ok?: unknown; error?: string } };
 /** What the frame says to the page. `open` is sent once, to get the line. */
 export type FromFrame = Exclude<FromWorker, { t: 'tree' } | { t: 'pressed' } | { t: 'say' }>;
@@ -47,7 +47,7 @@ function sourceOf(code: string): string {
   return `${before}${code}\n}, ${before.split('\n').length});`;
 }
 
-function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePort }) {
+function App({ open, colors, port }: { open: Open; colors: Colors; port: MessagePort }) {
   const [tree, setTree] = useState<unknown>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const press = useMemo(() => ({ now: (async () => undefined) as Press }), []);
@@ -99,7 +99,7 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
     worker.onerror = (e) => { e.preventDefault(); broke(e.message || 'The app could not start.'); };
     port.onmessage = ({ data }: MessageEvent<ToFrame>) => {
       if (data.t === 'answer') send({ t: 'answer', id: data.id, answer: data.answer });
-      else if (data.t === 'theme') dispatchEvent(new CustomEvent('theme', { detail: data.theme }));
+      else if (data.t === 'colors') dispatchEvent(new CustomEvent('colors', { detail: data.colors }));
     };
     send({ t: 'begin', people: open.people, me: open.me });
     return () => {
@@ -117,7 +117,7 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
     } as Host;
   }, [open]);
   return (
-    <Ui host={host} theme={theme}>
+    <Ui host={host} colors={colors}>
       {broken !== null && <Strip tone="trouble" title="This app has a mistake in it.">{broken}</Strip>}
       {tree === null ? broken === null && <Loading /> : <Drawn tree={tree} press={(fn, given) => press.now(fn, given)} people={ids} />}
     </Ui>
@@ -125,13 +125,13 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
 }
 
 function Frame({ open, port }: { open: Open; port: MessagePort }) {
-  const [theme, setTheme] = useState(open.theme);
+  const [colors, setColors] = useState(open.colors);
   useEffect(() => {
-    const hear = (e: Event) => setTheme((e as CustomEvent<Theme>).detail);
-    addEventListener('theme', hear);
-    return () => removeEventListener('theme', hear);
+    const hear = (e: Event) => setColors((e as CustomEvent<Colors>).detail);
+    addEventListener('colors', hear);
+    return () => removeEventListener('colors', hear);
   }, []);
-  return <App open={open} theme={theme} port={port} />;
+  return <App open={open} colors={colors} port={port} />;
 }
 
 // The page around it gives us one line, right after we say that we are here.

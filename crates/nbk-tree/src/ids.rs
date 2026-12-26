@@ -54,6 +54,12 @@ pub(crate) fn key(kind: &str) -> Result<String> {
     Ok(format!("{kind}_{}", letters(&random::<32>()?)))
 }
 
+/// An ID for what a person signs in with. 32 letters and digits, like the ones that
+/// doors make.
+pub(crate) fn way_in() -> Result<String> {
+    Ok(letters(&random::<32>()?))
+}
+
 /// A code for an invitation, short enough to type: `k7qf-93md-xwpt-2hva`. It has
 /// 80 bits, which nobody guesses while it lasts.
 pub(crate) fn code() -> Result<String> {

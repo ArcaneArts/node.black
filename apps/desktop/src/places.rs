@@ -8,7 +8,7 @@ use nbk_core::{Error, NodeId, free_name, name_key};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Something somebody chose to always sync, that is a folder.
+/// Something somebody chose to always sync, that is a folder or a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chosen {
     /// The node.
@@ -30,13 +30,13 @@ pub enum Step {
     /// Nobody keeps this one any more.
     Remove {
         /// Which folder, by its ID.
-        folder: String,
+        folder: i64,
     },
-    /// It was put away with files that stayed, and somebody wants it back. Those files are left
-    /// alone, and it gets a new folder the next time.
-    Again {
+    /// It is over, and there is nothing to say about it. Either nothing stayed in it, or somebody
+    /// wants it back. Then what stayed is left alone, and it gets a new folder next time.
+    Forget {
         /// Which folder, by its ID.
-        folder: String,
+        folder: i64,
     },
 }
 
@@ -58,15 +58,19 @@ pub fn plan(
 
     let step = |of: &Folder| {
         let wanted = kept.iter().any(|one| one.node == of.node);
-        let away = matches!(of.state, FolderState::PutAway { .. });
-        let folder = of.id.clone();
-        match (wanted, away) {
-            (false, false) => Some(Step::Remove { folder }),
-            (true, true) => Some(Step::Again { folder }),
-            _ => None,
+        let folder = of.id;
+        match of.state {
+            FolderState::PutAway { kept } if wanted || kept == 0 => Some(Step::Forget { folder }),
+            // It was closed to them or in the trash once, and they want it again.
+            FolderState::Lost if wanted => Some(Step::Forget { folder }),
+            FolderState::PutAway { .. } | FolderState::Leaving => None,
+            _ => (!wanted).then_some(Step::Remove { folder }),
         }
     };
-    let made = folders.iter().filter(|folder| folder.made);
+    // What came with a folder around it goes with that one, and nobody chose it by itself.
+    let made = folders
+        .iter()
+        .filter(|folder| folder.made && folder.inside.is_none());
     let mut steps: Vec<Step> = made.filter_map(step).collect();
 
     // Also those that are about to go. Their files may still be there for a while.
@@ -123,15 +127,31 @@ pub fn arrange(engine: &dyn Engine, root: &Path) -> Result<Vec<String>, Error> {
             Step::Put { node, folder } => note(&folder, engine.put(&node, &folder)),
             Step::Remove { folder } => {
                 let one = folders.iter().find(|one| one.id == folder);
-                // While something is still going on in it, it waits.
-                if let Some(one) = one.filter(|one| one.state == FolderState::InStep) {
-                    note(&one.path, engine.put_away(&one.id));
+                // What was changed in it goes out first. The engine sees to that. But where
+                // somebody still has to say what they want, it waits.
+                let calm = |one: &&Folder| one.state == FolderState::Fine;
+                if let Some(one) = one.filter(calm) {
+                    note(&one.path, engine.put_away(one.id));
                 }
             }
-            Step::Again { folder } => note(Path::new(&folder), engine.let_go(&folder)),
+            Step::Forget { folder } => note(root, engine.let_go(folder)),
         }
     }
     Ok(wrong)
+}
+
+/// Stops syncing a folder, and leaves its files where they are.
+///
+/// The node was always synced because of the folder. If that stayed, [`arrange`] would put all of
+/// it in a new folder right away. Nothing may arrange anything in between, because a folder that is
+/// there and not chosen looks like one that somebody wants off the disk.
+pub fn let_go(engine: &dyn Engine, folder: i64) -> Result<(), Error> {
+    let folders = engine.status()?.folders;
+    engine.let_go(folder)?;
+    match folders.iter().find(|one| one.id == folder) {
+        Some(one) => engine.always(&one.node, false),
+        None => Ok(()),
+    }
 }
 
 /// A name every disk can hold. Only for the folder at the top, which nobody renames by syncing.
@@ -182,14 +202,18 @@ mod tests {
     }
     fn folder(node: &str, path: &str, made: bool) -> Folder {
         Folder {
-            id: format!("f-{node}"),
+            id: node.bytes().map(i64::from).sum(),
             path: path.into(),
             node: node.parse().unwrap(),
             name: node.into(),
             made,
-            state: FolderState::InStep,
+            state: FolderState::Fine,
             left: 0,
             problems: vec![],
+            unread: 0,
+            looked: true,
+            own: None,
+            inside: None,
         }
     }
     fn put(steps: &[Step]) -> Vec<(String, String)> {
@@ -268,12 +292,7 @@ mod tests {
             &folders,
             |_| true,
         );
-        assert_eq!(
-            steps,
-            [Step::Remove {
-                folder: "f-b".into()
-            }]
-        );
+        assert_eq!(steps, [Step::Remove { folder: 98 }]);
     }
 
     #[test]
@@ -319,10 +338,10 @@ mod tests {
                 _ => self.note(format!("put {node}")),
             }
         }
-        fn put_away(&self, folder: &str) -> Result<(), Error> {
+        fn put_away(&self, folder: i64) -> Result<(), Error> {
             self.note(format!("put away {folder}"))
         }
-        fn let_go(&self, folder: &str) -> Result<(), Error> {
+        fn let_go(&self, folder: i64) -> Result<(), Error> {
             self.note(format!("let go {folder}"))
         }
         fn pause(&self, _: bool) -> Result<(), Error> {
@@ -331,13 +350,16 @@ mod tests {
         fn again(&self) -> Result<(), Error> {
             unreachable!()
         }
+        fn always(&self, node: &NodeId, on: bool) -> Result<(), Error> {
+            self.note(format!("always {node} {on}"))
+        }
         fn bring(&self, _: &Path, _: Option<&NodeId>) -> Result<crate::Brought, Error> {
             unreachable!()
         }
-        fn moved(&self, _: &str, _: &Path) -> Result<(), Error> {
+        fn moved(&self, _: i64, _: &Path) -> Result<(), Error> {
             unreachable!()
         }
-        fn decide(&self, _: &str, _: crate::Decide) -> Result<(), Error> {
+        fn decide(&self, _: i64, _: crate::Decide) -> Result<(), Error> {
             unreachable!()
         }
         fn save(&self, _: i64, _: &Path) -> Result<(), Error> {
@@ -368,40 +390,90 @@ mod tests {
     fn only_the_engine_takes_files_away() {
         let old = folder("old", "/home/sam/node.black/old", true);
         let (did, wrong) = arranged(vec![], vec![old]);
-        assert_eq!(did, ["put away f-old"]);
+        assert_eq!(did, ["put away 319"]);
         assert!(wrong.is_empty());
     }
 
     /// Something is still going on in it, or somebody still has to say what they want.
     #[test]
     fn a_folder_that_is_not_in_step_waits() {
+        let old = || folder("old", "/home/sam/node.black/old", true);
         for state in [
-            FolderState::Working,
-            FolderState::Away,
+            FolderState::New,
+            FolderState::Away(crate::Away::Missing),
             FolderState::Asks { gone: 1, of: 2 },
             FolderState::Lost,
+            FolderState::Leaving,
+            // The tray says what stayed, until somebody has read it.
             FolderState::PutAway { kept: 1 },
         ] {
-            let old = Folder {
-                state,
-                ..folder("old", "/home/sam/node.black/old", true)
-            };
-            assert_eq!(arranged(vec![], vec![old]).0, [""; 0], "{state:?}");
+            let one = Folder { state, ..old() };
+            assert_eq!(arranged(vec![], vec![one]).0, [""; 0]);
         }
     }
 
     #[test]
-    fn what_was_put_away_can_be_kept_again() {
-        let state = FolderState::PutAway { kept: 1 };
-        let old = Folder {
-            state,
+    fn what_was_put_away_is_forgotten_or_kept_again() {
+        let away = |kept| Folder {
+            state: FolderState::PutAway { kept },
             ..folder("api", "/home/sam/node.black/api", true)
         };
-        let (did, _) = arranged(vec![chosen("api", "projects/api")], vec![old]);
-        assert_eq!(did, ["let go f-api"]);
-        // After that, the files that stayed are in the way, and nobody touches them.
-        let there = names(&[chosen("api", "projects/api")], &[], &["api"]);
-        assert_eq!(there, ["api (projects)"]);
+        assert_eq!(arranged(vec![], vec![away(0)]).0, ["let go 314"]);
+        // Somebody wants it back. The next time, what stayed is in the way and is not touched.
+        let wanted = || vec![chosen("api", "projects/api")];
+        assert_eq!(arranged(wanted(), vec![away(2)]).0, ["let go 314"]);
+        assert_eq!(names(&wanted(), &[], &["api"]), ["api (projects)"]);
+    }
+
+    /// With "always" left on, everything would come down again into a new folder.
+    #[test]
+    fn a_folder_that_was_let_go_does_not_come_back() {
+        let engine = Watched {
+            chosen: vec![],
+            folders: vec![folder("c", "/home/sam/Pictures", false)],
+            did: Default::default(),
+        };
+        let_go(&engine, 99).unwrap();
+        assert_eq!(*engine.did.lock().unwrap(), ["let go 99", "always c false"]);
+    }
+
+    /// A repository in a folder that is kept. Nobody chose it, and it is not in the way of anything.
+    #[test]
+    fn a_checkout_in_a_folder_is_none_of_our_business() {
+        let checkout = |state| Folder {
+            inside: Some(314),
+            own: Some(Default::default()),
+            state,
+            ..folder("boats", "/home/sam/node.black/api/boats", true)
+        };
+        for state in [
+            FolderState::Fine,
+            // Somebody removed it from this computer. It stays away until they want it.
+            FolderState::PutAway { kept: 0 },
+        ] {
+            let all = vec![
+                folder("api", "/home/sam/node.black/api", true),
+                checkout(state),
+            ];
+            assert_eq!(
+                arranged(vec![chosen("api", "projects/api")], all).0,
+                [""; 0]
+            );
+        }
+    }
+
+    /// Otherwise the old one would keep its place for good, and nothing would ever come again.
+    #[test]
+    fn what_was_lost_and_is_wanted_again_makes_room() {
+        let lost = |made| Folder {
+            state: FolderState::Lost,
+            ..folder("api", "/home/sam/node.black/api", made)
+        };
+        let wanted = || vec![chosen("api", "projects/api")];
+        assert_eq!(arranged(wanted(), vec![lost(true)]).0, ["let go 314"]);
+        assert_eq!(names(&wanted(), &[], &[]), ["api"]);
+        // One they had before stays theirs, and the tray says what happened to it.
+        assert_eq!(arranged(wanted(), vec![lost(false)]).0, [""; 0]);
     }
 
     #[test]

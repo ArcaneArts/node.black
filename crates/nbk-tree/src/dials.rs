@@ -48,6 +48,10 @@ pub struct Asker {
     /// is an AI or a script.
     #[serde(default)]
     pub through: Option<String>,
+    /// How to find them again, if that is something else. For a person it is what
+    /// they sign in with, so that it ends when they leave the avatar.
+    #[serde(default)]
+    pub way: Option<String>,
     /// Who it really was, if someone acted as that user.
     #[serde(default)]
     pub really: Option<UserId>,
@@ -74,9 +78,22 @@ impl Asker {
         Self {
             user: me.id().clone(),
             through: by.through,
+            way: by.way,
             really: me.really.clone(),
             handle: me.person.handle.clone(),
             name: me.person.account.name.clone(),
+        }
+    }
+
+    /// Somebody the core looks up again at every call, as whoever asked.
+    pub fn caller(&self) -> Caller {
+        Caller {
+            user: self.user.clone(),
+            connection: self.way.clone().or_else(|| self.through.clone()),
+            // That is in there as well.
+            really: None,
+            zone: None,
+            proved: None,
         }
     }
 
@@ -206,11 +223,8 @@ impl Tree {
     /// The same for somebody who asked earlier and may be gone since.
     pub async fn level_of_asker(&self, who: &Asker, node: &NodeId) -> Result<Option<Level>> {
         let (who, node) = (who.clone(), node.clone());
-        self.wait(move |tree, _| {
-            let me = tree.myself(&who.user, who.through.as_deref());
-            tree.level_now(me, &node)
-        })
-        .await
+        self.wait(move |tree, _| tree.level_now(tree.me(&who.caller()), &node))
+            .await
     }
 
     /// How people are shown who that is.

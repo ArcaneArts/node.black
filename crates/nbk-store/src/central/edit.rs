@@ -284,7 +284,7 @@ fn secret(
     let sql = "DELETE FROM secrets WHERE node = ?1 AND name = ?2";
     let had = conn.prepare_cached(sql)?.execute([node, name])? > 0;
     if let Some(new) = new {
-        let others = had || conn.prepare("SELECT 1 FROM secrets")?.exists([])?;
+        let others = had || super::has_sealed(conn)?;
         let sealed = seal.close(node, name, new, others)?;
         let sql = "INSERT INTO secrets VALUES (?1, ?2, ?3)";
         conn.prepare_cached(sql)?

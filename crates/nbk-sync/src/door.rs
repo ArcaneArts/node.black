@@ -95,11 +95,15 @@ impl Device {
         self.it.save(|tx| {
             let mut it = nodes::get(tx, &id)?;
             it.chosen = on;
-            if it.used == 0 {
+            if on && it.used == 0 {
                 it.used = tx.tick()?;
             }
             it.store(tx)?;
-            nodes::settle(tx, &id)
+            match on {
+                true => nodes::settle(tx, &id),
+                // They want the room, and it is one press to have it here again.
+                false => nodes::let_rest(tx, &id),
+            }
         })?;
         self.it.ring();
         Ok(())

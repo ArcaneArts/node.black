@@ -11,6 +11,29 @@ const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name });
 const text = (page: Page, words: string) => page.locator('.cm-content', { hasText: words }).first().waitFor();
 
 export const CODE_CHECKS: readonly Check[] = [
+  ...([desktop, phone].map((on, i): Check => ({
+    name: `code: cloning over SSH shows the key of the server, and takes one of yours (${i ? 'phone' : 'desktop'})`, at: '/at/projects/api/code', on,
+    async run(page) {
+      const picture = async (name: string) => { if (process.env.SHOW) for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOW}/ssh ${name} ${i ? 'phone' : 'desktop'} ${colorScheme}.png` }); } };
+      await page.getByRole('button', { name: 'More' }).first().click();
+      await page.getByRole('menuitem', { name: 'Clone' }).click();
+      const said = (await page.getByRole('dialog').innerText()).replace(/\s/g, '');
+      must(/gitclonessh:\/\/git@[\w.]+:4722\/projects\/api\/code\.gitcode/.test(said), `no address for SSH: ${said}`);
+      must(said.includes('SHA256:jT8GDMZybA61kbQadQhRvMy2iXW6rmYht1x7xMkqWDs'), 'the key of the server is not there');
+      await picture('clone');
+      await page.getByRole('button', { name: 'Add an SSH key' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add an SSH key' });
+      const key = dialog.getByRole('textbox', { name: 'Public key' });
+      await key.fill('hello');
+      await dialog.getByRole('button', { name: 'Add the key' }).click();
+      await dialog.getByText('This is not a kind of key that works here').waitFor();
+      await picture('a wrong key');
+      await key.fill('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ sam@laptop');
+      await dialog.getByRole('button', { name: 'Add the key' }).click();
+      await page.getByText('sam@laptop can fetch and push now').waitFor();
+      await dialog.waitFor({ state: 'detached' });
+    },
+  }))),
   {
     name: 'code: the files with what last changed them, and the README with its picture and links', at: CODE, on: desktop,
     async run(page) {
@@ -56,14 +79,14 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.keyboard.down('Shift');
       await page.locator('.cm-line', { hasText: 'pub depth: u16' }).click();
       await page.keyboard.up('Shift');
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Copy link to these lines' }).click();
       await page.getByText('Link copied').first().waitFor();
       const lines = await copied();
       must(lines.endsWith('/node/code/main/src/harbor/mod.rs?line=8-12'), `the link is ${lines}`);
       await page.goto(lines);
       await page.locator('.cm-activeLineGutter', { hasText: '12' }).first().waitFor();
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Copy link to this version' }).click();
       await page.waitForFunction(async (old) => (await navigator.clipboard.readText()) !== old, lines);
       const fixed = await copied();
@@ -111,7 +134,7 @@ export const CODE_CHECKS: readonly Check[] = [
     name: 'code: the menu has what people do, and not every question the screen asks', at: CODE, on: desktop,
     async run(page) {
       await page.locator(row('src')).waitFor();
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'New branch' }).waitFor();
       same(await page.getByRole('menuitem', { name: /List branches|Search code|Changed lines/ }).count(), 0, 'questions');
       await page.getByRole('menuitem', { name: 'Clone' }).click();
@@ -190,7 +213,7 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.getByRole('button', { name: 'Merge' }).click();
       must(await page.getByRole('menuitem', { name: 'Merge as one commit' }).getAttribute('aria-disabled') === 'true' || await page.getByRole('menuitem', { name: 'Merge as one commit' }).isDisabled(), 'it can be merged');
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Close without merging' }).click();
       await page.getByText('Dana wanted to merge this into main.').waitFor();
       await page.getByRole('button', { name: 'Undo' }).click();

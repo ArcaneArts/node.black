@@ -16,6 +16,7 @@ mod folder;
 mod large;
 mod letter;
 mod make;
+mod nas;
 mod parts;
 mod post;
 mod script;
@@ -26,6 +27,8 @@ pub use folder::Demo;
 pub use large::{Large, Much};
 
 use jiff::tz::TimeZone;
+use nas::Nas;
+use nbk_driver::json;
 use nbk_tree::Tree;
 use post::Post;
 use script::{Script, Stage};
@@ -151,16 +154,26 @@ pub async fn fill(
     large: &[Large],
     hash: HashOf,
 ) -> Result<Filled> {
-    fill_with(tree, clock, size, large, None, hash).await
+    fill_with(tree, clock, size, large, &Servers::default(), hash).await
 }
 
-/// The same, with inboxes if there is a mail server.
+/// What runs beside the demo.
+#[derive(Default)]
+pub(crate) struct Servers {
+    /// With everybody's mail.
+    pub post: Option<Post>,
+    /// The disk in the boathouse.
+    pub nas: Option<Nas>,
+}
+
+/// The same, with inboxes if there is a mail server, and a connected folder if there
+/// is a disk.
 pub(crate) async fn fill_with(
     tree: &Tree,
     clock: &Clock,
     size: Size,
     large: &[Large],
-    post: Option<&Post>,
+    servers: &Servers,
     hash: HashOf,
 ) -> Result<Filled> {
     let when = When::new(clock.now(), TimeZone::system());
@@ -169,9 +182,23 @@ pub(crate) async fn fill_with(
     clock.set(when.at(parts::people::FOUNDED, 9, 5));
     let mut stage = Stage::found(tree, when.clone(), hash, "Tidewater", "Dana").await?;
     let kinds = stage.kinds("dana").await?;
-    let post = post.filter(|_| kinds.contains("inbox"));
+    let post = servers.post.as_ref().filter(|_| kinds.contains("inbox"));
+    let nas = servers.nas.as_ref().filter(|_| kinds.contains("mount"));
     let mut script = Script::new(when.clone(), size, kinds.clone());
     parts::write(&mut script);
+    // A server that is not on the internet has to be allowed by an Admin.
+    let ports = post
+        .into_iter()
+        .flat_map(|post| <[u16; 2]>::from(post.ports()));
+    let ports = ports.chain(nas.map(Nas::port));
+    let allow: Vec<_> = ports.map(|port| format!("127.0.0.1:{port}")).collect();
+    if !allow.is_empty() {
+        let allow = json!({ "servers": allow });
+        script.run(when.at(-57, 9, 0), "dana", "allow_servers", allow);
+    }
+    if let Some(nas) = nas {
+        parts::nas::write(&mut script, nas.settings());
+    }
     if let Some(post) = post {
         post.deliver(&when);
         parts::mail::write(&mut script, post.ports());

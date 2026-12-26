@@ -9,6 +9,8 @@ const COMMANDS: &[&str] = &[
     "reminders",
     "badge",
     "leave",
+    "cover",
+    "copy_secret",
     "register_listener",
     "remove_listener",
 ];

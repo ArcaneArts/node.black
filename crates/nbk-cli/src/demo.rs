@@ -1,8 +1,8 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
 use crate::reach::Others;
-use crate::serve::{House, Place, Ways, for_a_phone, for_whom, home};
-use crate::{keep, limits};
+use crate::serve::{House, Over, Place, SSH, Ways, for_a_phone, for_whom, home};
+use crate::{keep, limits, ssh};
 use clap::Args;
 use nbk_demo::{Filled, Large, PEOPLE, Size};
 use std::io::Write as _;
@@ -34,6 +34,9 @@ pub struct Demo {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
+    /// Passes calls on for people in different networks, as in nbk serve
+    #[arg(long, env = "NBK_DEMO_RELAY")]
+    relay: Option<String>,
     /// Also makes far more than anybody has, to measure with: nodes, files, rows,
     /// messages, events, mail, commits and people, or some of them. A number can
     /// follow, as in files=1000. It takes a while, and is kept apart from the
@@ -73,15 +76,22 @@ impl Demo {
             dns: Some(self.dns),
             // Another demo may have that port.
             dns_elsewhere: true,
+            ssh: ssh::Way::Near(SocketAddr::new(for_whom(self.listen, self.lan).ip(), SSH)),
             ..Ways::default()
         };
         let listen = for_whom(self.listen, self.lan);
         let place = Place::take(demo.folder(), listen, None, web, ways, clock).await?;
+        let place = place.passing_on(self.relay.as_deref())?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
             // Everything else works without it.
             eprintln!("nbk: there is no mail this time: {why}");
+        }
+        if !self.tiny
+            && let Err(why) = demo.open_disk().await
+        {
+            eprintln!("nbk: the disk in the boathouse is not there this time: {why}");
         }
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
@@ -107,6 +117,15 @@ impl Demo {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
         }
+        if let Some(disk) = demo.disk() {
+            told += &format!(
+                "\nThe boathouse disk is on a server of its own. Its files are in {}.\n",
+                disk.display()
+            );
+        }
+        if let Some((address, key)) = house.ssh_address() {
+            told += &format!("\nGit over SSH is at {address}\nIts key is {key}\n");
+        }
         if let Some(at) = house.answers_at() {
             told += &format!(
                 "\nIt answers for plover.example, on this computer only:\n  \
@@ -116,7 +135,11 @@ impl Demo {
             );
         }
         told += &others.text;
-        house.serve(|| say(&told)).await
+        match house.serve(|| say(&told)).await? {
+            Over::End => Ok(()),
+            // Not by itself. `--reset` would remove everything once more.
+            Over::Again => Err("the disk of the demo was gone. Start it again".into()),
+        }
     }
 }
 

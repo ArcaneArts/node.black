@@ -18,6 +18,7 @@ mod calls;
 mod choices;
 mod contents;
 mod dials;
+mod disk;
 mod drivers;
 mod errands;
 mod faces;
@@ -25,7 +26,9 @@ mod find;
 mod formats;
 mod host;
 mod ids;
+mod jobs;
 mod keys;
+mod later;
 mod links;
 mod live;
 mod nodes;
@@ -45,6 +48,7 @@ mod runs;
 mod safe;
 mod search;
 mod several;
+mod ssh_key;
 mod stored;
 mod strangers;
 mod talks;
@@ -54,6 +58,7 @@ mod undo;
 mod zones;
 
 pub use dials::{Asker, Dialer, Passed};
+pub use jobs::Asked;
 pub use post::Whose;
 pub use safe::Safekeeping;
 pub use strangers::{News, Served};
@@ -135,6 +140,8 @@ pub(crate) struct Inner {
     away: away::Aways,
     /// Who makes backups, if somebody does.
     safe: OnceLock<Arc<dyn Safekeeping>>,
+    /// Whether the disk with all of it is still there.
+    disk: disk::Watched,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

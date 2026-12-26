@@ -7,7 +7,8 @@
 //! - **Where it goes.** A name is looked up, the addresses are checked, and the
 //!   connection goes to one that was checked. So a name cannot lead somewhere
 //!   else a moment later. See [`is_public`] and [`Allowed`].
-//! - **Who is there.** TLS, with the authorities this computer trusts.
+//! - **Who is there.** TLS, with the authorities this computer trusts. Over SSH, the
+//!   key that the server showed the first time.
 //! - **Secrets.** A driver writes a stand-in, and the real one takes its place
 //!   on the way out, if this server is the one it is for. See [`Secrets`].
 //! - **An end to it.** Every step has a limit in time, and what a stranger sends
@@ -17,18 +18,21 @@ mod address;
 mod allowed;
 mod dial;
 mod http;
+mod mac;
 mod names;
 mod pipe;
 mod secrets;
+mod ssh;
 mod wire;
 
 pub use address::is_public;
 pub use allowed::Allowed;
 pub use dial::Names;
+pub use mac::mac_for;
 pub use names::{System, Through};
 pub use secrets::{How, Nothing, Place, Secrets};
 
-use nbk_driver::{Answer, Ask, Error, Result, Server, Wire};
+use nbk_driver::{Answer, Ask, Error, Result, Server, SignIn, Wire};
 use rustls::pki_types::CertificateDer;
 use std::sync::Arc;
 use std::time::Duration;
@@ -141,6 +145,18 @@ impl Reach {
         secrets: Arc<dyn Secrets>,
     ) -> Result<Box<dyn Wire>> {
         wire::open(self, to, allowed, secrets).await
+    }
+
+    /// Signs in over SSH at a server that somebody chose, by the same rules. Secrets
+    /// only go to it if it shows the key that it showed before. Also gives that key.
+    pub async fn connect_ssh(
+        &self,
+        to: &Server,
+        sign_in: &SignIn,
+        allowed: &Allowed,
+        secrets: Arc<dyn Secrets>,
+    ) -> Result<(Box<dyn Wire>, String)> {
+        ssh::open(self, to, sign_in, allowed, &*secrets).await
     }
 
     /// Asks something over HTTP, at an address that somebody chose. Follows where

@@ -4,7 +4,7 @@
 use nbk_core::{
     ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState, WayIn,
 };
-use nbk_driver::Value;
+use nbk_driver::{Fields, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +18,9 @@ pub(crate) struct Bag {
     /// Servers in private networks that drivers may connect to. Only at the top.
     #[serde(skip_serializing_if = "is_default")]
     pub servers: Vec<String>,
+    /// What people start with, until they choose for themselves. Only at the top.
+    #[serde(skip_serializing_if = "is_default")]
+    pub defaults: Fields,
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
@@ -56,12 +59,27 @@ pub(crate) struct Account {
     pub invited: Option<(String, Time)>,
     #[serde(default)]
     pub connections: Vec<Conn>,
-    /// How a person signs in to it. Never shown.
+    /// How a person signs in to it. Never shown. It is changed with
+    /// [`signs_in`](Self::signs_in).
     #[serde(default)]
     pub way_in: WayIn,
+    /// When that began to be somebody else, or nobody. What a person asked for before
+    /// this is over.
+    #[serde(default)]
+    pub came: Time,
     /// What doors remember about them. Never shown.
     #[serde(default)]
     pub secrets: BTreeMap<String, Value>,
+}
+
+impl Account {
+    /// How a person signs in from now on.
+    pub fn signs_in(&mut self, way: WayIn, now: Time) {
+        if way.id != self.way_in.id {
+            self.came = now;
+        }
+        self.way_in = way;
+    }
 }
 
 /// Something that acts as an avatar.
@@ -71,7 +89,8 @@ pub(crate) struct Conn {
     pub name: String,
     pub kind: ConnectionKind,
     pub limits: Limits,
-    /// The hash of its key.
+    /// The hash of its key, or the fingerprint of an SSH key: `SHA256:…`. A hash
+    /// never looks like that, so a fingerprint does not work as a key.
     pub key: String,
     pub made_by: NodeId,
     pub made: Time,

@@ -10,7 +10,7 @@
 .nb-nothing > svg { margin-bottom: 10px; color: var(--muted); }
 .nb-nothing p { color: var(--muted); }
 .nb-nothing .nb-nothing-title { font-size: 20px; line-height: 1.3; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
-.nb-nothing .nb-act { margin-top: 12px; }
+.nb-nothing > :is(.nb-act, .nb-act-row) { margin-top: 12px; }
 .nb-with-mark { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--text); white-space: nowrap; vertical-align: bottom; }
 
 .nb-strip { display: flex; align-items: baseline; gap: 9px; padding: 0 0 14px; color: var(--muted); }
@@ -22,6 +22,7 @@
 .nb-strip > .nb-act { margin: 0; color: var(--text); }
 
 .nb-strip[data-who] { align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--fill-1); font-size: 13px; line-height: 18px; color: var(--text); }
+.nb-strip[data-who]:has(+ .nb-split) { margin-bottom: 14px; }
 .nb-dialog-body > .nb-strip:not([data-who]), .nb-row-more > .nb-strip:not([data-who]) { padding: 0; }
 .nb-strip[data-who][data-tone='attention'] > p > em { font-style: normal; color: var(--attention); }
 
@@ -39,9 +40,9 @@
 .nb-loading[data-as='side'] i:last-child { width: 60%; }
 
 @media (max-width: 699px) {
-  .nb-notices { inset: auto 16px calc(78px + env(safe-area-inset-bottom)); justify-items: stretch; }
-  :root:has(.nb-shell[data-alone]) .nb-notices { bottom: calc(20px + env(safe-area-inset-bottom)); }
-  :root:has(.nb-shell[data-alone] :is(.nb-float, .nb-foot)) .nb-notices { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .nb-notices { inset: auto 16px calc(var(--during, 0px) + 78px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  :root:has(.nb-shell[data-alone]) .nb-notices { bottom: calc(var(--during, 0px) + 20px + env(safe-area-inset-bottom)); }
+  :root:has(.nb-shell[data-alone] :is(.nb-float, .nb-foot)) .nb-notices { bottom: calc(var(--during, 0px) + 86px + env(safe-area-inset-bottom)); }
   .nb-notice { max-width: none; }
   .nb-notice > span { flex: 1; }
   .nb-nothing { padding: 0 22px 60px; }

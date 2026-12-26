@@ -1,0 +1,23 @@
+/* A window onto something long. It scrolls by itself, so that what stands around it
+ * stays in sight while more comes. */
+.nb-printed { position: relative; min-width: 0; margin: 12px 0 20px; }
+.nb-section .nb-printed, .nb-printed:last-child { margin-bottom: 0; }
+.nb-section .nb-printed { margin-top: 0; }
+.nb-printed-in { max-height: min(68vh, 900px); overflow: auto; overscroll-behavior: contain; padding: 14px 16px; border-radius: 14px; background: var(--fill-1); font: 12.5px/1.6 var(--mono); tab-size: 8; }
+.nb-printed-in[data-live] { min-height: 76px; }
+.nb-printed-in > p { color: var(--muted); font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+.nb-printed-lines { white-space: pre-wrap; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 2000px; }
+.nb-printed-lines:last-child { content-visibility: visible; }
+.nb-printed-before { padding-bottom: 10px; font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; color: var(--muted); }
+.nb-printed-lines [data-strong] { font-weight: 650; }
+.nb-printed-lines [data-faint] { color: var(--muted); }
+/* Mixed with the color of the text, or yellow could not be read on white. */
+.nb-printed-lines [data-color='red'] { color: color-mix(in oklab, var(--tint-red) 72%, var(--text)); }
+.nb-printed-lines [data-color='green'] { color: color-mix(in oklab, var(--tint-green) 78%, var(--text)); }
+.nb-printed-lines [data-color='yellow'] { color: color-mix(in oklab, var(--tint-yellow) 55%, var(--text)); }
+.nb-printed-lines [data-color='blue'] { color: color-mix(in oklab, var(--tint-blue) 78%, var(--text)); }
+.nb-printed-lines [data-color='purple'] { color: color-mix(in oklab, var(--tint-purple) 80%, var(--text)); }
+.nb-printed-lines [data-color='teal'] { color: color-mix(in oklab, var(--tint-teal) 60%, var(--text)); }
+.nb-printed > .nb-act { position: absolute; right: 14px; bottom: 12px; background: var(--ground); box-shadow: 0 1px 8px rgb(0 0 0 / 18%); }
+@media (max-width: 699px) { .nb-printed-in { padding: 12px; font-size: 12px; max-height: 60vh; } }
+@media print { .nb-printed-in { max-height: none; overflow: visible; } }

@@ -1,7 +1,7 @@
 // Connecting an AI over MCP, or a key for a script, and later changing what a key
 // can reach.
 
-import { useLinks } from '@node-black/app';
+import { AddSshKey, useLinks } from '@node-black/app';
 import { type Connection, type Level, nodeOf, type Ref, refOf, useClient, useDo } from '@node-black/client';
 import { Act, ActRow, Copy, Dialog, Form, listed, say, Section, show, Strip, Text, type Values } from '@node-black/ui';
 import { KeyRound, Plug, Terminal, UserRoundPlus } from 'lucide-react';
@@ -116,6 +116,7 @@ export function Connect({ account: it, changing, onClose, onDone }: { account: A
           <ActRow>
             <Act do={{ label: 'A key for an AI', icon: KeyRound, does: () => setStep('ai') }} />
             <Act do={{ label: 'A key for a script', icon: Terminal, does: () => setStep('key') }} />
+            <Act do={{ label: 'Add an SSH key', icon: KeyRound, does: () => { onClose(); show((close) => <AddSshKey user={user.id} onClose={close} />); } }} />
           </ActRow>
         </Section>
       </Dialog>

@@ -292,25 +292,26 @@ pub(crate) fn who_has(conn: &Connection, blob: Hash) -> Result<Vec<String>> {
     let mut find = conn.prepare(sql)?;
     let nodes = find.query_map([blob], |r| r.get::<_, String>(0))?;
     let nodes = nodes.collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut up = conn.prepare("SELECT name, parent FROM nodes WHERE id = ?1")?;
-    let mut out = Vec::new();
-    for node in nodes {
-        let mut path: Vec<String> = Vec::new();
-        let mut at = Some(node.clone());
-        while let Some(id) = at.take() {
-            let found = up.query_row([&id], |r| Ok((r.get(0)?, r.get(1)?)));
-            if let Some((name, parent)) = found.optional()? {
-                path.push(name);
-                at = parent;
-            }
+    nodes.iter().map(|node| whereabouts(conn, node)).collect()
+}
+
+/// The names of a node and of everything above it, from the top down.
+pub(crate) fn whereabouts(conn: &Connection, node: &str) -> Result<String> {
+    let mut up = conn.prepare_cached("SELECT name, parent FROM nodes WHERE id = ?1")?;
+    let mut path: Vec<String> = Vec::new();
+    let mut at = Some(node.to_owned());
+    while let Some(id) = at.take() {
+        let found = up.query_row([&id], |r| Ok((r.get(0)?, r.get(1)?)));
+        if let Some((name, parent)) = found.optional()? {
+            path.push(name);
+            at = parent;
         }
-        path.reverse();
-        out.push(match path.is_empty() {
-            true => format!("something in {node}, which was deleted"),
-            false => path.join("/"),
-        });
     }
-    Ok(out)
+    path.reverse();
+    Ok(match path.is_empty() {
+        true => format!("something in {node}, which was deleted"),
+        false => path.join("/"),
+    })
 }
 
 pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
