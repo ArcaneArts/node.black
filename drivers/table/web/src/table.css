@@ -14,7 +14,8 @@
 .tb-filters button { min-width: 0; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 8px; }
 .tb-filters button:has(> svg) { flex: none; padding: 0 7px 0 2px; color: var(--muted); }
 .tb { position: relative; height: 100%; min-height: 0; }
-.tb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; outline: none; user-select: none; -webkit-user-select: none; }
+/* The names of the columns are in what scrolls, and must not bounce with it. */
+.tb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: none; outline: none; user-select: none; -webkit-user-select: none; }
 .tb-head { position: sticky; top: 0; z-index: 5; display: flex; background: var(--ground); color: var(--muted); font-size: 12px; }
 .tb-name, .tb-cell { position: relative; flex: none; display: flex; align-items: center; min-width: 0; height: 100%; padding: 0 10px; }
 .tb-name > button { flex: 1; min-width: 0; height: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -167,7 +168,7 @@
 .tb-day-list { display: grid; gap: 2px; }
 .tb-day-list > button { min-height: 38px; padding: 0 10px; border-radius: 9px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.tb-time { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; }
+.tb-time { position: absolute; inset: 0; overflow: auto; overscroll-behavior: none; }
 .tb-time-in { position: relative; }
 .tb-time-head { position: sticky; top: 0; z-index: 3; display: flex; height: 44px; background: var(--ground); }
 .tb-time-head > div { position: sticky; left: 0; z-index: 1; flex: none; width: var(--side); background: var(--ground); }

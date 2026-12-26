@@ -25,6 +25,7 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
+import { FRAME } from './check-frame.ts';
 import { USER } from './check-user.ts';
 import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
@@ -710,5 +711,6 @@ const ALL = [
   COLORS,
   SIDE,
   BROKEN,
+  FRAME,
 ];
 await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

@@ -223,6 +223,7 @@
 
 /* Find */
 .ed-editor .cm-panels { color: var(--text); background: var(--ground); border: 0; z-index: 30; }
+[data-scroll]:has(.ed-page .cm-panels-top) { overscroll-behavior-y: none; }
 .ed-page .cm-panels-top { position: sticky !important; top: var(--covered, 0px) !important; }
 .ed-find { display: grid; gap: 4px; padding: 6px 0 10px; font: 13px/1.4 system-ui, sans-serif; }
 .ed-source .ed-find { padding: 6px 10px 8px; }
