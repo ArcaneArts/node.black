@@ -252,7 +252,7 @@ async fn take(link: &Link, ask: Value) -> Stream {
     stream
 }
 
-fn hash_of(film: &[u8]) -> String {
+pub fn hash_of(film: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let hash = Sha256::digest(film);
     hash.iter().map(|b| format!("{b:02x}")).collect()
