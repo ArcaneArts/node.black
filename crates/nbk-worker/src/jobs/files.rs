@@ -134,7 +134,7 @@ pub(crate) fn put_new(
     base: &Path,
     rel: &Path,
     bytes: &[u8],
-    mode: u16,
+    mode: rustix::fs::RawMode,
     owner: Owner,
 ) -> io::Result<()> {
     use io::Write as _;
@@ -143,7 +143,7 @@ pub(crate) fn put_new(
     let (above, name) = (rel.parent().ok_or_else(nothing)?, rel.file_name());
     let at = enter(base, above, 0o755, owner)?;
     let how = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mode = Mode::from_raw_mode(mode.into());
+    let mode = Mode::from_raw_mode(mode);
     let mut file = File::from(openat(&at, name.ok_or_else(nothing)?, how, mode)?);
     file.write_all(bytes)?;
     give(&file, owner)

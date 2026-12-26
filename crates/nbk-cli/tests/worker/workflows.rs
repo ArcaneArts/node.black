@@ -326,14 +326,17 @@ fn containers(job: &str) -> String {
 /// heard that the job is over. The other makes an image that never gets ready.
 #[test]
 fn a_job_that_does_not_let_go_ends_all_the_same() {
-    let it = project_with(("NBK_WORKER_PATIENCE", "8"));
+    let it = project_with((
+        "NBK_WORKER_PATIENCE",
+        &std::env::var("NBK_TEST_PATIENCE").unwrap_or("8".into()),
+    ));
     if !Computer::has_containers(&it.house, &it.at) {
         eprintln!("There is no Docker here, so this was not tried.");
         return;
     }
-    let deaf = "on: push\njobs:\n  a:\n    runs-on: x\n    container: { image: 'alpine:3' }\n    steps:\n      \
+    let deaf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    container: { image: 'alpine:3' }\n    steps:\n      \
                 - run: |\n          (while true; do sleep 1; done) &\n          rm /usr/bin/wc; printf '#!/bin/sh\\nsleep 9999\\n' > /usr/bin/wc; chmod +x /usr/bin/wc\n          echo deaf now\n";
-    let slow = "on: push\njobs:\n  a:\n    runs-on: x\n    container: { image: 'alpine/git' }\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo deaf now\n      - uses: ./slow\n";
+    let slow = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    container: { image: 'alpine/git' }\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo deaf now\n      - uses: ./slow\n";
     let action = "runs: { using: docker, image: Dockerfile }\n";
     let file = "FROM alpine:3\nRUN sleep 9999\n";
     for (number, files) in [
