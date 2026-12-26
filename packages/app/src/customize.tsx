@@ -5,6 +5,7 @@ import { type Client, type Entry, type Input, nodeOf, useAskAll, useClient } fro
 import { type Action, Appearance, Dialog, type Further, type Lead, sameShade, say, type Shade, show } from '@node-black/ui';
 import { Ban, Palette, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { sayDone } from './did.ts';
 import { useKinds } from './setup.tsx';
 
 type Change = Omit<Input<'customize'>, 'ref'>;
@@ -19,11 +20,9 @@ const LARGEST = 256 * 1024;
  * own, and what a driver lists, such as a file in a repository, is not a node of ours. */
 export const hasLook = (node: Entry): boolean => node.level !== null && node.trashed === null && node.kind !== 'user' && !/[/#]/.test(node.ref.slice(5));
 
-/** Changes several nodes, and gives what takes all of that back. */
-function change(client: Client, nodes: readonly Entry[], to: Change): string[] {
-  return nodes.map((one) => client.do('customize', { ref: one.ref, ...to }).request);
-}
-/** In one step. Taken back one by one, each would be in the way of the one before. */
+const change = (client: Client, nodes: readonly Entry[], to: Change) => nodes.map((one) => client.do('customize', { ref: one.ref, ...to }));
+/** In one step. If somebody changed the same thing several times, each would be in the way
+ * of the one before. */
 const undo = (client: Client, requests: readonly string[]) => () => { client.do('undo', { changes: [], requests: [...requests] }); };
 
 const about = (nodes: readonly Entry[]): string => (nodes.length === 1 ? (nodes[0]?.name ?? '') : `${nodes.length} things`);
@@ -34,8 +33,7 @@ export function moreLooks(client: Client, nodes: readonly Entry[], leadOf: LeadO
   const [first, ...others] = nodes.map((one) => one.look?.color ?? null);
   const same = others.every((one) => sameShade(one, first));
   const pick = (shade: Shade | null) => {
-    const done = change(client, nodes, inColor(shade));
-    say(shade ? `${about(nodes)} ${nodes.length === 1 ? 'has' : 'have'} another color` : `${about(nodes)} ${nodes.length === 1 ? 'has' : 'have'} no color`, undo(client, done));
+    sayDone(`${about(nodes)} ${nodes.length === 1 ? 'has' : 'have'} ${shade ? 'another' : 'no'} color`, change(client, nodes, inColor(shade)));
   };
   return {
     shades: { value: same ? first : undefined, onPick: pick },
@@ -73,7 +71,7 @@ function Customize({ nodes, leadOf, onClose }: { nodes: readonly Entry[]; leadOf
   const done = useRef<string[]>([]);
   const turn = useRef(0);
   if (!node) return null;
-  const to = (what: Change) => { done.current.push(...change(client, nodes, what)); };
+  const to = (what: Change) => { done.current.push(...change(client, nodes, what).map((one) => one.request)); };
   const close = () => {
     onClose();
     if (done.current.length > 0) say(`${about(nodes)} ${nodes.length === 1 ? 'looks' : 'look'} different now`, undo(client, done.current));
