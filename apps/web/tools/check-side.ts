@@ -240,6 +240,8 @@ export const SIDE: Check[] = [
       same(await where(page), '/apps/mail/sent?open=node:sams-mail', 'sent mail of the other one');
       await page.goBack();
       await page.waitForURL(/open=node%3Asupport/);
+      // The address is there before the page is.
+      for (let i = 0; i < 60 && (await marked(page))[1] !== 'support: page'; i++) await page.waitForTimeout(50);
       same((await marked(page)).slice(0, 2), ['Mail: true', 'support: page'], 'Back leads to the one before');
       await app(page, 'Chat').click();
       for (let i = 0; i < 60 && (await page.locator('.nb-fold .nb-place').count()) > 0; i++) await page.waitForTimeout(50);
