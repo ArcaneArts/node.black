@@ -1,7 +1,7 @@
 // How a node looks to everybody who sees it: a color, and an emoji or a picture. From
 // the menu of any node, or of several at once.
 
-import { type Client, type Entry, type Input, type Kind, nodeOf, useAskAll, useClient } from '@node-black/client';
+import { type Client, type Entry, type Input, nodeOf, useAskAll, useClient } from '@node-black/client';
 import { type Action, Appearance, Dialog, type Further, type Lead, sameShade, say, type Shade, show } from '@node-black/ui';
 import { Ban, Palette, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -16,9 +16,8 @@ const SIDE = 256;
 const LARGEST = 256 * 1024;
 
 /** Whether there is a place where this could be kept. An avatar has a picture of its
- * own, and what a driver lists or another server has is not a node of ours. */
-export const hasLook = (node: Entry, kind: (id: string) => Kind | undefined): boolean =>
-  node.level !== null && node.trashed === null && node.kind !== 'user' && !/[/#]/.test(node.ref.slice(5)) && (node.away === null || kind(node.kind)?.elsewhere === true);
+ * own, and what a driver lists, such as a file in a repository, is not a node of ours. */
+export const hasLook = (node: Entry): boolean => node.level !== null && node.trashed === null && node.kind !== 'user' && !/[/#]/.test(node.ref.slice(5));
 
 /** Changes several nodes, and gives what takes all of that back. */
 function change(client: Client, nodes: readonly Entry[], to: Change): string[] {
@@ -50,14 +49,14 @@ export function moreLooks(client: Client, nodes: readonly Entry[], leadOf: LeadO
 /** The same for several that are chosen together. What cannot be changed is left out. */
 export function useCustomizeMany(): Action<readonly Entry[]> {
   const client = useClient();
-  const { leadOf, kind } = useKinds();
+  const { leadOf } = useKinds();
   return useMemo(() => {
-    const fit = (all: readonly Entry[]) => all.filter((one) => hasLook(one, kind) && one.level !== 'read');
+    const fit = (all: readonly Entry[]) => all.filter((one) => hasLook(one) && one.level !== 'read');
     return {
       id: 'nodes.customize', label: 'Customize', icon: Palette, fits: (all) => fit(all).length > 0,
       more: (all) => moreLooks(client, fit(all), leadOf), does: (all) => customize(client, fit(all), leadOf),
     };
-  }, [client, leadOf, kind]);
+  }, [client, leadOf]);
 }
 
 /** Opens everything there is to choose. */

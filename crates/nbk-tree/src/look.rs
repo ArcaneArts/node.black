@@ -98,10 +98,6 @@ impl Inner {
             let why = "an avatar has a picture of its own. Change it with set_avatar";
             return Err(Error::refused(why));
         }
-        if place.is_away().is_some() {
-            let why = "it is on another server, which has no place for this";
-            return Err(Error::refused(why));
-        }
         let mut look = place.look.clone();
         if let Some(color) = ask.color {
             look.color = Some(color).filter(|color| color.saturation > 0);

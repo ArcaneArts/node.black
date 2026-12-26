@@ -503,6 +503,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A370 | A calendar has one color, for everybody. The setting of its own is gone, and so is a color only for oneself. Choosing one in Apple's Calendar changes it for everybody, if one has Write, and is refused otherwise. A calendar without one gets a color by itself in the app, as before. |
 | A371 | An avatar cannot be customized. Its picture is the one everybody sees beside its name. |
 | A372 | What is inside a folder on another server cannot be customized. The connected folder itself can. |
+| A373 | What is inside a folder on another server can be customized like anything else (S69). It is kept here, and the other server does not hear of it. |
 
 ## Open questions
 
