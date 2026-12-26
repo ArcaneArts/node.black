@@ -563,14 +563,14 @@ impl Keeper {
 
     fn wait(&self, clock: &Clock) -> Option<Duration> {
         let pace = self.inner.pace;
-        let save = clock.first.map(|first| {
-            let due = (clock.last + pace.quiet).min(first + pace.most);
-            clock
-                .not_before
-                .map_or(due, |not_before| due.max(not_before))
-        });
+        let save = clock
+            .first
+            .map(|first| (clock.last + pace.quiet).min(first + pace.most));
+        // A text that could not be saved is not closed either. So both wait, or this
+        // would go round and round until the disk is back.
         let close = clock.empty.map(|empty| empty + pace.linger);
         let due = save.into_iter().chain(close).min()?;
+        let due = clock.not_before.map_or(due, |before| due.max(before));
         Some(due.saturating_duration_since(Instant::now()))
     }
 
@@ -866,4 +866,53 @@ fn new_session() -> String {
         .unwrap_or_default();
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!("{:x}-{:x}-{next:x}", since.as_nanos(), std::process::id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Away;
+
+    impl Files for Away {
+        fn read(&self, _: &str) -> Result<File, Trouble> {
+            Err(Trouble::Other("the disk is away".into()))
+        }
+        fn write(&self, _: &str, _: &Save) -> Result<i64, Trouble> {
+            Err(Trouble::Other("the disk is away".into()))
+        }
+    }
+
+    /// Everybody left long ago, and what they wrote could not be saved. The next
+    /// try is in a while, and until then there is nothing to do.
+    #[test]
+    fn a_text_that_cannot_be_saved_waits_for_the_next_try() {
+        let folder = tempfile::tempdir().unwrap();
+        let live = Live::open(folder.path(), Arc::new(Away), Pace::default()).unwrap();
+        let keeper = Keeper {
+            inner: live.0.clone(),
+            node: "page".into(),
+            receive: mpsc::channel().1,
+            notes: VecDeque::new(),
+            sends: BTreeMap::new(),
+        };
+        let now = Instant::now();
+        let mut clock = Clock {
+            unsure: None,
+            newer: false,
+            first: Some(now),
+            last: now,
+            not_before: Some(now + Duration::from_secs(3600)),
+            empty: Some(now),
+        };
+        let long = |clock: &Clock| keeper.wait(clock).unwrap() > Duration::from_secs(3000);
+        // As if the time to close it was over by now.
+        clock.empty = now.checked_sub(Duration::from_secs(60)).or(clock.empty);
+        assert!(long(&clock), "it goes round and round");
+        clock.first = None;
+        assert!(long(&clock), "it goes round and round");
+        // Once it is saved, it is closed at once.
+        clock.not_before = None;
+        assert_eq!(keeper.wait(&clock), Some(Duration::ZERO));
+    }
 }

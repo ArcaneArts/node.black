@@ -21,6 +21,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
+- What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
+- Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.
+- While the server runs, `sqlite3` cannot open its databases. A backup can be restored to look into one.
+- When the disk of a server comes back, only `nbk serve` on macOS and Linux starts itself again in its place. `nbk demo` ends and says so. On Windows a lost disk was never tried.
+- A disk that breaks slowly, so that some of it can still be written, is not taken for one that is gone. Each error is told by itself then.
 
 ## Computers
 
@@ -499,6 +504,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Somebody who brings in the first files of a Takeout, and the rest on another day, gets the first ones twice.
 - A letter of Gmail counts as read if its word for "Unread" is in a language we do not know it in. We know it in English, German and French. The word stays as a label.
 - Filters and other settings of Gmail in a Takeout are left out, and it says so.
+- A mailbox that is not from a Takeout goes into an inbox only with the action `bring_in`, by API, `nbk` or MCP. No screen offers it.
+- On a Mac, every letter waits until the drive has emptied its cache, twice. 3,000 letters took 23 seconds, so 200,000 take about 25 minutes. It goes on at the server meanwhile.
 - Of a Takeout as `.tgz`, nothing is read. The steps say to choose `.zip`.
 - Google Chat writes its dates in English. A message with another kind of date gets that of the one before it, and they are counted.
 - Google Chat gives the addresses of whoever reacted, and no names. So a reaction only has a number.

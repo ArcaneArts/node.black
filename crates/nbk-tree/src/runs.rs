@@ -1000,6 +1000,11 @@ impl Tree {
             }
         });
         for second in 1_u64.. {
+            // Nothing works without it, and it would all be tried every second.
+            if self.wait_for_the_disk().await {
+                tokio::time::sleep(Duration::from_millis(1000)).await;
+                continue;
+            }
             let jobs = self.wait(|tree, _| tree.due_now()).await;
             for job in jobs.unwrap_or_default() {
                 let tree = self.0.clone();

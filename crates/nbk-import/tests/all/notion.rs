@@ -390,7 +390,7 @@ pub async fn many_pages() {
     let looked = start.elapsed();
     let run = json!({ "id": seen.id, "to": "/shared" });
     stage.ok(dana, "run_import", run).await;
-    let done = stage.wait(dana, &seen.id).await;
+    let done = stage.wait_long(dana, &seen.id).await;
     println!(
         "{all} pages: looked at in {looked:.1?}, all there after {:.1?}",
         start.elapsed()

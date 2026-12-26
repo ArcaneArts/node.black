@@ -115,6 +115,9 @@ impl Names {
             }
             Err(e) => {
                 // What was there before is still better than nothing.
+                if self.tree.is_the_disk_gone() {
+                    return false; // Said already, and it takes as long as it takes.
+                }
                 eprintln!("nbk: the domains could not be read: {e}");
                 true
             }

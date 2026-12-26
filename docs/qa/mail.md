@@ -98,6 +98,10 @@ Two servers that write to each other, with one that is gone for a while, somebod
 
 Somebody who pretends, at the door: `cargo test -p nbk-mail --lib door::`. A letter in the name of one of our own domains without proof, a sender that only a trailing dot or a space tells apart from a trusted one, and a copy of a letter sent ahead of the real one are each tried, and go to spam or are kept apart (`drivers/mail/src/door/check.rs`, `drivers/mail/src/arrive.rs`).
 
+## What came from Google
+
+The steps are [with the others about bringing things in](import.md#google), `IMP-70` to `IMP-81`: the mail of a Takeout as an inbox without an address.
+
 ## What does not work yet
 
 - A Microsoft account cannot be connected, because it needs more than a password.

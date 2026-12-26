@@ -400,6 +400,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A255 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
 | A256 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
 | A257 | What was deleted for good in a connected folder while its server was away goes without the files that were written there afterwards. |
+| A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
+| A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
+| A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
 
 ## Open questions
 
