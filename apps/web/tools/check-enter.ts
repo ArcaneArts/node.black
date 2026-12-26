@@ -49,8 +49,9 @@ const said = all.map((one) => `${one.wait}:${one.text.slice(0, 12)}`).join('|');
   // What comes a moment later goes on where the rest is by then.
   must(waits.every((one, i) => one - (waits[i - 1] ?? 0) <= 17), `a gap in ${said}`);
   must(Math.max(...waits) <= 190, `the last one waits ${Math.max(...waits)} ms`);
-  const tops = all.map((one) => Math.round(one.top / 10));
-  same(tops, tops.toSorted((a, b) => a - b), 'from the top');
+  // Things on one line may be a few pixels apart.
+  const tops = all.map((one) => Math.round(one.top));
+  must(tops.every((one, i) => one - (tops[i - 1] ?? one) > -9), `not from the top: ${tops.join()}`);
   must(all.every((one) => !/nb-(side|tabbar|bar|foot)\b/.test(one.in)), `it moved what stands still: ${all.map((one) => one.in).join()}`);
 };
 const both = (name: string, at: string, run: (page: Page, isPhone: boolean) => Promise<void>): Check[] =>
