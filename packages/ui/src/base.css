@@ -61,6 +61,8 @@ svg { flex: none; display: block; }
 
 .nb-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nb-glass { background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: var(--rim), 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); }
+/* Whoever turned see-through things off on their device gets none. */
+@media (prefers-reduced-transparency: reduce) { .nb-glass { background: var(--panel); backdrop-filter: none; } }
 
 /* A bar that content scrolls under. The blur gets weaker toward the edge. It is
  * counted from that edge, because on a phone the bar also has the clock in it. */
