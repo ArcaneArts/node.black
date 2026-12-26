@@ -452,12 +452,16 @@ pub(crate) fn skip_all(tx: &Tx<'_>, here: &Here, gone: &NodeId) -> Result<()> {
 }
 
 /// Takes back a move, or something else that changed where a node is. Where it was
-/// before can be inside something that we moved into it, and something else can have its
-/// name there by now.
+/// before can be inside something that we moved into it. It can be in something that we
+/// threw away after that, and then it stays, because nobody wanted this to go. And
+/// something else can have its name there by now.
 fn take_back(tx: &Tx<'_>, here: &Here, seq: i64, node: &NodeId) -> Result<()> {
     waiting::remove(tx, seq)?;
     nodes::refresh(tx, node)?;
     crate::hear::break_circle(tx, here, node)?;
+    if find(tx, node)?.is_some() && !is_live(tx, node)? {
+        spare(tx, here, node, false)?;
+    }
     has_its_name(tx, here, node)
 }
 

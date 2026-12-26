@@ -527,6 +527,45 @@ fn what_is_back_where_it_was_made_does_not_share_its_name() {
     assert_eq!(read.unwrap(), "Dana's");
 }
 
+/// Something was moved out of a folder, and then the folder was thrown away. Where it
+/// went is closed to us by now, so it is back in there, and does not go with the rest.
+#[test]
+fn what_was_moved_out_first_does_not_go_with_the_folder() {
+    let mut desk = Desk::new();
+    let closed = desk.folder(MAC, &id(TOP), "closed");
+    let outer = desk.folder(MAC, &id(TOP), "outer");
+    let inner = desk.folder(MAC, &outer, "inner");
+    desk.file(MAC, &inner, "plan.md", "Sam's");
+    desk.file(MAC, &outer, "old.md", "nobody needs this");
+    desk.settle();
+    desk.names(DANA, &outer);
+    desk.names(DANA, &inner);
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.file(DANA, &closed, "notes.md", "Dana's notes");
+    let out = op::Move {
+        r#ref: inner.clone().into(),
+        to: Some(closed.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, out).unwrap();
+    let trash = op::Trash {
+        r#ref: outer.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.world().limit(&closed, true);
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &outer), ["inner"]);
+        let plan = desk.text(who, "/outer/inner/plan.md");
+        assert_eq!(plan.unwrap(), "Sam's");
+    }
+}
+
 /// Two folders changed places, and one of them was thrown away. We hear of that one
 /// first, and until we hear of the other, each of them is in the other.
 #[test]
