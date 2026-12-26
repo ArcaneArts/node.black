@@ -141,6 +141,8 @@ pub struct Job {
     pub steps: Vec<Step>,
     /// The workflow it is, in place of steps.
     pub calls: Option<Calls>,
+    /// All of it as it stands there, for finding what it [asks](asks) for.
+    pub raw: Value,
 }
 
 /// A job that is another workflow.
@@ -814,6 +816,7 @@ impl Reader {
             concurrency: self.concurrency(node.get("concurrency")),
             steps: self.steps(node.get("steps")),
             calls: None,
+            raw: node.value(),
         };
         if job.container.as_ref().is_some_and(|it| it.image.is_empty()) {
             job.container = None;

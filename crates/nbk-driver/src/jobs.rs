@@ -80,8 +80,8 @@ pub struct JobAsk {
     /// The runner that hears how it went. In place of its memo it gets a
     /// [`JobOver`], and nobody else can give it one. It is one that runs when
     /// [`Asked`](crate::When::Asked). It may hear the same twice. It runs as whoever the
-    /// job ran for, so it can start the next one. If they cannot open the node any more,
-    /// or if the node acts for somebody, it runs as nobody.
+    /// job ran for, so it can start the next one. If they have no Write any more, or if
+    /// the node acts for somebody, it runs as nobody.
     pub over: Option<String>,
     /// Whom it runs for if there was no caller. The core fills this in, whatever a
     /// driver says.

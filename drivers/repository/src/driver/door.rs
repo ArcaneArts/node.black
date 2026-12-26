@@ -50,7 +50,14 @@ fn wants(ask: &Ask) -> Option<Wants> {
     }
 }
 
+/// The mark on what a job of a workflow sends, with the key of its run. Whoever else
+/// writes it here only keeps their own push from starting anything.
+const BY_JOB: &str = "x-nbk-job";
+
 pub fn answers(ask: &Ask) -> Option<Level> {
+    if ask.path.starts_with(super::runs::github::PATH) {
+        return Some(Level::Read);
+    }
     let (Wants::Greeting(service) | Wants::Answer(service) | Wants::Talk(service)) = wants(ask)?;
     Some(match service {
         // It is theirs, so nobody has to let them.
@@ -75,7 +82,8 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
         let mine = unfinished::repository(cx, true).await?;
         mine.ok_or_else(|| Error::not_found(&ask.path))?
     } else {
-        open(cx).await?
+        let repo = open(cx).await?;
+        if ask.header(BY_JOB).is_some() { repo.by_job() } else { repo }
     };
     let reply = |kind: String, body| Answer {
         status: 200,

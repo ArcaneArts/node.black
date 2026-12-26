@@ -3646,6 +3646,7 @@ dependencies = [
  "nbk-tree",
  "nbk-tree-test",
  "nbk-users",
+ "nbk-workflow",
  "rustix",
  "serde",
  "serde_json",

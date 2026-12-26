@@ -374,8 +374,9 @@ pub async fn tidy(cx: &Cx, memo: Value) -> Result<Outcome> {
         }
     })
     .await?;
-    Ok(Outcome {
+    let out = Outcome {
         memo: if full { cx.now } else { last }.into(),
         ..Outcome::default()
-    })
+    };
+    super::runs::tidy(cx, out).await
 }

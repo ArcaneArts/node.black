@@ -140,11 +140,12 @@ impl Tree {
             if known.kind.runners.iter().all(|def| def.id != runner) {
                 return Err(Error::unsupported(format!("runner {runner}")));
             }
-            // A node that acts for somebody has its own way to do so. Whoever is gone
-            // cannot do anything here, and the driver still has to hear of it.
+            // A node that acts for somebody has its own way to do so. Whoever cannot
+            // write any more cannot go on with anything here, and the driver still has
+            // to hear of it.
             let itself = crate::errands::acts_as(who.through.as_deref()).is_some();
             let there = match tree.myself(&who.user, who.through.as_deref()) {
-                Ok(me) => me.sees(&tree.place(&node)?.0),
+                Ok(me) => me.level(&tree.place(&node)?.0) >= Some(Level::Write),
                 Err(Error::SignedOut | Error::CutOff) => false,
                 Err(e) => return Err(e),
             };

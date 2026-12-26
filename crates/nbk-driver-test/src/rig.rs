@@ -460,9 +460,11 @@ impl Rig {
         self.run_with(Caller::nobody(), runner).await
     }
 
-    /// The same as somebody, such as how a job went that ran for them.
+    /// The same as somebody, such as how a job went that ran for them. As nobody if they
+    /// have no Write.
     pub async fn tell_as(&self, user: &str, runner: &str, it: Value) -> Result<()> {
         let level = hold(&self.host.people).get(user).copied();
+        let level = level.filter(|level| *level >= Level::Write);
         let caller = level.map_or_else(Caller::nobody, |level| self.cx(user, level).caller);
         self.run_told(caller, runner, Some(it)).await
     }

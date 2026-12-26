@@ -68,6 +68,9 @@ pub struct Move {
     pub time: i64,
     /// The reason that was given.
     pub why: String,
+    /// Whether a job of a workflow did it for them, see
+    /// [`by_job`](Repo::by_job).
+    pub by_job: bool,
 }
 
 /// A branch.
@@ -405,7 +408,9 @@ impl Repo {
             moves.push(Move {
                 old,
                 new,
-                by: (person.name == run::US && person.email != run::NOBODY).then_some(person.email),
+                by_job: person.name == run::JOB,
+                by: ([run::US, run::JOB].contains(&&*person.name) && person.email != run::NOBODY)
+                    .then_some(person.email),
                 time: person.time,
                 why: why.to_str_lossy().into_owned(),
             });
