@@ -891,12 +891,25 @@ impl Inner {
         if !is_here || hold(&self.away.carrying).contains(id) {
             return Ok(false);
         }
+        self.has_place(it, id, &entry, known, thing)?;
+        Ok(true)
+    }
+
+    /// Moves a node to where something is over there, and writes that down.
+    fn has_place(
+        &self,
+        it: &Looking<'_>,
+        id: &NodeId,
+        entry: &Stored,
+        known: &Known,
+        thing: &There,
+    ) -> Result<()> {
         let name = self.free_shown(it.folder, &thing.name, Some(id), &HashSet::new())?;
         let to = To::Place {
             parent: it.folder.to_string(),
             name: name.clone(),
         };
-        self.edit_there(&entry, to, vec![])?;
+        self.edit_there(entry, to, vec![])?;
         let known = Known {
             folder: it.folder.clone(),
             name: thing.name.clone(),
@@ -904,8 +917,7 @@ impl Inner {
             at: (self.clock)(),
             ..known.clone()
         };
-        self.write_known(vec![(id.clone(), Some(known))])?;
-        Ok(true)
+        self.write_known(vec![(id.clone(), Some(known))])
     }
 
     /// A name that nobody has in a folder of the tree, nor among `more`.
@@ -1034,6 +1046,18 @@ impl Inner {
             ));
         }
         let along = self.along();
+        // As long as this is held, nobody limits anything.
+        if known
+            .iter()
+            .any(|(_, it)| it.as_ref().is_some_and(Known::is_folder))
+            && self.has_new_limits(it)?
+        {
+            let what = it.root.name.clone();
+            return Err(Error::Conflict {
+                what,
+                current: None,
+            });
+        }
         let made = self.storage.create_all(creates);
         drop(along);
         match made {
@@ -1240,13 +1264,53 @@ impl Inner {
                     continue;
                 }
             }
-            let (_, entry) = self.place(id)?;
+            self.closed_one_goes(it, id, thing)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Gives a limited folder the place that it has now over there. If that cannot be
+    /// done at this moment, it stays where it is and the next look tries again. Until
+    /// then nobody sees it in its new place, which is better than everybody.
+    fn closed_one_goes(&self, it: &Looking<'_>, id: &NodeId, thing: &There) -> Result<()> {
+        // Another look may find out at the same time that it is not where it was. It
+        // goes to the trash first, and only after that nobody knows its place any more.
+        // So whoever finds neither the one nor the other only has to look again.
+        for _ in 0..TRIES {
+            let (place, entry) = match self.place(id) {
+                // Somebody deleted it for good a moment ago.
+                Err(Error::NotFound { .. }) => return Ok(()),
+                found => found?,
+            };
             if entry.trashed.is_some() {
-                self.wake(it, id, &entry, thing, None)?;
-                return Ok(true);
+                return self.wake(it, id, &entry, thing, None);
             }
-            if let Some(known) = self.known_there(id)? {
-                return self.has_moved(it, id, &known, thing);
+            let Some(known) = self.known_there(id)? else {
+                continue;
+            };
+            if self.has_moved(it, id, &known, thing)? {
+                return Ok(());
+            }
+            // The folder around it is gone, and it went to the trash with that.
+            if place.in_trash().is_some() && known.is_in_place(&entry) {
+                return self.has_place(it, id, &entry, &known, thing);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a folder in here was limited since this look began. Then something new
+    /// may be that one, and nobody has compared the two.
+    fn has_new_limits(&self, it: &Looking<'_>) -> Result<bool> {
+        for limited in self.storage.all_limited().map_err(|e| self.wrong(e))? {
+            let id = stored::id(&limited)?;
+            if it.closed.iter().any(|(known, _)| *known == id) {
+                continue;
+            }
+            let place = self.place(&id)?.0;
+            if place.holds_nodes && place.is_away().is_some_and(|root| root.id == it.root.id) {
+                return Ok(true);
             }
         }
         Ok(false)
