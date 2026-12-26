@@ -57,7 +57,7 @@ export function MakeLink({ node, onClose }: { node: Entry; onClose: () => void }
         does="Make the link" onCancel={onClose}
         fields={[
           { id: 'name', name: 'What it is for', holds: 'text', help: 'Only you and other Admins read this' },
-          { id: 'until', name: 'Ends', holds: 'time' },
+          { id: 'until', name: 'Ends', holds: 'time', example: 'Never' },
         ]}
         onSave={async ({ name, until }) => {
           if (!online) return { name: 'There is no connection' };

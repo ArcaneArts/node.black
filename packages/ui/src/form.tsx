@@ -237,9 +237,9 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
   }
   switch (holds) {
     case 'time':
-      return <PickTime label={name} value={typeof value === 'number' ? value : null} clock clears={!field.required} onPick={onSet} />;
+      return <PickTime label={name} empty={example} value={typeof value === 'number' ? value : null} clock clears={!field.required} onPick={onSet} />;
     case 'date':
-      return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
+      return <PickTime label={name} empty={example} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
       // Such as a key in a file. A line would lose its line breaks.
       if (field.long) return <span className="nb-long" data-secret><textarea id={id} rows={3} autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>;

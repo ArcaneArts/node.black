@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import './browse.css';
-import { type Acts, More, pressIn, readyAll } from './acts.tsx';
+import { type Acts, isOffered, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { byFinger } from './finger.ts';
 import { showLine, useLines, useWidthOf } from './lines.ts';
@@ -261,7 +261,11 @@ export function Browse<T>(props: BrowseProps<T>) {
       setMarked(new Set());
     } else if (e.key.length === 1 && e.key !== '/' && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const now = performance.now();
-      typed.current = { text: (now - typed.current.at < 800 ? typed.current.text : '') + e.key.toLowerCase(), at: now };
+      const before = now - typed.current.at < 800 ? typed.current.text : '';
+      // A letter that does something on this screen does that, wherever the focus
+      // is. In the middle of a name it is a letter.
+      if (before === '' && isOffered(e)) return;
+      typed.current = { text: before + e.key.toLowerCase(), at: now };
       const hit = lines.findIndex((all) => 'thing' in all && all.thing.name.toLowerCase().startsWith(typed.current.text));
       if (hit >= 0) goTo(hit);
     } else return;

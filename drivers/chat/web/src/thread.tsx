@@ -43,6 +43,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const handle = useRef<ThreadHandle>(null);
   const bar = useRef<ComposeHandle>(null);
   const [editing, setEditing] = useState<Said | null>(null);
+  doing.useBackInBar(bar, editing);
   const paths = useMemo(() => pathLinks(client, (words, by) => bar.current?.swap(words, by)), [client]);
   const [follows, setFollows] = useState<boolean | null>(null);
 

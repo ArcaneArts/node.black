@@ -43,7 +43,7 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
             e.preventDefault();
             const box = e.currentTarget as HTMLElement;
             // On a phone the keyboard would cover what was just opened.
-            const first = matchMedia('(hover: hover)').matches ? box.querySelector<HTMLElement>('[data-first] input, [data-first] textarea, [data-first] button, input[data-first], textarea[data-first]') : null;
+            const first = matchMedia('(hover: hover)').matches ? box.querySelector<HTMLElement>('[data-first] input, [data-first] textarea, [data-first] button, input[data-first], textarea[data-first], .nb-compose textarea, .nb-compose [contenteditable=true]') : null;
             (first ?? box).focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(e) => {

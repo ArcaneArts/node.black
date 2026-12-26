@@ -146,6 +146,17 @@ export function useTyping(ref: string, thread?: string): { typing: readonly stri
   };
 }
 
+/** The bar becomes another one when somebody begins to change a message, and again
+ * when they are done. The cursor goes along. */
+export function useBackInBar(bar: { readonly current: { focus: () => void } | null }, editing: Said | null): void {
+  const was = useRef(editing);
+  useEffect(() => {
+    if (was.current === editing) return;
+    was.current = editing;
+    bar.current?.focus();
+  }, [bar, editing]);
+}
+
 const drafts = new Map<string, string>();
 /** What somebody has not sent yet. It is on every device of theirs, and right
  * away when they come back on this one. Null while it is not known. */
