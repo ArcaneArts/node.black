@@ -11,7 +11,7 @@ mode   before               everything from the server, with --no-direct
 
 Needs room for the film six times on this disk, or once on one that shares copies, as on a Mac.
 """
-import base64, hashlib, hmac, json, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, urllib.request
+import base64, concurrent.futures, hashlib, hmac, json, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, urllib.request
 nbk, what, rate, delay, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 here = os.path.dirname(os.path.abspath(__file__))
 place = tempfile.mkdtemp(prefix="nbk-direct-", dir=os.environ.get("NBK_MEASURE", here))
@@ -87,16 +87,16 @@ try:
     else:
         count, kb = size
         # The first one keeps more in step than the others, and has everything already.
-        first = f"{place}/one"; os.makedirs(first)
-        for n in range(count):
-            d = f"{first}/before/many/{n // 500}"; os.makedirs(d, exist_ok=True)
-            with open(f"{d}/{n}.bin", "wb") as f: f.write(os.urandom(kb * 1024))
-        computer(0, real, "/Work")
-        def on_server():
-            try: got = post(at, "/v1/get", {"ref": "/Work"}, came["key"])
-            except urllib.error.HTTPError: return False
-            return said("one", "in step") and open(f"{place}/one.log").read().rstrip().endswith("in step") and got["total"] is not None
-        time.sleep(3); wait(on_server); time.sleep(1); wait(on_server)
+        def folder(above, name): return post(at, "/v1/create", {"in": above, "name": name, "kind": "folder"}, came["key"])["entry"]["ref"]
+        many = folder(folder("/Work", "before"), "many")
+        parts = [folder(many, str(n)) for n in range((count + 499) // 500)]
+        def make(n): post(at, "/v1/create", {"in": parts[n // 500], "name": f"{n}.txt", "text": base64.b64encode(os.urandom(kb * 768)).decode()}, came["key"])
+        with concurrent.futures.ThreadPoolExecutor(8) as some: list(some.map(make, range(count)))
+        def count_in(folder): return sum(len(fs) for d, _, fs in os.walk(folder) if ".node.black" not in d)
+        first = computer(0, real, "/Work")
+        def there():
+            time.sleep(0.5); return count_in(first) >= count
+        wait(there, 1800)
         post(at, "/v1/create", {"in": "/Work", "name": "after", "kind": "folder"}, came["key"])
         folders = [computer(i, slow, "/Work/after") for i in (1, 2)]
         wait(lambda: all(said(n, "in step") for n in ("two", "three")))
@@ -104,7 +104,6 @@ try:
         before = carried(); began = time.monotonic()
         post(at, "/v1/move", {"ref": "/Work/before/many", "to": "/Work/after"}, came["key"])
         ends = {}
-        def count_in(folder): return sum(len(fs) for d, _, fs in os.walk(folder) if ".node.black" not in d)
         def look():
             for name in ("two", "three"):
                 if name not in ends and count_in(f"{place}/{name}") >= count: ends[name] = time.monotonic()
