@@ -14,6 +14,7 @@ import type { DriverWeb } from './driver.ts';
 import { type Leads, readOther } from './elsewhere.ts';
 import { FindBar } from './find/bar.tsx';
 import { TALK } from './find/lines.ts';
+import { useAppsBeside } from './apps-side.tsx';
 import { usePlacesBeside } from './places-side.tsx';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
@@ -164,10 +165,13 @@ function Window({ titlebar, onWaiting }: Around) {
   useEffect(() => () => onWaiting?.(0), [onWaiting]);
   const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: waiting ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
-  const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
+  // A phone has no sidebar.
+  const isWide = useWidth() !== 'phone';
+  const opened = useAppsBeside(isWide);
+  const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id), ...opened.of(one) }));
   const kept = useKept();
-  // An app for one job is about that, and a phone has no sidebar.
-  const beside = usePlacesBeside(useWidth() !== 'phone' && only === undefined);
+  // An app for one job is about that.
+  const beside = usePlacesBeside(isWide && only === undefined);
   const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
     { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
     { name: 'Apps', places: appPlaces },
@@ -175,7 +179,7 @@ function Window({ titlebar, onWaiting }: Around) {
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const at = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
 
   const home = useHome();
   const its = apps.find((one) => one.id === only);

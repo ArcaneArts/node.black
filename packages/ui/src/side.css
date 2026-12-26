@@ -1,0 +1,19 @@
+/* A place that opens up below itself. The room grows and what is in it shows up,
+ * both at once and with a long, soft end. */
+.nb-opens { min-width: 0; }
+.nb-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 360ms var(--ease), opacity 360ms var(--ease); }
+.nb-fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.nb-fold > div { display: grid; align-content: start; gap: 1px; min-width: 0; min-height: 0; overflow: hidden; }
+.nb-fold > div::before { content: ''; height: 0; }
+.nb-opens > .nb-fold .nb-place { height: 30px; padding-left: 27px; font-size: 13px; }
+.nb-opens > .nb-fold .nb-place-row > .nb-act { top: 2px; }
+.nb-opens .nb-place { transition: background 200ms var(--ease), color 200ms var(--ease); }
+/* Somebody is at one of those below. The place itself says so without the gray. */
+.nb-place[aria-current='true'] { background: none; }
+.nb-place[aria-current='true'] > span:not(.nb-count) { font-weight: 500; }
+@media (hover: hover) { .nb-place[aria-current='true']:hover { background: var(--fill-1); } }
+/* The places stay where they are while the page beside them fades over, so one that
+ * opens is seen once and not as two pictures. */
+@media (min-width: 700px) { .nb-side { view-transition-name: nb-side; } }
+::view-transition-old(nb-side) { display: none; }
+::view-transition-new(nb-side) { animation: none; }
