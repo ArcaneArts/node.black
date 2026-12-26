@@ -62,7 +62,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 What GitHub does and we do not, or not the same:
 
-- Tried on a Mac with Docker, and on Linux only with the worker in a container that shares the network of Docker's own machine. Never on a Linux computer of its own, and never with Podman. Steps on Windows itself will hardly work.
+- Tried on a Mac with Docker, where every test of the steps passes, and on Linux only with the worker in a container that shares the network of Docker's own machine. Never on a Linux computer of its own, and never with Podman. Steps on Windows itself will hardly work.
 - A firewall on Linux that keeps containers from reaching their own computer also closes the door of a job in a container. Then checking out fails.
 - There is no Docker inside of a job in a container. `docker build`, `docker/build-push-action` and the like need `runs-on: self-hosted`. The page of the workflows says so for a job that names Docker.
 - No tokens for signing in at a cloud (`id-token`), so no publishing to PyPI or npm without a password, and no provenance.
