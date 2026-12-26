@@ -50,7 +50,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 
 | Step | Do | Then |
 | --- | --- | --- |
-| TREE-47 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a boat, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
+| TREE-47 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a rocket, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
 | TREE-48 | Right-click "company", rest on Customize, press the blue dot. Press Undo | The folder is blue at once, and gray again |
 | TREE-49 | Right-click "company", Customize, "Customize…". Press the last dot, and drag both lines. Close it | The folder at the top of the window changes while you drag, once in the light and once in the dark. So does the one in the list. One Undo takes all of it back |
 | TREE-50 | Open the same window. Press Emoji, type `boat`, press one. Press Picture, and choose a photo, or drop one, or paste one | The emoji is on the folder. Then the middle of the photo is there in its place |

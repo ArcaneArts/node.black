@@ -11,8 +11,8 @@ use crate::people::Me;
 use crate::talks::{REMARK, TALK};
 use crate::{Inner, Tree, hold, limit, stored};
 use nbk_core::{
-    Caller, Crumb, Done, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested,
-    Suggestion, Time, UserId, UserName, UserState, op,
+    Caller, Done, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested, Suggestion,
+    Time, UserId, UserName, UserState, op,
 };
 use nbk_driver::{
     Answer, Ask, Blob, Body, Cx, Fields, Holds, Host, Item, Outcome, Piece, Query, Record, Server,
@@ -203,12 +203,6 @@ impl Inner {
         };
         let found = index.suggest(&Reading(self), &viewer(me), &ask)?;
         found.into_iter().map(suggestion).collect()
-    }
-
-    /// The folders above something, as far up as somebody can open them.
-    fn above(&self, me: &Me, id: &NodeId) -> Result<Vec<Crumb>> {
-        let (place, stored) = self.place(id)?;
-        Ok(self.entry(me, &place, &stored).above)
     }
 
     fn somebody(&self, who: Option<&str>) -> Result<Option<UserId>> {

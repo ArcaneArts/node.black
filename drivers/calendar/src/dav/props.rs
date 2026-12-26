@@ -121,7 +121,7 @@ pub fn given(body: &str) -> Result<Vec<(Name, String)>> {
 #[derive(Debug, Clone)]
 pub struct Here {
     pub place: Place,
-    calendar: Option<(Calendar, String, bool)>,
+    calendar: Option<(Calendar, bool)>,
     version: Option<String>,
     text: Option<String>,
     /// Whether nothing here can be changed.
