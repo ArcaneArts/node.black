@@ -73,6 +73,8 @@ pub struct World {
     ever_in: BTreeSet<(NodeId, String)>,
     /// Whether it was put back, and nobody said yet that everything may go back.
     is_older: bool,
+    /// Who can open something again only because the server was put back.
+    back_in: BTreeSet<UserId>,
     /// What somebody can read because the server was put back, and never could before.
     pub leaks: Vec<String>,
     /// Whole merges that arrived, and the ones that were done twice.
@@ -269,6 +271,7 @@ impl World {
         for readers in self.readers.values_mut() {
             readers.insert(user.clone());
         }
+        self.back_in.remove(user);
     }
 
     /// Who lost access to something after the change that a device heard of last. All
@@ -297,6 +300,17 @@ impl World {
                 .entry(what.to_owned())
                 .or_default()
                 .extend(readers);
+        }
+    }
+
+    /// Somebody puts this somewhere now, and shows it to everybody there. Not to those
+    /// who are only there because the server was put back: nobody knew of that.
+    pub fn shown_in(&mut self, node: &NodeId, what: &str) {
+        let before = self.readers.get(what).cloned().unwrap_or_default();
+        self.readable_in(node, what);
+        let back_in = self.back_in.clone();
+        if let Some(readers) = self.readers.get_mut(what) {
+            readers.retain(|user| before.contains(user) || !back_in.contains(user));
         }
     }
 
@@ -346,6 +360,7 @@ impl World {
     /// Somebody looked at who can open what, and let it all go back.
     pub fn nobody_minds(&mut self) {
         self.is_older = false;
+        self.back_in.clear();
     }
 
     /// Gives somebody access to a node, or takes it away.
@@ -391,6 +406,13 @@ impl World {
         older.readers = std::mem::take(&mut self.readers);
         older.ever_in = std::mem::take(&mut self.ever_in);
         older.leaks = std::mem::take(&mut self.leaks);
+        older.back_in = std::mem::take(&mut self.back_in);
+        for (user, opens) in older.everyone() {
+            let could = self.openable(&user);
+            if opens.keys().any(|node| !could.contains_key(node)) {
+                older.back_in.insert(user);
+            }
+        }
         // The other computers are where they were.
         older.room = self.room.take();
         older.is_older = true;

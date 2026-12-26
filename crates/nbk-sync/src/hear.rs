@@ -224,14 +224,23 @@ fn believe_the_way(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
     let way = told.map(|told| told.above).unwrap_or_default();
     for (at, crumb) in way.iter().enumerate() {
         let above = &crumb.r#ref.node;
-        let Some(told) = find(tx, above)?.and_then(|node| node.told) else {
+        let Some(mut node) = find(tx, above)? else {
             continue;
         };
-        let now = way[..at].to_vec();
-        if parent_of(&told) != now.last().map(|above| &above.r#ref.node) {
-            tell(tx, here, Entry { above: now, ..told }, From::Others)?;
-            nodes::todo(tx, "check", above)?;
+        let now = way[..at].last().map(|above| &above.r#ref.node);
+        let Some(told) = node.told.as_mut().filter(|told| parent_of(told) != now) else {
+            continue;
+        };
+        // Only where it is. Everything else that we know of it is as old as before.
+        told.above = way[..at].to_vec();
+        let name = told.name.clone();
+        rebase(tx, &mut node)?;
+        clash::spare(tx, here, above, false)?;
+        if let Some(folder) = now {
+            clash::make_way(tx, here, folder, &name)?;
         }
+        nodes::settle(tx, above)?;
+        nodes::todo(tx, "check", above)?;
     }
     Ok(())
 }

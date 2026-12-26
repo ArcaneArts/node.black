@@ -548,12 +548,23 @@ pub(crate) fn compare(
                 let (kind, id, fields) = (of, record, had);
                 different.push(Change::Put(Record { kind, id, fields }));
             }
-            // Something we did to it goes out with all of it.
-            None if records::complete(tx, id, &of, &record, &had)? => {}
+            // We removed it as well.
+            None if records::goes(tx, id, &of, &record)? => {}
             None => missing.push((of, record, had)),
         }
     }
+    // What we did to a record since comes after the record itself, and says no more than
+    // that. Somebody else may have it back by then, and change something else in it.
+    let edited = missing.iter().any(|(of, record, _)| {
+        let waits = waiting::of_record(tx, id, of, record);
+        waits.is_ok_and(|waits| !waits.is_empty())
+    });
+    let waits = waiting::of_node(tx, id)?;
     put(tx, here, id, kind.as_ref(), missing)?;
+    for wait in waits.iter().filter(|_| edited) {
+        waiting::remove(tx, wait.seq)?;
+        again(tx, id, wait)?;
+    }
     note_records(tx, here, &node, different)?;
     nodes::done(tx, "compare", id)
 }

@@ -772,6 +772,81 @@ fn whoever_got_in_again_does_not_see_what_was_written_meanwhile() {
     });
 }
 
+/// Two folders changed places since the backup, and one of them got another name a few
+/// times. After the restore each is where it was, and has fewer revisions than before.
+/// A device that hears of one first must not take what it knew of the other for new.
+#[test]
+fn folders_that_changed_places_are_as_the_server_has_them() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let outer = desk.folder(MAC, &id(TOP), "outer");
+        let inner = desk.folder(MAC, &outer, "inner");
+        desk.settle();
+        let backup = desk.world().clone();
+        let to = |node: &NodeId, to: Option<&NodeId>, name: Option<&str>| op::Move {
+            r#ref: node.clone().into(),
+            to: to.map(|to| to.clone().into()),
+            name: name.map(Into::into),
+            base: None,
+            rename: false,
+        };
+        let top = id(TOP);
+        desk.do_it(MAC, to(&inner, Some(&top), None)).unwrap();
+        desk.do_it(MAC, to(&outer, Some(&inner), None)).unwrap();
+        for name in ["one", "two", "three"] {
+            for node in [&outer, &inner] {
+                desk.do_it(MAC, to(node, None, Some(name))).unwrap();
+            }
+            desk.settle();
+        }
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        for who in [MAC, DANA] {
+            assert_eq!(desk.names(who, &id(TOP)), ["outer"]);
+            assert_eq!(desk.names(who, &outer), ["inner"]);
+        }
+    });
+}
+
+/// Dana gave an event another title. The server was put back and lost the event, and it
+/// was there again before Dana's device may send anything, with another place by Sam.
+/// Dana never touched the place.
+#[test]
+fn an_edit_of_a_lost_record_says_no_more_than_it_did() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let calendar = desk.calendar(MAC, "team.cal");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        let lunch = Record::new("event", "e1").with("title", "Lunch");
+        let lunch = lunch.with("place", "Kitchen");
+        desk.merge(MAC, &calendar, vec![Change::Put(lunch)]);
+        desk.settle();
+        assert_eq!(desk.events(DANA, &calendar).len(), 1);
+        desk.on(DANA).line.plug(false);
+        let title = Record::new("event", "e1").with("title", "Dinner");
+        desk.merge(DANA, &calendar, vec![Change::Patch(title)]);
+        desk.world().put_back(backup, skips);
+        desk.on(DANA).line.plug(true);
+        desk.settle();
+        assert!(desk.device(DANA).status().unwrap().held);
+        desk.world().share(TOP, "lee", None);
+        desk.device(MAC).give_back().unwrap();
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "Lunch");
+        let place = Record::new("event", "e1").with("place", "Garden");
+        desk.merge(MAC, &calendar, vec![Change::Patch(place)]);
+        desk.settle();
+        desk.device(DANA).give_back().unwrap();
+        desk.settle();
+        assert_eq!(desk.title(&calendar, "e1").unwrap(), "Dinner");
+        let event = desk.events(MAC, &calendar).remove(0);
+        assert_eq!(event.text("place"), "Garden");
+    });
+}
+
 /// The server is put back twice. Lee loses access after the first time, before the Mac
 /// is online again, so the Mac never hears of that.
 #[test]

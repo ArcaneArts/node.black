@@ -128,6 +128,50 @@ impl Actor {
         done
     }
 
+    /// Everything that is written in a node, and in what is in it, as this device sees it.
+    fn inside(&mut self, node: &NodeId) -> BTreeSet<String> {
+        let read = |c: &rusqlite::Connection| {
+            let mut inside = BTreeSet::new();
+            for id in nodes::below(c, node)? {
+                inside.extend(nodes::find(c, &id)?.and_then(|node| node.hash));
+                let sql = "SELECT fields FROM records WHERE node = ?1 AND fields NOT NULL";
+                let all = crate::db::all(c, sql, &[&id.as_str()], |r| Ok(r.get::<_, String>(0)?));
+                for fields in all? {
+                    texts(&serde_json::from_str(&fields)?, &mut inside);
+                }
+            }
+            Ok(inside)
+        };
+        self.device().it.db.read(read).unwrap()
+    }
+
+    /// Whoever puts something somewhere shows it to everybody there. Either they do that
+    /// now, or they did before the server is put back.
+    fn shows(
+        &mut self,
+        world: &Mutex<World>,
+        what: &BTreeSet<String>,
+        place: &NodeId,
+        node: Option<&NodeId>,
+        now: bool,
+    ) {
+        // The folder may be new too, and then the one around it says who.
+        let up = self.device().it.db.read(|c| nodes::way_up(c, place));
+        let up = up.unwrap();
+        let mut world = crate::hold(world);
+        let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
+        let place = there.map_or(place, |up| &up.id);
+        for it in what {
+            for node in [Some(place), node].into_iter().flatten() {
+                match now {
+                    true => world.shown_in(node, it),
+                    false => world.readable_in(node, it),
+                }
+            }
+            world.wrote(it, &self.user);
+        }
+    }
+
     /// Two things with one name in one folder, which may never be. Which of them is
     /// meant, nobody could say.
     pub fn twice(&mut self) -> Option<String> {
@@ -391,6 +435,7 @@ impl Play {
             .collect();
         let device = self.actors[who].device();
         let request = |op: Op| Request { op, id: None };
+        let mut moved = None;
         let what = self.dice.below(100);
         let (said, op, bytes, saved) = if what < 30 {
             // A new version of a file.
@@ -454,6 +499,7 @@ impl Play {
             };
             let name = self.dice.pick(NAMES).unwrap().to_string();
             let to = self.dice.often(70).then(|| Target::from(folder.id.clone()));
+            moved = to.as_ref().map(|_| (node.id.clone(), folder.id.clone()));
             let r#move = op::Move {
                 r#ref: Target::from(node.id.clone()),
                 to,
@@ -524,6 +570,11 @@ impl Play {
         match done {
             Ok(_) => {
                 self.tell(format!("{name} {said}"));
+                if let Some((node, to)) = moved {
+                    let actor = &mut self.actors[who];
+                    let what = actor.inside(&node);
+                    actor.shows(&self.world, &what, &to, Some(&node), true);
+                }
                 self.saved
                     .extend(saved.map(|(hash, on)| (name, Saved::Contents(hash, on))));
                 Ok(())
@@ -670,38 +721,10 @@ impl Play {
                 let mut brings = BTreeSet::new();
                 texts(&serde_json::to_value(&wait.what).unwrap(), &mut brings);
                 if let (Some(_), Some(id)) = (&wait.into, &wait.node) {
-                    // Whoever moves something shows it to everybody there.
-                    let inside = actor.device().it.db.read(|c| {
-                        let mut inside = BTreeSet::new();
-                        for id in nodes::below(c, id)? {
-                            inside.extend(nodes::get(c, &id)?.hash);
-                            let sql = "SELECT fields FROM records
-                                       WHERE node = ?1 AND fields NOT NULL";
-                            let all = crate::db::all(c, sql, &[&id.as_str()], |r| {
-                                Ok(r.get::<_, String>(0)?)
-                            });
-                            for fields in all? {
-                                texts(&serde_json::from_str(&fields)?, &mut inside);
-                            }
-                        }
-                        Ok(inside)
-                    });
-                    brings.extend(inside.map_err(|e| e.to_string())?);
+                    brings.extend(actor.inside(id));
                 }
                 if let Some(place) = wait.into.as_ref().or(wait.node.as_ref()) {
-                    // The folder may be new too, and then the one around it says who.
-                    let up = actor.device().it.db.read(|c| nodes::way_up(c, place));
-                    let up = up.map_err(|e| e.to_string())?;
-                    let mut world = crate::hold(&self.world);
-                    let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
-                    let place = there.map_or(place, |up| &up.id);
-                    for it in &brings {
-                        world.readable_in(place, it);
-                        if let Some(node) = &wait.node {
-                            world.readable_in(node, it);
-                        }
-                        world.wrote(it, &actor.user);
-                    }
+                    actor.shows(&self.world, &brings, place, wait.node.as_ref(), false);
                 }
             }
         }

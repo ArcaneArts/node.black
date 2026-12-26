@@ -157,25 +157,15 @@ pub(crate) fn told(
     Ok(load(conn, node, kind, id)?.told)
 }
 
-/// The server lost a record that we changed since. What waits for it has to bring
-/// all of it. Says whether anything does wait.
-pub(crate) fn complete(
-    tx: &Tx<'_>,
-    node: &NodeId,
-    kind: &str,
-    id: &str,
-    had: &Fields,
-) -> Result<bool> {
-    let waits = !waiting::of_record(tx, node, kind, id)?.is_empty();
-    if waits {
-        with_all(tx, node, kind, id, had.clone())?;
-        // It brings what is from before as well now.
-        for wait in waiting::of_record(tx, node, kind, id)? {
-            crate::older::carries(tx, wait.seq)?;
-        }
-        settle(tx, node, kind, id, None)?;
-    }
-    Ok(waits)
+/// Whether the first thing that waits for a record removes it.
+pub(crate) fn goes(conn: &Connection, node: &NodeId, kind: &str, id: &str) -> Result<bool> {
+    let waits = waiting::of_record(conn, node, kind, id)?;
+    let mut changes = waits.iter().flat_map(|wait| match &wait.what {
+        What::Merge { changes, .. } => &changes[..],
+        _ => &[],
+    });
+    let first = changes.find(|change| record_of(change) == Some((kind, id)));
+    Ok(matches!(first, Some(Change::Remove { .. })))
 }
 
 /// Somebody removed a record that was edited here. The edit is worth more, so it
