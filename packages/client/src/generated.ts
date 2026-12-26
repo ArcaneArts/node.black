@@ -2656,10 +2656,7 @@ export interface Operations {
     };
     answer: Entry;
   };
-  /**
-   * Gives a node a color, and an emoji or a small picture in front of its name.
-   * Everybody who sees the node sees it that way. What is left out stays.
-   */
+  /** Gives a node a color, and an emoji or a small picture in front of its name. Everybody who sees the node sees it that way. What is left out stays. */
   customize: {
     input: {
       /**
