@@ -321,6 +321,30 @@ fn a_store_with_secrets_is_not_switched_to_a_new_key() {
     assert_eq!(secret.reveal(), b"a password");
 }
 
+/// The same for what a vault keeps, which is sealed inside of its records.
+#[test]
+fn a_store_with_something_sealed_in_a_record_is_not_switched_either() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    let sealed = store.seal("list", "entry", &Secret::new("a password"));
+    let sealed = sealed.unwrap();
+    let key = folder.path().join("key");
+    let kept = folder.path().join("kept");
+    std::fs::rename(&key, &kept).unwrap();
+    drop(store);
+    make_older(folder.path());
+    let store = Store::open(folder.path()).unwrap();
+    assert!(!key.exists(), "a new key hides that the right one is gone");
+    let refused = store.seal_older_files(&mut |_| true, &GO).err();
+    assert!(matches!(refused, Some(Error::NoKey { .. })), "{refused:?}");
+    drop(store);
+    std::fs::rename(&kept, &key).unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    store.seal_older_files(&mut |_| true, &GO).unwrap();
+    let secret = store.unseal("list", "entry", &sealed).unwrap();
+    assert_eq!(secret.reveal(), b"a password");
+}
+
 #[test]
 fn a_key_can_be_somewhere_else() {
     let home = tempfile::tempdir().unwrap();

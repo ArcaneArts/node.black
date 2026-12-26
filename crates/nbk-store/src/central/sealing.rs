@@ -11,17 +11,18 @@ pub(crate) struct Sealing {
     pub so_far: Option<i64>,
     /// Which key. Nothing right after a backup was restored.
     pub key: Option<Vec<u8>>,
-    /// Whether there are secrets, which were sealed with the key too.
+    /// Whether there are secrets, or anything in a record that was sealed with the
+    /// key too.
     pub secrets: bool,
 }
 
 pub(crate) fn sealing(conn: &Connection) -> Result<Sealing> {
-    let sql = "SELECT sealed, key_mark, EXISTS (SELECT 1 FROM secrets) FROM about";
-    let known = conn.query_row(sql, [], |r| {
+    let secrets = super::has_sealed(conn)?;
+    let known = conn.query_row("SELECT sealed, key_mark FROM about", [], |r| {
         Ok(Sealing {
             so_far: r.get(0)?,
             key: r.get(1)?,
-            secrets: r.get(2)?,
+            secrets,
         })
     })?;
     Ok(known)

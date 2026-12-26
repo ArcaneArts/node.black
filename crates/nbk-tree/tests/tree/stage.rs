@@ -106,6 +106,11 @@ impl Stage {
 
     /// Ends the program and starts it again.
     pub fn again(self) -> Self {
+        self.after(|_| {})
+    }
+
+    /// The same, and does something to its folder in between.
+    pub fn after(self, work: impl FnOnce(&std::path::Path)) -> Self {
         let Self {
             tree,
             dana,
@@ -115,6 +120,7 @@ impl Stage {
             folder,
         } = self;
         drop(tree);
+        work(folder.path());
         let tree = open(folder.path(), &clock, &trouble, &hooks);
         Self {
             tree,
