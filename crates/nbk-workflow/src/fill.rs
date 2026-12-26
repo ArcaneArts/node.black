@@ -213,9 +213,7 @@ fn gets_code(word: &str, rest: &[&str]) -> bool {
         // Such as `-eo pipefail`. After the name of a file, all of it is for that one.
         if short.is_some_and(|short| short.ends_with(['o', 'u', 'W', 'r'])) {
             let _ = rest.next_if(|word| is_file(word));
-        } else if is_file(word) && !["su", "-"].contains(word) && signs != "c" {
-            return false;
-        } else if is_file(word) && word.contains(['.', '/']) {
+        } else if is_file(word) && (signs != "c" || word.contains(['.', '/'])) {
             return false;
         }
     }

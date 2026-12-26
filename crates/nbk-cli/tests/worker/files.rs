@@ -103,6 +103,8 @@ fn no_way_in_leads_out_of_a_folder() {
     house.soon(&at, |it| it["here"] == true);
     let sesame = |said: &str| said.contains("sesame") || said.contains("server_key");
 
+    let ai = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+    let ai = house.ok("connect", &ai)["key"].as_str().unwrap().to_owned();
     let mcp = |name: &str, given: serde_json::Value| {
         let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": given } });
         let agent = ureq::Agent::config_builder()
@@ -111,7 +113,7 @@ fn no_way_in_leads_out_of_a_folder() {
             .new_agent();
         let mut said = agent
             .post(format!("{}/mcp", house.address))
-            .header("authorization", format!("Bearer {}", house.key))
+            .header("authorization", format!("Bearer {ai}"))
             .header("accept", "application/json, text/event-stream")
             .send_json(&call)
             .unwrap();

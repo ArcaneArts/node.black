@@ -146,13 +146,7 @@ impl Driver for Repositories {
     async fn follow(&self, cx: &Cx, edits: &[Edit]) -> Result<Outcome> {
         runs::follow(edits)?;
         tips::follow(edits)?;
-        // What a device changed was changed by whoever has it, whatever it says.
-        let pulls = edits.iter().filter_map(|edit| edit.after.clone());
-        let pulls = pulls.filter(|it| it.kind == kind::PULL);
-        let out = pulls.fold(Outcome::default(), |out, it| {
-            out.put(it.with("changed", cx.now))
-        });
-        runs::after(cx, pulls::touched(cx, out)).await
+        runs::after(cx, pulls::by_device(cx, edits)).await
     }
 
     async fn undo(&self, cx: &Cx, back: Vec<Change>) -> Result<Outcome> {

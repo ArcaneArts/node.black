@@ -349,6 +349,9 @@ fn root_gives_nothing_of_its_own_away() {
         return;
     }
     let home = Home::new();
+    // As the program makes it.
+    let own = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(home.path(), own).unwrap();
     let of_root = tempfile::tempdir().unwrap();
     let place = of_root.path().display().to_string();
     std::fs::create_dir(of_root.path().join("c0")).unwrap();

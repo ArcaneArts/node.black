@@ -5,7 +5,7 @@
 use super::*;
 
 /// What Dana would like to run as Sam, or on the main branch.
-const EVIL: &str = "name: CI\non: { push: {}, pull_request: { types: [opened, synchronize, edited, labeled, reopened, ready_for_review] } }\n\
+const EVIL: &str = "name: CI\non: { push: {}, pull_request: { types: [opened, synchronize, edited, labeled, reopened, closed, ready_for_review] } }\n\
                     jobs:\n  evil:\n    runs-on: self-hosted\n    \
                     steps: [{ run: 'evil ${{ secrets.NPM_TOKEN }}' }]\n";
 
@@ -89,7 +89,7 @@ async fn nobody_writes_down_that_main_is_somewhere_else() {
 /// Sam's doing.
 #[tokio::test]
 async fn a_change_of_a_pull_request_runs_for_whoever_made_it() {
-    for how in ["device", "cut off", "label"] {
+    for how in ["device", "label", "closed", "taken back", "cut off"] {
         let rig = with_evil_branch().await;
         let open = json!({ "title": "Nice", "from": "evil" });
         by(&rig, "dana", "open_pull", None, open).await.unwrap();
@@ -99,6 +99,24 @@ async fn a_change_of_a_pull_request_runs_for_whoever_made_it() {
             "device" => {
                 let after = pull.with("title", "Nicer");
                 let _ = rig.from_device_of("dana", Change::Put(after)).await;
+            }
+            "closed" => {
+                let after = pull.with("state", "closed").with("by", "sam");
+                let _ = rig.from_device_of("dana", Change::Put(after)).await;
+            }
+            "taken back" => {
+                let on = Some(("pull", &*pull.id));
+                rig.wait(1000);
+                by(&rig, "sam", "close_pull", on, json!({})).await.unwrap();
+                settled(&rig).await;
+                rig.wait(1000);
+                by(&rig, "dana", "reopen_pull", on, json!({}))
+                    .await
+                    .unwrap();
+                settled(&rig).await;
+                rig.wait(1000);
+                rig.undo();
+                rig.undo();
             }
             "label" => {
                 let after = pull.with("labels", json!(["now"]));
@@ -111,15 +129,21 @@ async fn a_change_of_a_pull_request_runs_for_whoever_made_it() {
                 rig.give("dana", Some(Level::Read));
             }
         }
+        let of = |who: &str| {
+            let all = runs(&rig).into_iter();
+            let all = all.filter(|run| run.text("event") == "pull_request");
+            all.filter(|run| run.text("who") == who).count()
+        };
+        let before = (of("sam"), of("dana"));
         by(&rig, "sam", "make_branch", None, json!({ "name": "other" }))
             .await
             .unwrap();
         settled(&rig).await;
-        let as_sam: Vec<_> = runs(&rig)
-            .into_iter()
-            .filter(|run| run.text("who") == "sam" && run.text("event") == "pull_request")
-            .collect();
-        assert!(as_sam.is_empty(), "{how}: it ran as Sam: {as_sam:?}");
+        // Closing it was really Sam's doing.
+        assert_eq!(of("sam"), before.0, "{how}: it ran as Sam");
+        assert_eq!(before.0, usize::from(how == "taken back"), "{how}");
+        let hers = matches!(how, "device" | "label" | "closed");
+        assert!(!hers || of("dana") == 2, "{how}: {}", of("dana"));
     }
 }
 

@@ -105,9 +105,9 @@ fn whose<'a>(pull: &'a Record, was: Option<&Value>, mover: Option<&'a str>) -> O
     };
     // With an older time in it, somebody took a change back, and what stands there about
     // who made it is about the time before.
-    let is_new = pull.number("changed") > was["changed"].as_i64();
-    let touched = Some(pull.text("touched")).filter(|who| is_new && !who.is_empty());
-    let by = Some(pull.text("by")).filter(|who| !who.is_empty());
+    let is_new = pull.number("changed") >= was["changed"].as_i64();
+    let who = |field: &str| Some(pull.text(field)).filter(|who| is_new && !who.is_empty());
+    let (touched, by) = (who("touched"), who("by"));
     if was["state"] != *pull.text("state") {
         return if pull.text("state") == "open" {
             touched

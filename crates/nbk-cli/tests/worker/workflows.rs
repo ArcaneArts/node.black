@@ -360,7 +360,12 @@ fn a_job_that_does_not_let_go_ends_all_the_same() {
                         && job["fields"]["job"].is_string()
                 });
                 let id = job.and_then(|job| job["fields"]["job"].as_str().map(str::to_owned));
-                if let Some(id) = id.filter(|id| it.house.printed(id).contains("deaf now")) {
+                // It can be asked for before any computer has heard of it.
+                let printed = |id: &String| {
+                    let said = it.house.try_to("job_output", &json!({ "id": id }));
+                    said.is_ok_and(|said| said.to_string().contains("deaf now"))
+                };
+                if let Some(id) = id.filter(printed) {
                     break id;
                 }
                 assert!(since.elapsed() < Duration::from_secs(90), "it never began");

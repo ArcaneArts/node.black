@@ -43,6 +43,24 @@ pub fn touched(cx: &Cx, mut out: Outcome) -> Outcome {
     out
 }
 
+/// What a device changed was changed by whoever has it, whatever it says.
+pub fn by_device(cx: &Cx, edits: &[Edit]) -> Outcome {
+    let mut out = Outcome::default();
+    for edit in edits {
+        let Some(after) = edit.after.clone().filter(|it| it.kind == PULL) else {
+            continue;
+        };
+        let was = edit.before.as_ref().map(|before| before.text("state"));
+        let ended = after.text("state") != "open" && was != Some(after.text("state"));
+        let after = after.with("changed", cx.now);
+        out = out.put(match &cx.caller.user {
+            Some(me) if ended => after.with("by", me.as_str()),
+            _ => after,
+        });
+    }
+    touched(cx, out)
+}
+
 /// What became of one pull request.
 struct News {
     after: Record,
