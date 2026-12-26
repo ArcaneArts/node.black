@@ -7,7 +7,7 @@
 use nbk_link::words::jobs::is_below;
 use std::fs::File;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// How many files one job can give back.
 const MOST: usize = 10_000;
@@ -82,6 +82,7 @@ fn enter(
     owner: Owner,
 ) -> io::Result<rustix::fd::OwnedFd> {
     use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, statat};
+    use std::path::Component;
     let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::DIRECTORY;
     let mut at = openat(CWD, base, how, Mode::empty())?;
     for step in rel.components() {
