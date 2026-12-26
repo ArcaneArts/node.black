@@ -39,6 +39,8 @@ impl Node {
 #[derive(Clone)]
 struct Done {
     node: NodeId,
+    /// The folder it was in before, if it was moved.
+    from: Option<NodeId>,
     what: What,
     by: UserId,
     /// A number that no other change ever has.
@@ -167,6 +169,7 @@ impl World {
         let mark = self.ever;
         self.changes.push(Done {
             node,
+            from: None,
             what,
             by,
             mark,
@@ -782,6 +785,9 @@ impl World {
                 (now.parent, now.name) = (Some(to), name);
                 now.rev += 1;
                 self.did(&node, What::Place, user);
+                if let Some(done) = self.changes.last_mut() {
+                    done.from = Some(from);
+                }
                 Answer::Move(self.entry(user, &node))
             }
             Op::Trash(it) => {
@@ -1018,6 +1024,17 @@ impl World {
                 can_undo: false,
             });
             entries.insert(done.node.clone(), entry);
+            if matches!(done.what, What::Contents | What::Records) {
+                continue;
+            }
+            // They may be empty now, or not any more.
+            let around = [self.nodes[&done.node].parent.clone(), done.from.clone()];
+            for folder in around.into_iter().flatten() {
+                if self.level(user, &folder).is_some() {
+                    let entry = self.entry(user, &folder);
+                    entries.insert(folder, entry);
+                }
+            }
         }
         let since = |(at, who): &(i64, UserId)| *at > after && *at <= last && who == user;
         CaughtUp {

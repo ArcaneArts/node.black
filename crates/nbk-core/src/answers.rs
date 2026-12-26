@@ -979,7 +979,8 @@ answers! {
         /// What happened.
         pub items: Vec<Happened>,
         /// Every node in `items`, once, as it is now. One that is missing is
-        /// gone, or closed to you.
+        /// gone, or closed to you. Also the folders that something came into or went
+        /// out of, because they may be empty now, or not any more.
         pub entries: Vec<Entry>,
         /// The number this has everything up to, also if the last ones are not
         /// for you to see. Send it as `after` for what comes next.
