@@ -425,6 +425,188 @@ fn a_closed_thing_keeps_its_name() {
     assert_eq!(desk.text(DANA, "/mine.md").unwrap(), "ours");
 }
 
+/// Somebody threw a folder away without a connection, and may not do that by now. There
+/// were things in it that they had not seen, with names that it has here as well.
+#[test]
+fn a_folder_that_comes_back_has_every_name_once() {
+    let mut desk = Desk::new();
+    desk.on(DANA).line.plug(false);
+    let work = desk.folder(MAC, &id(TOP), "work");
+    desk.on(MAC).settle().unwrap();
+    // Dana hears of the folder, and of nothing in it.
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    for _ in 0..20 {
+        if desk.names(DANA, &id(TOP)).is_empty() {
+            desk.on(DANA).step().unwrap();
+        }
+    }
+    assert_eq!(desk.names(DANA, &id(TOP)), ["work"]);
+    desk.on(DANA).line.plug(false);
+    desk.file(MAC, &work, "plan.md", "Sam's");
+    let docs = desk.folder(MAC, &work, "docs");
+    desk.file(MAC, &docs, "plan.md", "Sam's, further in");
+    desk.on(MAC).settle().unwrap();
+    desk.file(DANA, &work, "Plan.md", "Dana's");
+    let ours = desk.folder(DANA, &work, "Docs");
+    desk.file(DANA, &ours, "Plan.md", "Dana's, further in");
+    let trash = op::Trash {
+        r#ref: work.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let ours = "Plan (from Dana's PC).md";
+    assert_eq!(desk.names(DANA, &work), ["docs", ours, "plan.md"]);
+    assert_eq!(desk.names(DANA, &docs), [ours, "plan.md"]);
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
+    let read = desk.text(DANA, &format!("/work/docs/{ours}"));
+    assert_eq!(read.unwrap(), "Dana's, further in");
+}
+
+/// A file was changed and thrown away, and a new one got its name. The change is
+/// refused, so the old one is there again.
+#[test]
+fn a_file_that_comes_back_does_not_share_its_name() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "Sam's");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.write(DANA, &plan, "Dana's");
+    let trash = op::Trash {
+        r#ref: plan.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.file(DANA, &id(TOP), "plan.md", "Dana's new one");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let names = desk.names(DANA, &id(TOP));
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "Sam's");
+    let new = names.iter().find(|name| *name != "plan.md").unwrap();
+    let new = desk.text(DANA, &format!("/{new}"));
+    assert_eq!(new.unwrap(), "Dana's new one");
+}
+
+/// Something new was moved into a folder that is closed to us by now, so it is back
+/// where it was made. Somebody else put something there meanwhile.
+#[test]
+fn what_is_back_where_it_was_made_does_not_share_its_name() {
+    let mut desk = Desk::new();
+    let closed = desk.folder(MAC, &id(TOP), "closed");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    // This is the first to go out, and tells Dana's device that the folder is closed.
+    desk.file(DANA, &closed, "notes.md", "Dana's notes");
+    let ours = desk.file(DANA, &id(TOP), "plan.md", "Dana's");
+    let away = op::Move {
+        r#ref: ours.into(),
+        to: Some(closed.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, away).unwrap();
+    desk.file(MAC, &id(TOP), "plan.md", "Sam's");
+    desk.on(MAC).settle().unwrap();
+    {
+        let mut world = desk.world();
+        world.limit(&closed, true);
+        world.share(TOP, "dana", Some(Level::Read));
+    }
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let ours = "plan (from Dana's PC).md";
+    assert_eq!(desk.names(DANA, &id(TOP)), ["closed", ours, "plan.md"]);
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "Sam's");
+    let read = desk.text(DANA, &format!("/{ours}"));
+    assert_eq!(read.unwrap(), "Dana's");
+}
+
+/// Two folders changed places, and one of them was thrown away. We hear of that one
+/// first, and until we hear of the other, each of them is in the other.
+#[test]
+fn folders_that_changed_places_do_not_go_in_circles() {
+    let mut desk = Desk::new();
+    let outer = desk.folder(MAC, &id(TOP), "outer");
+    let inner = desk.folder(MAC, &outer, "inner");
+    let plan = desk.file(MAC, &inner, "plan.md", "one");
+    desk.settle();
+    desk.names(DANA, &outer);
+    desk.names(DANA, &inner);
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.write(DANA, &plan, "Dana's");
+    desk.file(DANA, &outer, "new.md", "Dana's too");
+    let to = |node: &NodeId, to: &NodeId, name: Option<&str>| op::Move {
+        r#ref: node.clone().into(),
+        to: Some(to.clone().into()),
+        name: name.map(Into::into),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, to(&inner, &id(TOP), None)).unwrap();
+    desk.do_it(MAC, to(&outer, &inner, None)).unwrap();
+    let trash = op::Trash {
+        r#ref: outer.clone().into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    // The last that happened to it, so this is the last we hear.
+    desk.do_it(MAC, to(&inner, &id(TOP), Some("inside")))
+        .unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["inside"]);
+        assert_eq!(desk.names(who, &inner), ["outer", "plan.md"]);
+        assert_eq!(desk.text(who, "/inside/plan.md").unwrap(), "Dana's");
+        let new = desk.text(who, "/inside/outer/new.md");
+        assert_eq!(new.unwrap(), "Dana's too");
+    }
+}
+
+/// The same, but it only shows once we take back what we did: until then our own move
+/// has the folder somewhere else.
+#[test]
+fn a_move_that_is_taken_back_does_not_lead_in_circles() {
+    let mut desk = Desk::new();
+    let work = desk.folder(MAC, &id(TOP), "work");
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let desks = desk.folder(MAC, &id(TOP), "desks");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let to = |node: &NodeId, to: &NodeId| op::Move {
+        r#ref: node.clone().into(),
+        to: Some(to.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, to(&work, &desks)).unwrap();
+    desk.file(DANA, &work, "new.md", "Dana's");
+    desk.do_it(DANA, to(&docs, &work)).unwrap();
+    desk.do_it(MAC, to(&work, &docs)).unwrap();
+    let trash = op::Trash {
+        r#ref: work.clone().into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["desks", "docs"]);
+        let new = desk.text(who, "/docs/work/new.md");
+        assert_eq!(new.unwrap(), "Dana's");
+    }
+}
+
 #[test]
 fn a_write_says_what_it_was_made_from() {
     let mut desk = Desk::new();

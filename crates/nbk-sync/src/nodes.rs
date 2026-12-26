@@ -239,6 +239,19 @@ pub(crate) fn told_below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>
     all(conn, sql, &[&node.as_str()], |r| id(r, 0))
 }
 
+/// The names that more than one thing has in the same folder, in this folder or further
+/// in, each with the folder it is in.
+pub(crate) fn twice_in(conn: &Connection, folder: &NodeId) -> Result<Vec<(NodeId, String)>> {
+    let sql = "WITH RECURSIVE below (id) AS (
+                 SELECT ?1 UNION
+                 SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id)
+               SELECT parent, name FROM nodes JOIN below ON nodes.parent = below.id
+               WHERE gone = 0 GROUP BY parent, key HAVING COUNT(*) > 1";
+    all(conn, sql, &[&folder.as_str()], |r| {
+        Ok((id(r, 0)?, r.get::<_, String>(1)?))
+    })
+}
+
 /// The way up from a node, itself first. Ends where nothing more is known, and
 /// if it goes in a circle.
 pub(crate) fn way_up(conn: &Connection, node: &NodeId) -> Result<Vec<Node>> {

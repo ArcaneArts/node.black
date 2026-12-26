@@ -111,6 +111,15 @@ pub(crate) fn make_way(tx: &Tx<'_>, here: &Here, folder: &NodeId, name: &str) ->
     Ok(())
 }
 
+/// A folder is back that was thrown away here. As long as it was gone, nobody cared
+/// whether two things in it had the same name.
+pub(crate) fn is_back(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<()> {
+    for (id, name) in nodes::twice_in(tx, folder)? {
+        make_way(tx, here, &id, &name)?;
+    }
+    Ok(())
+}
+
 /// Gives something that waits another name.
 fn step_aside(tx: &Tx<'_>, here: &Here, node: &Node, folder: &NodeId) -> Result<()> {
     let waits = waiting::of_node(tx, &node.id)?;
@@ -306,6 +315,8 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     note(tx, here, &note_)?;
     nodes::refresh(tx, id)?;
     make_way(tx, here, &folder, &name)?;
+    // If we threw it away after we changed it, only our version goes.
+    has_its_name(tx, here, id)?;
     if thrown {
         let ours = nodes::get(tx, &copy)?;
         crate::door::throw_away(tx, here, &ours, None)?;
@@ -411,7 +422,7 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
         waits.extend(waiting::of_node(tx, &id)?);
     }
     waits.sort_by_key(|wait| wait.seq);
-    skip_all(tx, node)?;
+    skip_all(tx, here, node)?;
     for wait in waits {
         // Something before it may have changed this one too.
         let Some(wait) = waiting::find(tx, wait.seq)? else {
@@ -431,24 +442,45 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
 
 /// Whatever was put in a folder that is gone now, and taken out again later,
 /// never goes there.
-pub(crate) fn skip_all(tx: &Tx<'_>, gone: &NodeId) -> Result<()> {
+pub(crate) fn skip_all(tx: &Tx<'_>, here: &Here, gone: &NodeId) -> Result<()> {
     for id in below(tx, gone)? {
         for wait in waiting::into(tx, &id)? {
-            skip_over(tx, &wait)?;
+            skip_over(tx, here, &wait)?;
         }
     }
     Ok(())
 }
 
-fn skip_over(tx: &Tx<'_>, wait: &Wait) -> Result<()> {
+/// Takes back a move, or something else that changed where a node is. Where it was
+/// before can be inside something that we moved into it, and something else can have its
+/// name there by now.
+fn take_back(tx: &Tx<'_>, here: &Here, seq: i64, node: &NodeId) -> Result<()> {
+    waiting::remove(tx, seq)?;
+    nodes::refresh(tx, node)?;
+    crate::hear::break_circle(tx, here, node)?;
+    has_its_name(tx, here, node)
+}
+
+/// Something is where it was before, or can be seen again. Something new may have its
+/// name by now.
+fn has_its_name(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    if let Some(node) = find(tx, node)?
+        && let Some(folder) = &node.parent
+        && !node.gone
+    {
+        make_way(tx, here, folder, &node.name)?;
+    }
+    Ok(())
+}
+
+fn skip_over(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     let Some(id) = &wait.node else { return Ok(()) };
     let place = find(tx, id)?.and_then(|node| node.parent);
     if !place.is_some_and(|place| is_live(tx, &place) == Ok(true)) {
         return Ok(());
     }
     if !matches!(wait.what, What::Make { .. }) {
-        waiting::remove(tx, wait.seq)?;
-        return nodes::refresh(tx, id);
+        return take_back(tx, here, wait.seq, id);
     }
     make_it_there(tx, id)?;
     Ok(())
@@ -563,8 +595,7 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
         What::Move { .. } | What::Trash { .. } if node.told.is_some() => {
             let moved_out = matches!(wait.what, What::Move { .. }) && is_live(tx, id)?;
             if !moved_out {
-                waiting::remove(tx, wait.seq)?;
-                nodes::refresh(tx, id)?;
+                take_back(tx, here, wait.seq, id)?;
             }
         }
         _ => {}
@@ -703,13 +734,10 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
         nodes::refresh(tx, &id)?;
     }
     for id in back {
-        // Something new may have its name by now.
-        if let Some(node) = find(tx, &id)?
-            && let Some(folder) = &node.parent
-            && !broken!("lets two things have one name after sparing one")
-        {
-            make_way(tx, here, folder, &node.name)?;
+        if !broken!("lets two things have one name after sparing one") {
+            has_its_name(tx, here, &id)?;
         }
+        is_back(tx, here, &id)?;
     }
     Ok(())
 }
@@ -740,11 +768,8 @@ pub(crate) fn let_go(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
         if wait.node.as_ref() == Some(id) {
             continue;
         }
-        if matches!(wait.what, What::Move { .. }) {
-            waiting::remove(tx, wait.seq)?;
-            if let Some(moved) = &wait.node {
-                nodes::refresh(tx, moved)?;
-            }
+        if let (What::Move { .. }, Some(moved)) = (&wait.what, &wait.node) {
+            take_back(tx, here, wait.seq, moved)?;
         } else if let Some(made) = &wait.node {
             let_go(tx, here, made)?;
         }
@@ -830,6 +855,7 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
     let Some(id) = &wait.node else { return Ok(()) };
     let id = resolve(tx, id)?;
     nodes::refresh(tx, &id)?;
+    crate::hear::break_circle(tx, here, &id)?;
     if matches!(wait.what, What::Move { .. })
         && !is_live(tx, &id)?
         && !broken!("throws away what could not be moved out")
@@ -839,12 +865,12 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         spare(tx, here, &id, true)?;
     }
     if matches!(wait.what, What::Move { .. } | What::Trash { .. })
-        && let Some(node) = find(tx, &id)?
-        && let Some(folder) = &node.parent
         && !broken!("lets two things have one name after a refusal")
     {
-        // It is back where it was, and something new may have its old name by now.
-        make_way(tx, here, folder, &node.name)?;
+        has_its_name(tx, here, &id)?;
+    }
+    if matches!(wait.what, What::Trash { .. }) {
+        is_back(tx, here, &id)?;
     }
     Ok(())
 }

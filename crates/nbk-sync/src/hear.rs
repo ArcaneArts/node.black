@@ -104,9 +104,7 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     if !rebase(tx, &mut node)? {
         return Ok(());
     }
-    if goes_in_circles(tx, &id)? {
-        undo_circle(tx, here, &id)?;
-    }
+    break_circle(tx, here, &id)?;
     if trashed && !was_trashed {
         if !by_us {
             clash::thrown_away(tx, here, &id)?;
@@ -133,7 +131,7 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
 /// Our own trash went through. Whatever was in there and could not be sent
 /// before is set aside.
 fn thrown_away_by_us(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
-    clash::skip_all(tx, node)?;
+    clash::skip_all(tx, here, node)?;
     for id in nodes::below(tx, node)? {
         for wait in waiting::of_node(tx, &id)? {
             clash::set_aside(tx, here, &wait)?;
@@ -148,6 +146,36 @@ fn goes_in_circles(conn: &Connection, node: &NodeId) -> Result<bool> {
     let way = nodes::way_up(conn, node)?;
     let top = way.last().and_then(|top| top.parent.as_ref());
     Ok(top.is_some_and(|parent| way.iter().any(|node| node.id == *parent)))
+}
+
+/// Makes sure that no folder ends up inside itself. This can happen whenever something
+/// is in another place than before, and that is also the case after a move of ours was
+/// taken back.
+pub(crate) fn break_circle(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    if goes_in_circles(tx, node)? {
+        believe_the_way(tx, here, node)?;
+        undo_circle(tx, here, node)?;
+    }
+    Ok(())
+}
+
+/// Two folders changed places on the server, and we have only heard of one yet. What the
+/// server said with it about the folders around it is newer than what we knew of them.
+fn believe_the_way(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    let told = find(tx, node)?.and_then(|node| node.told);
+    let way = told.map(|told| told.above).unwrap_or_default();
+    for (at, crumb) in way.iter().enumerate() {
+        let above = &crumb.r#ref.node;
+        let Some(told) = find(tx, above)?.and_then(|node| node.told) else {
+            continue;
+        };
+        let now = way[..at].to_vec();
+        if parent_of(&told) != now.last().map(|above| &above.r#ref.node) {
+            tell(tx, here, Entry { above: now, ..told }, From::Others)?;
+            nodes::todo(tx, "check", above)?;
+        }
+    }
+    Ok(())
 }
 
 /// Takes back our own moves on the circle. The server was first, and it would
