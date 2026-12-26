@@ -733,7 +733,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Sync
 
 - A folder you may not open shows the name it had when the folder around it was last looked at. If somebody moved it since, it is also still in its old place, or not there at all if you threw that one away.
-- If two computers are told at the same moment to sync with a folder that is not on the server yet, both make it, and one of them stops with "You cannot open this folder on the server any more" and "no access: this needs Read". It happened four times out of four with `nbk sync`. Nothing is lost, and starting that one again is enough.
 - A folder you may not open shows the name it had when the folder around it was last looked at.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
