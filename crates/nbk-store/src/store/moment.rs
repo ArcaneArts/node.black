@@ -281,6 +281,7 @@ impl Moment<'_> {
         self.central(|central| {
             central.read(|conn| {
                 let sql = "SELECT blob FROM contents WHERE away = 0 UNION SELECT blob FROM attached
+                           UNION SELECT blob FROM pictured
                            UNION SELECT blob FROM notices WHERE blob IS NOT NULL ORDER BY 1";
                 let mut find = conn.prepare(sql)?;
                 let found = find.query_map([], |r| r.get::<_, Hash>(0))?;

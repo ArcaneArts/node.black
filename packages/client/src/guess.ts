@@ -41,6 +41,9 @@ function entries(answer: unknown, change: (entry: Entry) => Entry | null): unkno
   return answer;
 }
 
+/** The same answer once there is something in a folder. */
+const holdsNow = (answer: unknown, folder: string): unknown => entries(answer, (entry) => (entry.filled === false && entry.ref === `node:${folder}` ? { ...entry, filled: true } : entry));
+
 /** Puts something new in the list of the folder it is in, so that it does not go
  * away between the server's answer and the next list. */
 export function withNew<P extends { items: unknown[] }>(page: P, folder: string, entry: Entry): P {
@@ -61,7 +64,7 @@ export function newEntry({ in: into, id, name, kind, text }: Input<'create'>, kn
   const bytes = text === undefined || text === null ? null : new TextEncoder().encode(text).length;
   return {
     ref: `node:${id}`, name, kind: kind ?? 'file', above: [...folder.above, { ref: folder.ref, name: folder.name }], level: folder.level, holds_nodes: kind === 'folder', bytes, total: bytes,
-    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null, away: null,
+    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, look: null, filled: kind === 'folder' ? false : null, rev: 0, trashed: null, away: null,
   };
 }
 
@@ -97,7 +100,8 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
   switch (all.op) {
     case 'create': {
       const sent = all.input;
-      return only((op, input, answer) => {
+      return only((op, input, was) => {
+        const answer = holdsNow(was, at(sent.in));
         if (op !== 'list' && op !== 'find') return answer;
         const entry = newEntry(sent, known);
         const page = answer as Page<Entry>;
@@ -115,7 +119,7 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       const from = moved?.above.at(-1);
       const leaves = into !== undefined && from !== undefined && nodeOf(from.ref) !== into;
       return only((op, input, answer) => {
-        const next = entries(answer, (entry) => {
+        const next = entries(leaves ? holdsNow(answer, into) : answer, (entry) => {
           if (nodeOf(entry.ref) === id && entry.ref === `node:${id}`) {
             if (leaves && op === 'list' && at(String(input.ref)) === nodeOf(from.ref)) return null;
             return { ...entry, name: name ?? entry.name, above: leaves && folder ? [...folder.above, { ref: folder.ref, name: folder.name }] : entry.above };
@@ -129,6 +133,18 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
         const arrived = { ...moved, name: name ?? moved.name, above: folder ? [...folder.above, { ref: folder.ref, name: folder.name }] : moved.above };
         return { ...page, items: [...page.items, arrived].sort((a, b) => byName.compare(a.name, b.name)) };
       });
+    }
+    case 'customize': {
+      const { ref, color, emoji, picture } = all.input;
+      const id = at(ref);
+      return only((_, __, answer) => entries(answer, (entry) => {
+        if (entry.ref !== `node:${id}` || entry.level === null) return entry;
+        const look = { color: null, emoji: null, picture: null, ...entry.look };
+        if (color) look.color = color.saturation > 0 ? color : null;
+        if (typeof emoji === 'string') Object.assign(look, { emoji: emoji || null, ...(emoji && { picture: null }) });
+        if (typeof picture === 'string') Object.assign(look, { picture: picture || null, ...(picture && { emoji: null }) });
+        return { ...entry, look: look.color || look.emoji || look.picture ? look : null };
+      }));
     }
     case 'trash': {
       const id = at(all.input.ref);

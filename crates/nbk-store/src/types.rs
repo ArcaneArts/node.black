@@ -201,6 +201,18 @@ pub enum To {
     Limited(bool),
     /// Makes it a link that leads somewhere, or stops that.
     Link(Option<String>),
+    /// How it looks, for everybody who sees it.
+    Look {
+        /// What there is to say about that, or `null` for nothing. The store does not
+        /// look inside.
+        look: Value,
+        /// The blob in there, if it has one. It is one that this node had before, or
+        /// the one in `held`.
+        picture: Option<String>,
+        /// The blob, if it was stored for this. Every one that a node ever had stays
+        /// as long as the node does, because taking a change back needs it.
+        held: Option<Held>,
+    },
     /// A password or key for another service, or `None` to forget it. It is
     /// encrypted on disk, and history only says that it changed.
     Secret {
@@ -296,6 +308,10 @@ pub struct Entry {
     pub limited: bool,
     /// Where it leads, if it is a link.
     pub link: Option<String>,
+    /// How it looks. `null` if nobody said.
+    pub look: Value,
+    /// Whether anything is in it that is not in the trash.
+    pub filled: bool,
     /// When it was put in the trash, if it was. Something in a folder that was
     /// put there does not say so itself.
     pub trashed: Option<Time>,
@@ -332,7 +348,7 @@ pub struct Changed {
     /// Who changed it and when.
     pub by: By,
     /// `made`, `contents`, `inside`, `place`, `settings`, `share`, `account`,
-    /// `trashed`, `limited`, `link`, `secret` or `deleted`.
+    /// `trashed`, `limited`, `link`, `look`, `secret` or `deleted`.
     pub what: String,
     /// The revision before. For `inside`, of what is inside.
     pub before: Rev,

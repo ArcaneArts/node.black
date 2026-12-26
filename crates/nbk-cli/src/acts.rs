@@ -25,15 +25,24 @@ const LARGEST: u64 = 16 << 20;
 #[derive(Args, Clone)]
 pub struct How {
     #[command(flatten)]
-    there: There,
+    pub(crate) there: There,
     /// Print the answer as JSON, for a program
     #[arg(long, global = true)]
-    json: bool,
+    pub(crate) json: bool,
 }
 
 /// Something in the tree, by its path or its ref.
-fn target(text: &str) -> Result<Target> {
+pub(crate) fn target(text: &str) -> Result<Target> {
     text.parse().map_err(|e: Error| e.to_string())
+}
+
+/// Prints what came of something, in words or as it was answered.
+pub(crate) fn plain_or_json(
+    answer: &Answer,
+    json: bool,
+    told: impl FnOnce() -> String,
+) -> Result<()> {
+    say(answer, json, told)
 }
 
 fn say(answer: &Answer, json: bool, told: impl FnOnce() -> String) -> Result<()> {
@@ -717,7 +726,7 @@ fn value(remote: &Remote, field: &FieldDef, holds: &Holds, text: &str) -> Result
 }
 
 /// Sends a file of this computer along, and gives what to mention it by.
-fn upload(remote: &Remote, path: &Path) -> Result<Value> {
+pub(crate) fn upload(remote: &Remote, path: &Path) -> Result<Value> {
     let wrong = |e: io::Error| format!("{}: {e}", path.display());
     let file = File::open(path).map_err(wrong)?;
     let op = op::Upload { label: None };

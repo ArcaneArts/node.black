@@ -46,6 +46,22 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-16 | Press a file once, press F2, type another name, press Enter. Press Undo | The new name, then the old one |
 | TREE-17 | Rename a file to the name of the one beside it | "There is something called stand.txt here already", and both are as before |
 
+## Colors, emoji and pictures
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-47 | Look at the top as Dana | "workshop" is teal, "launch" is orange with a boat, "booking" has a small picture. Folders with something in them are full. A new one is only an outline |
+| TREE-48 | Right-click "company", rest on Customize, press the blue dot. Press Undo | The folder is blue at once, and gray again |
+| TREE-49 | Right-click "company", Customize, "Customize…". Press the last dot, and drag both lines. Close it | The folder at the top of the window changes while you drag, once in the light and once in the dark. So does the one in the list. One Undo takes all of it back |
+| TREE-50 | Open the same window. Press Emoji, type `boat`, press one. Press Picture, and choose a photo, or drop one, or paste one | The emoji is on the folder. Then the middle of the photo is there in its place |
+| TREE-51 | Press "company", hold ⌘ and press "workshop", right-click one of them, Customize, the green dot. Press Undo once | Both are green, and both are as before |
+| TREE-52 | Give a file, a note and a calendar a color and an emoji | The color is in the icon, and the emoji in its place. In Calendar, the events of that calendar have its color |
+| TREE-53 | Keep the top open as Dana. In another browser, as Mika, change "launch" | Dana sees it at once: in the list, in the sidebar if it is pinned, with ⌘K, and at the top of its page |
+| TREE-54 | Make a folder in "launch", and look at it from "launch". Put a file in it, then throw the file away | Outline, full, outline. Also in a second browser that only shows "launch" |
+| TREE-55 | As Jo, right-click "company", or any folder where Jo has Read | Customize is there, and says "Needs Write" |
+| TREE-56 | On a phone, press the three dots of a folder, then Customize | The window with everything, straight away |
+| TREE-57 | In a terminal, `nbk look /company --color teal --emoji ⛵`, then `nbk look /company --color none --emoji none` | It looks that way in the browser, and then as before |
+
 ## Moving and throwing away
 
 | Step | Do | Then |

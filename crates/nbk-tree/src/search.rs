@@ -182,15 +182,21 @@ impl Inner {
         let suggestion = |found: nbk_search::Suggestion| {
             let id = &found.r#ref.node;
             let person = everybody.all.get(id).filter(|_| found.person);
-            let above = match person {
-                Some(_) => vec![],
-                None => self.above(me, id)?,
+            // It is drawn as in any list, so it needs what that takes.
+            let entry = match person {
+                Some(_) => None,
+                None => Some(self.entry_now(me, id)?),
             };
+            let (above, look, filled) = entry.map_or_else(Default::default, |entry| {
+                (entry.above, entry.look, entry.filled)
+            });
             Ok(Suggestion {
                 user: person.map(|person| person.name()),
                 r#ref: found.r#ref,
                 name: found.name,
                 kind: found.kind,
+                look,
+                filled,
                 above,
                 marks: found.marks,
             })

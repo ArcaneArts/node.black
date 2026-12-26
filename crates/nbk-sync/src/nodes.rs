@@ -218,6 +218,45 @@ pub(crate) fn children(conn: &Connection, folder: &NodeId) -> Result<Vec<Node>> 
     all(conn, &sql, &[&folder.as_str()], Node::read)
 }
 
+/// Whether there is anything in a folder, as far as this device knows. A folder that was
+/// never opened here is as the server said.
+fn is_filled(conn: &Connection, node: &Node) -> Result<Option<bool>> {
+    if !node.holds {
+        return Ok(None);
+    }
+    let sql = "SELECT 1 FROM nodes WHERE parent = ?1 AND gone = 0 LIMIT 1";
+    let some = one(conn, sql, &[&node.id.as_str()], |_| Ok(()))?.is_some();
+    let told = node.told.as_ref();
+    Ok(match some || node.listed || told.is_none() {
+        true => Some(some),
+        false => told.and_then(|told| told.filled),
+    })
+}
+
+/// Before something is heard of an entry: a folder it is in, or was in, may be empty now,
+/// or not any more. If nobody ever opened that here, only the server can say.
+pub(crate) fn may_have_filled(tx: &Tx<'_>, entry: &Entry) -> Result<()> {
+    let before = find(tx, &entry.r#ref.node)?.and_then(|node| node.told);
+    let before = before.filter(|told| told.trashed.is_none());
+    let before = before.as_ref().and_then(parent_of).cloned();
+    let now = parent_of(entry)
+        .filter(|_| entry.trashed.is_none())
+        .cloned();
+    if before == now {
+        return Ok(());
+    }
+    for (folder, comes) in [(before, false), (now, true)] {
+        let Some(folder) = folder.map(|id| find(tx, &id)).transpose()?.flatten() else {
+            continue;
+        };
+        let told = folder.told.as_ref().and_then(|told| told.filled);
+        if folder.holds && !folder.listed && told.is_some_and(|told| told != comes) {
+            todo(tx, "check", &folder.id)?;
+        }
+    }
+    Ok(())
+}
+
 /// Everything in a folder here with one name, or one that a Mac would take for
 /// the same.
 pub(crate) fn named(conn: &Connection, folder: &NodeId, name: &str) -> Result<Vec<Node>> {
@@ -529,6 +568,8 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -545,6 +586,7 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
     let mark = mark_of(&entry).cloned();
     entry.hash = node.hash.clone().filter(|hash| Some(hash) != mark.as_ref());
     entry.bytes = node.bytes;
+    entry.filled = is_filled(conn, node)?;
     if !node.holds {
         entry.total = node.bytes;
     }

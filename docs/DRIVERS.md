@@ -39,6 +39,8 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 
 Then it answers questions. Only the manifest is required.
 
+A color, an emoji and a picture are not among them. [Every node can have those](DESIGN.md#how-a-node-looks), and the core keeps them. Do not add a setting for a color to a kind: there would be two. On a screen, use `leadOf(node)`, or `node.look.color` with `tintColor` for what else has that color, as the events of a calendar do.
+
 | The core asks | When |
 | --- | --- |
 | `create` | Someone makes a node of this kind |

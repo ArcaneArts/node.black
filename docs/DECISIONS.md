@@ -495,6 +495,15 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A361 | On a phone a quick look is in the menu of a thing, fills the screen and is pulled down. It has no buttons for the one before and after, because the name needs the room. |
 | A362 | "Lock it now" in a vault makes the server ask again, also right after somebody signed in. Before, it only cleared the page, and whoever sat down there could open it again. |
 | A363 | A finger that rests on words of a page chooses them, and does not open the menu of the page. The title and the three dots have that menu. What is in a list, and a message, opens its own menu, and nothing in it is chosen. |
+| A364 | A color, an emoji and a picture belong to the node and not to whoever looks, and changing them takes Write. They are one thing for undo: what somebody chose since stays, and the older change is skipped. |
+| A365 | Eight colors to press, any other in the dialog. They are the ones of labels and calendars. A color that is chosen has 3 to 1 to whatever is behind it, so orange and yellow are darker in the light than one might paint them. |
+| A366 | A folder is full exactly if a list of it would have something for whoever looks. Something closed to them stands in that list with its name, so such a folder is full. With a link for anybody it does not, and there the folder is empty. |
+| A367 | A folder of which nobody knows whether it is empty is drawn full: on another server before somebody looked, and in a repository or an archive. |
+| A368 | A picture stands in place of an icon with round corners and not as a circle, because what is round is a person. On a folder it is on the front, and at the size of a list at the corner. |
+| A369 | An emoji or a picture that somebody chose for a file takes the place of its thumbnail. A color alone does not, and is a line around it. |
+| A370 | A calendar has one color, for everybody. The setting of its own is gone, and so is a color only for oneself. Choosing one in Apple's Calendar changes it for everybody, if one has Write, and is refused otherwise. A calendar without one gets a color by itself in the app, as before. |
+| A371 | An avatar cannot be customized. Its picture is the one everybody sees beside its name. |
+| A372 | What is inside a folder on another server cannot be customized. The connected folder itself can. |
 
 ## Open questions
 

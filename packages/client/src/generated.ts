@@ -557,6 +557,12 @@ export type Entry = {
    * lists.
    */
   facts: { [name: string]: unknown };
+  /**
+   * For a folder: whether you would find anything in it. Null if that is not
+   * known, because nobody has looked into it on another server yet, and for
+   * what a driver lists.
+   */
+  filled: boolean | null;
   /** The hash of its contents, so that a device knows whether it has them. */
   hash: string | null;
   /** Whether other nodes can be in it. */
@@ -577,6 +583,8 @@ export type Entry = {
   limited: boolean;
   /** Where it leads, if it is a link. */
   link: Ref | null;
+  /** How it looks, if somebody chose that. See `customize`. */
+  look: Look | null;
   /** When it was made. */
   made: number | null;
   /** Its name. */
@@ -607,6 +615,11 @@ export type EntryPage = {
 
 /** Something that happens while you watch. */
 export type Event = {
+  /**
+   * The folder it was in before, if it went to another one and was there for
+   * you. There may be nothing left in that.
+   */
+  from?: NodeId | null | undefined;
   /** The change. */
   it: Happened;
   /** The folder it is in now, if you can open that. */
@@ -1238,6 +1251,22 @@ export type LiveDef = {
    * it.
    */
   needs: Level;
+};
+
+/**
+ * How a node looks to everybody who sees it, where somebody chose that. It has an
+ * emoji or a picture, and never both.
+ */
+export type Look = {
+  /** Its color. */
+  color: Shade | null;
+  /** One emoji, in front of its name. */
+  emoji: string | null;
+  /**
+   * A small picture, as a blob. Read it with `read`, the node as `ref` and this
+   * as `blob`.
+   */
+  picture: string | null;
 };
 
 /** Something that was made. */
@@ -1966,6 +1995,17 @@ export type Settings = {
   servers: string[];
 };
 
+/**
+ * A color without how light it is. That is for whoever shows it to work out, so
+ * that it can be seen on what is behind it.
+ */
+export type Shade = {
+  /** The hue in degrees, up to 359, as in OKLCH: 30 is red, 145 green and 260 blue. */
+  hue: number;
+  /** How much of it there is, up to 100. With 0 there is no color. */
+  saturation: number;
+};
+
 /** What one avatar was given at one node. */
 export type Share = {
   /** Their level. */
@@ -2098,8 +2138,12 @@ export type Suggestion = {
    * a person.
    */
   above: Crumb[];
+  /** For a folder: whether you would find anything in it. */
+  filled: boolean | null;
   /** Its kind. Empty for a person. */
   kind: string;
+  /** How it looks, if somebody chose that. */
+  look: Look | null;
   /**
    * Where in the name the letters are that were typed. The first of each,
    * and the one after its last, in units of UTF-16.
@@ -2343,7 +2387,7 @@ export type UserStatus = {
 export type WayKind = "person" | "mcp";
 
 /** What a change changed. */
-export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
+export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "look" | "account" | "trashed" | "restored" | "deleted" | "nothing";
 
 /** When a runner runs. */
 export type When = {
@@ -2609,6 +2653,29 @@ export interface Operations {
       rename?: boolean | undefined;
       /** The folder to move it to. You need Write there. */
       to?: Target | null | undefined;
+    };
+    answer: Entry;
+  };
+  /**
+   * Gives a node a color, and an emoji or a small picture in front of its name.
+   * Everybody who sees the node sees it that way. What is left out stays.
+   */
+  customize: {
+    input: {
+      /**
+       * Its color. One with a saturation of 0 takes it away. How light it is, is up
+       * to whoever shows it.
+       */
+      color?: Shade | null | undefined;
+      /** One emoji, in place of a picture. An empty text takes it away. */
+      emoji?: string | null | undefined;
+      /**
+       * A picture, as an uploaded blob, in place of an emoji: PNG, JPEG, WebP or GIF
+       * of at most 256 KB, and best a square. An empty text takes it away.
+       */
+      picture?: string | null | undefined;
+      /** The node. For a link, the link itself. */
+      ref: Target;
     };
     answer: Entry;
   };
@@ -4036,6 +4103,7 @@ export const OPERATIONS = {
   create: { does: 'changes', body: 'bytes_in' },
   link: { does: 'changes', body: 'none' },
   move: { does: 'changes', body: 'none' },
+  customize: { does: 'changes', body: 'none' },
   trash: { does: 'changes', body: 'none' },
   list_trash: { does: 'looks', body: 'none' },
   restore: { does: 'changes', body: 'none' },

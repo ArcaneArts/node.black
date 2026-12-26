@@ -207,8 +207,9 @@ fn records() -> Vec<RecordDef> {
             ],
         )
         .personal(),
-        // How somebody likes to see this calendar.
-        RecordDef::new("mine", vec![color(), yes("hidden", "Hidden")]).personal(),
+        // How somebody likes to see this calendar. Its color is the same for everybody, and
+        // the core keeps it as for any node.
+        RecordDef::new("mine", vec![yes("hidden", "Hidden")]).personal(),
         // An invitation or an answer on its way to a mail address.
         RecordDef::new(
             "letter",
@@ -360,9 +361,9 @@ fn actions() -> Vec<ActionDef> {
                 before(),
                 many("days", "Minutes before a whole day", Holds::Number),
             ]),
-        ActionDef::new("look_like", "Color for me")
+        ActionDef::new("look_like", "Hide it for me")
             .needs(Level::Read)
-            .input(vec![color(), yes("hidden", "Hidden")]),
+            .input(vec![yes("hidden", "Hidden")]),
         ActionDef::new("receive", "Take in a calendar file").input(vec![
             FieldDef::new("file", "File", Holds::Blob).required(),
             text("me", "Address it was sent to"),
@@ -413,7 +414,7 @@ pub fn manifest() -> Manifest {
         contract: CONTRACT,
         kinds: vec![Kind {
             extensions: vec!["ics".into()],
-            settings: vec![text("zone", "Time zone"), color()],
+            settings: vec![text("zone", "Time zone")],
             records: records(),
             actions: actions(),
             activity: vec![

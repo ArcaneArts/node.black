@@ -11,6 +11,7 @@ import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { COLORS } from './check-colors.ts';
+import { CUSTOMIZE } from './check-customize.ts';
 import { DOMAIN } from './check-domain.ts';
 import { ENTER } from './check-enter.ts';
 import { EMBED } from './check-embed.ts';
@@ -33,7 +34,7 @@ import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Quick look', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
+const FOLDER = ['Open', 'Quick look', 'Search inside', 'Share', 'Pin to sidebar', 'Customize', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -753,6 +754,7 @@ const ALL = [
   USER,
   SIGN_IN,
   COLORS,
+  CUSTOMIZE,
   SIDE,
   BROKEN,
   FRAME,

@@ -16,7 +16,9 @@ const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file,
                             total_now, total_old, total_trash, blob,
                             EXISTS (SELECT 1 FROM access WHERE access.node = nodes.id),
                             EXISTS (SELECT 1 FROM settings WHERE settings.node = nodes.id),
-                            coalesce(away, 0)
+                            coalesce(away, 0), look,
+                            EXISTS (SELECT 1 FROM nodes AS it
+                                    WHERE it.parent = nodes.id AND it.trashed IS NULL)
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
@@ -38,6 +40,8 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         has_settings: r.get(21)?,
         limited: r.get(10)?,
         link: r.get(11)?,
+        look: read_look(r.get(23)?),
+        filled: r.get(24)?,
         trashed: r.get(12)?,
         made: r.get(8)?,
         changed,
@@ -55,6 +59,13 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         },
         in_trash: r.get::<_, i64>(18)? as u64,
     })
+}
+
+/// It is only how something looks. If it cannot be read, that is no reason not to
+/// give anybody the node.
+fn read_look(text: Option<String>) -> Value {
+    let look = text.and_then(|text| serde_json::from_str(&text).ok());
+    look.unwrap_or_default()
 }
 
 pub(crate) fn entry(conn: &Connection, node: &str) -> Result<Entry> {
@@ -188,7 +199,8 @@ pub(crate) fn all_limited(conn: &Connection) -> Result<Vec<String>> {
 /// Whether a node has this blob, now or in any version.
 pub(crate) fn node_mentions(conn: &Connection, node: &str, blob: Hash) -> Result<bool> {
     let sql = "SELECT 1 FROM contents WHERE blob = ?1 AND node = ?2
-               UNION ALL SELECT 1 FROM attached WHERE blob = ?1 AND node = ?2";
+               UNION ALL SELECT 1 FROM attached WHERE blob = ?1 AND node = ?2
+               UNION ALL SELECT 1 FROM pictured WHERE blob = ?1 AND node = ?2";
     Ok(conn.prepare_cached(sql)?.exists(params![blob, node])?)
 }
 
@@ -288,6 +300,7 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
 pub(crate) fn who_has(conn: &Connection, blob: Hash) -> Result<Vec<String>> {
     let sql = "SELECT DISTINCT node FROM contents WHERE blob = ?1
                UNION SELECT node FROM attached WHERE blob = ?1
+               UNION SELECT node FROM pictured WHERE blob = ?1
                UNION SELECT node FROM notices WHERE blob = ?1";
     let mut find = conn.prepare(sql)?;
     let nodes = find.query_map([blob], |r| r.get::<_, String>(0))?;

@@ -82,15 +82,10 @@ pub async fn look(book: &Book<'_>, given: &Fields) -> Result<Outcome> {
         .collect();
     let mut reply = json!({ "events": events, "more": more });
     // How whoever looks likes to see it, so a screen has to ask only once.
-    let settings = cx.settings().await?;
     let mine = cx
         .find("mine", "mine")
         .await?
         .unwrap_or_else(|| Record::new("mine", "mine"));
-    let color = mine.fields.get("color").or_else(|| settings.get("color"));
-    if let Some(color) = color.filter(|c| c.is_string()) {
-        reply["color"] = color.clone();
-    }
     if mine.yes("hidden") {
         reply["hidden"] = true.into();
     }

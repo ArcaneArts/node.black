@@ -198,6 +198,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
     for sql in [
         "DELETE FROM contents WHERE node = ?1",
         "DELETE FROM attached WHERE node = ?1",
+        "DELETE FROM pictured WHERE node = ?1",
         "DELETE FROM usage WHERE node = ?1",
         "DELETE FROM settings WHERE node = ?1",
         "DELETE FROM memos WHERE node = ?1",

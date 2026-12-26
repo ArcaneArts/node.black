@@ -1,7 +1,7 @@
 // The days on a phone: one week that a finger pushes along, and that folds out
 // into its month.
 
-import type { Tint } from '@node-black/ui';
+import { type Shade, type Tint, tintColor } from '@node-black/ui';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DAY, type DayNumber, partsOf, weekOf } from '../days.ts';
 import './grid.css';
@@ -14,7 +14,7 @@ const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function Strip({ day, today, marks, onPick, month }: {
   day: DayNumber;
   today: DayNumber;
-  marks: ReadonlyMap<DayNumber, readonly Tint[]>;
+  marks: ReadonlyMap<DayNumber, readonly (Tint | Shade)[]>;
   onPick: (day: DayNumber) => void;
   /** The whole month. It gets what folds it in again. */
   month: (shut: () => void) => ReactNode;
@@ -64,7 +64,7 @@ export function Strip({ day, today, marks, onPick, month }: {
                   tabIndex={monday === week ? 0 : -1} onClick={() => onPick(one)}
                 >
                   <small>{NAMES[i]}</small><b>{partsOf(one).day}</b>
-                  <i>{marks.get(one)?.slice(0, 3).map((tint) => <u key={tint} style={{ background: `var(--tint-${tint})` }} />)}</i>
+                  <i>{marks.get(one)?.slice(0, 3).map((tint) => <u key={tintColor(tint)} style={{ background: tintColor(tint) }} />)}</i>
                 </button>
               ))}
             </div>

@@ -300,6 +300,21 @@ operations! {
         rename: bool,
     }
 
+    /// Gives a node a color, and an emoji or a small picture in front of its name.
+    /// Everybody who sees the node sees it that way. What is left out stays.
+    Customize "customize" (Changes, Needs::Level(Level::Write), of r#ref) -> Entry {
+        /// The node. For a link, the link itself.
+        r#ref: Target,
+        /// Its color. One with a saturation of 0 takes it away. How light it is, is up
+        /// to whoever shows it.
+        color: Option<Shade>,
+        /// One emoji, in place of a picture. An empty text takes it away.
+        emoji: Option<String>,
+        /// A picture, as an uploaded blob, in place of an emoji: PNG, JPEG, WebP or GIF
+        /// of at most 256 KB, and best a square. An empty text takes it away.
+        picture: Option<String>,
+    }
+
     /// Puts a node in the trash, with everything in it.
     Trash "trash" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
         /// The node.

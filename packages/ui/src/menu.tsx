@@ -1,13 +1,17 @@
 // The one menu. Right-click, touch and hold, the menu key and the three dots
 // all open it, with the same entries in the same order.
 
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './menu.css';
-import { type Acts, keySigns, type Ready, readyAll } from './acts.tsx';
+import './appearance.css';
+import { type Acts, type Further, keySigns, type Ready, readyAll } from './acts.tsx';
+import { PRESETS, sameShade } from './colors.ts';
+import { shadeStyle } from './marks.tsx';
 import { held } from './store.ts';
 import type { At } from './types.ts';
+import { PHONE, useMedia } from './width.ts';
 
 interface Open {
   at: At;
@@ -38,6 +42,38 @@ function topOf(y: number, choices: readonly (Ready | '-')[]): number {
   return tall <= Math.max(y, innerHeight - y) ? y : Math.max(0, Math.min(y, innerHeight - tall));
 }
 
+/** The menu beside an entry. `choose` does something once all of it is gone. */
+function Beside({ of: { shades, acts: all }, about, choose }: { of: Further; about: string; choose: (does: () => void) => void }) {
+  const on = shades && (shades.value === null ? 'none' : PRESETS.find((one) => sameShade(one.shade, shades.value))?.id);
+  const step = (e: KeyboardEvent<HTMLElement>) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const dots = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^=menuitem]')];
+    if (!by) return;
+    const next = dots[dots.indexOf(document.activeElement as HTMLElement) + by];
+    // Left of the first one is the way back, as in every menu.
+    if (!next && by < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    next?.focus();
+  };
+  return (
+    <DropdownMenu.SubContent className="nb-menu nb-glass" aria-label={about} sideOffset={4} alignOffset={-5} collisionPadding={12} loop>
+      {shades && (
+        <DropdownMenu.RadioGroup value={on ?? ''} className="nb-shades" aria-label="Color" onKeyDown={step}>
+          {PRESETS.map(({ id, name, shade }) => <DropdownMenu.RadioItem key={id} value={id} aria-label={name} title={name} data-shade="" style={shadeStyle(shade)} onSelect={() => choose(() => shades.onPick(shade))}><i aria-hidden /></DropdownMenu.RadioItem>)}
+        </DropdownMenu.RadioGroup>
+      )}
+      {all.map(({ id, label, icon: Shape, not, does }) => (
+        <DropdownMenu.Item key={id} disabled={not !== undefined} onSelect={() => choose(does)}>
+          {Shape ? <Shape size={16} strokeWidth={1.7} aria-hidden /> : <i aria-hidden />}
+          <span>{label}</span>
+          {not && <kbd data-why>{not}</kbd>}
+        </DropdownMenu.Item>
+      ))}
+    </DropdownMenu.SubContent>
+  );
+}
+
 /** Draws the menu. `Ui` has it already. */
 export function MenuHost() {
   const open = shown.use();
@@ -48,6 +84,7 @@ export function MenuHost() {
   const last = useRef<Open | null>(null);
   if (open) last.current = open;
   const isOpen = open !== null;
+  const phone = useMedia(PHONE);
   // It is about something on a page that is not there any more.
   useEffect(() => closeMenu, []);
   useLayoutEffect(() => {
@@ -87,7 +124,7 @@ export function MenuHost() {
             <div className="nb-menu-about">{now?.about}</div>
             {choices.map((one, i) => {
               if (one === '-') return <DropdownMenu.Separator key={`gap${i}`} className="nb-menu-gap" />;
-              const { id, label, icon: Shape, does, keys, on, alone, not } = one;
+              const { id, label, icon: Shape, does, keys, on, alone, not, more } = one;
               const inner = (
                 <>
                   {Shape ? <Shape size={16} strokeWidth={1.7} aria-hidden /> : <i aria-hidden />}
@@ -95,6 +132,14 @@ export function MenuHost() {
                   {(not ?? keys) && <kbd data-why={not !== undefined || undefined}>{not ?? (keys && keySigns(keys))}</kbd>}
                 </>
               );
+              if (more && !phone && not === undefined) {
+                return (
+                  <DropdownMenu.Sub key={id}>
+                    <DropdownMenu.SubTrigger onFocus={() => setOver(id)}>{inner}<ChevronRight size={15} aria-hidden /></DropdownMenu.SubTrigger>
+                    <DropdownMenu.Portal><Beside of={more()} about={label} choose={(does) => { chosen.current = does; }} /></DropdownMenu.Portal>
+                  </DropdownMenu.Sub>
+                );
+              }
               return on === undefined ? (
                 <DropdownMenu.Item key={id} disabled={not !== undefined} onSelect={() => { chosen.current = does; }} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
               ) : (

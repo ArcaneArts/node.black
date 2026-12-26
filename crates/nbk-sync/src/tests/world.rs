@@ -525,6 +525,11 @@ impl World {
             changed_by: None,
             limited: node.limited,
             link: None,
+            look: None,
+            filled: level.filter(|_| node.holds).map(|_| {
+                let mut all = self.nodes.values();
+                all.any(|it| it.parent.as_ref() == Some(at) && it.trashed.is_none())
+            }),
             trashed: trashed.map(|(by, at)| Trashed {
                 by: self.who(by),
                 at: *at,

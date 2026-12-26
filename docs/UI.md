@@ -174,6 +174,16 @@ What is in sight when a screen loads fades up, one part after the other, in the 
 - **It stays cheap.** At most 40 things move, and only what is in sight is looked at. With more, whole groups go together, such as the weeks of a full month. It uses the Web Animations API and no classes, because an editor reacts to those.
 - **Drawing by hand** in a `Canvas`, say with `data-enter` what is a part: `one`, `each`, `parts` or `still`. Say `aria-busy` while some of it is on its way. Whoever measures something right after a page appears uses `shiftOf`, or finds it up to 10 pixels lower.
 
+### Colors and signs of things
+
+Any node can have a color, and an emoji or a picture ([what is kept](DESIGN.md#how-a-node-looks)). `leadOf` in the app says what stands in front of a name, and `LeadMark` draws it, everywhere. A screen that draws an icon of its own adds `lookOf(node)` to it.
+
+- **A folder with something in it is full, and an empty one is an outline**, with or without a color. If nobody knows yet, it is drawn full, because hardly any are empty.
+- **An emoji or a picture stands on the front of a folder.** Below 24 pixels it could not be told apart there, so it is larger and sticks out at the corner.
+- **With anything else it stands in place of the icon.** Pictures have round corners, like the thumbnails of files, because what is round is a person. A sign that somebody chose also takes the place of a thumbnail. A color alone is a line around one.
+- **`drawn` in `colors.ts` works out how light a color is**, from the hardest surface there is: a chosen row on any background that somebody may have. It has 3 to 1 there and 4.5 to 1 in high contrast, and `colors.test.ts` tries every hue. So orange and yellow are darker in the light.
+- **Color is never all there is.** The name stands beside it, the color that is chosen has a ring, and each has a name for screen readers.
+
 ### Ideas
 
 Ideas to try in the drafts. Each stays only if it survives being looked at.

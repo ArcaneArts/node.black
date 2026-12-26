@@ -20,7 +20,7 @@ const MOST_LINES: usize = 200_000;
 
 /// What a picture is, by how it starts. Only what every browser shows, and
 /// nothing that can have a program in it.
-fn ending(start: &[u8]) -> Option<&'static str> {
+pub(crate) fn ending(start: &[u8]) -> Option<&'static str> {
     match start {
         [0x89, b'P', b'N', b'G', ..] => Some("png"),
         [0xff, 0xd8, 0xff, ..] => Some("jpg"),
