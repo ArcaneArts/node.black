@@ -55,6 +55,8 @@ const BESIDE: usize = 10;
 /// The most that is kept of what steps say for the page of the run.
 const LONGEST_SUMMARY: usize = 1 << 20;
 const MOST_MARKS: usize = 200;
+/// The most that a job can give to later ones, the same as at GitHub.
+const LONGEST_OUTPUTS: usize = 1 << 20;
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
@@ -172,11 +174,16 @@ pub(crate) fn run(task: &Task, conf: &Steps, until: &Until) -> Ended {
 fn with_docker(task: &Task, conf: &Steps, docker: &Docker, until: &Until) -> Result<Ended> {
     let words = |e: std::io::Error| e.to_string();
     let work = task.folder.join(WORK).canonicalize().map_err(words)?;
-    let script = std::fs::read(work.join(FILE)).map_err(|e| format!("what to do is missing: {e}"))?;
+    let script =
+        std::fs::read(work.join(FILE)).map_err(|e| format!("what to do is missing: {e}"))?;
     let mut script: Script = serde_json::from_slice(&script).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&docker.desk).map_err(words)?;
 
-    let secrets: Map<String, Value> = conf.secrets.iter().map(|(n, v)| (n.clone(), json!(v))).collect();
+    let secrets: Map<String, Value> = conf
+        .secrets
+        .iter()
+        .map(|(n, v)| (n.clone(), json!(v)))
+        .collect();
     let mut hidden: Vec<String> = conf.secrets.values().cloned().collect();
     hidden.extend(conf.door.iter().map(|(_, key)| key.clone()));
     let mut fixed = std::mem::take(&mut script.contexts);
@@ -188,7 +195,9 @@ fn with_docker(task: &Task, conf: &Steps, docker: &Docker, until: &Until) -> Res
     fixed.insert("secrets".into(), Value::Object(secrets));
 
     if script.container.is_none() && !conf.commands {
-        return Err("this computer does not run commands without a container for this person".into());
+        return Err(
+            "this computer does not run commands without a container for this person".into(),
+        );
     }
     let needs_docker = script.container.is_some() || !script.services.is_empty();
     if needs_docker && conf.program.is_empty() {
@@ -222,12 +231,19 @@ fn with_docker(task: &Task, conf: &Steps, docker: &Docker, until: &Until) -> Res
     let text = serde_json::to_vec(&report).map_err(|e| e.to_string())?;
     std::fs::write(task.folder.join(REPORT), text).map_err(words)?;
     let too_long = matches!(*hold(&shop.stop), Some((Stop::TooLong, _)));
-    let failed = report.steps.iter().find(|step| step.end == End::Failure && !step.forgiven);
+    let failed = report
+        .steps
+        .iter()
+        .find(|step| step.end == End::Failure && !step.forgiven);
     Ok(Ended {
-        code: (!too_long && report.end != End::Cancelled).then_some(i32::from(report.end != End::Success)),
+        code: (!too_long && report.end != End::Cancelled)
+            .then_some(i32::from(report.end != End::Success)),
         why: match report.end {
             End::Success => None,
-            _ if too_long => Some(format!("it took longer than {} minutes", task.limit.as_secs().div_ceil(60))),
+            _ if too_long => Some(format!(
+                "it took longer than {} minutes",
+                task.limit.as_secs().div_ceil(60)
+            )),
             End::Cancelled => Some("it was ended".into()),
             _ => failed.map(|step| format!("{} failed", step.name)),
         },
@@ -258,7 +274,8 @@ impl Shop {
             docker.for_steps(of, self.conf.door.as_ref().map(|(port, _)| *port))?;
             let ask = "printf '%s\\n%s\\n' \"$PATH\" \"$HOME\"";
             let said = docker.asks(&["exec", &docker.name, "sh", "-c", ask]);
-            let said = said.ok_or("there is no `sh` in the container for the steps, and they need one")?;
+            let said =
+                said.ok_or("there is no `sh` in the container for the steps, and they need one")?;
             let mut said = said.lines().map(str::to_owned);
             self.place = Place::Contained(Contained {
                 docker: docker.clone(),
@@ -274,20 +291,33 @@ impl Shop {
             say(format!("Starting the service {id} from {}", of.image));
             let name = docker.service(id, of, beside, container.is_none())?;
             let ports: Map<String, Value> = match container.is_none() {
-                true => docker.ports(&name).into_iter().map(|(a, b)| (a, json!(b))).collect(),
-                false => of.ports.iter().map(|port| {
-                    let port = port.split('/').next().unwrap_or(port);
-                    let port = port.rsplit(':').next().unwrap_or(port);
-                    (port.to_owned(), json!(port))
-                }).collect(),
+                true => docker
+                    .ports(&name)
+                    .into_iter()
+                    .map(|(a, b)| (a, json!(b)))
+                    .collect(),
+                false => of
+                    .ports
+                    .iter()
+                    .map(|port| {
+                        let port = port.split('/').next().unwrap_or(port);
+                        let port = port.rsplit(':').next().unwrap_or(port);
+                        (port.to_owned(), json!(port))
+                    })
+                    .collect(),
             };
             job["services"][id] = json!({ "id": name, "network": docker.name, "ports": ports });
         }
         for (id, _) in &services {
-            let name = job["services"][id]["id"].as_str().unwrap_or_default().to_owned();
+            let name = job["services"][id]["id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
             let stopped = || until.wait().is_some();
             if let Err(why) = docker.is_well(id, &name, &stopped) {
-                let said = docker.asks(&["logs", "--tail", "50", &name]).unwrap_or_default();
+                let said = docker
+                    .asks(&["logs", "--tail", "50", &name])
+                    .unwrap_or_default();
                 say(said);
                 return Err(why);
             }
@@ -317,7 +347,11 @@ impl Shop {
 
     /// The variables that every step has, and `runner`.
     fn surroundings(&mut self, github: &Value, event: &str, folder: &dyn Fn(&str) -> String) {
-        let arch = if cfg!(target_arch = "aarch64") { "ARM64" } else { "X64" };
+        let arch = if cfg!(target_arch = "aarch64") {
+            "ARM64"
+        } else {
+            "X64"
+        };
         let runner = json!({
             "name": self.conf.computer,
             "os": self.place.system(),
@@ -331,23 +365,54 @@ impl Shop {
         let mut env = BTreeMap::from([("CI".to_owned(), "true".to_owned())]);
         env.insert("GITHUB_ACTIONS".into(), "true".into());
         for name in ["name", "os", "arch", "temp", "tool_cache", "environment"] {
-            env.insert(format!("RUNNER_{}", name.to_uppercase()), shown(&runner[name]));
+            env.insert(
+                format!("RUNNER_{}", name.to_uppercase()),
+                shown(&runner[name]),
+            );
         }
         for name in [
-            "actor", "actor_id", "base_ref", "event_name", "head_ref", "job", "ref", "ref_name",
-            "ref_protected", "ref_type", "repository", "repository_id", "repository_owner",
-            "repository_owner_id", "retention_days", "run_attempt", "run_id", "run_number", "sha",
-            "triggering_actor", "workflow", "workflow_ref", "workflow_sha", "server_url", "api_url",
+            "actor",
+            "actor_id",
+            "base_ref",
+            "event_name",
+            "head_ref",
+            "job",
+            "ref",
+            "ref_name",
+            "ref_protected",
+            "ref_type",
+            "repository",
+            "repository_id",
+            "repository_owner",
+            "repository_owner_id",
+            "retention_days",
+            "run_attempt",
+            "run_id",
+            "run_number",
+            "sha",
+            "triggering_actor",
+            "workflow",
+            "workflow_ref",
+            "workflow_sha",
+            "server_url",
+            "api_url",
             "graphql_url",
         ] {
-            env.insert(format!("GITHUB_{}", name.to_uppercase()), shown(&github[name]));
+            env.insert(
+                format!("GITHUB_{}", name.to_uppercase()),
+                shown(&github[name]),
+            );
         }
         env.insert("GITHUB_WORKSPACE".into(), self.workspace.clone());
         env.insert("GITHUB_EVENT_PATH".into(), event.into());
         if let Place::Contained(it) = &self.place {
             // What the image says itself is right for a machine. A container that a job
             // names has a home of its own at GitHub.
-            let home = if self.script.machine { it.home.clone() } else { folder("_home") };
+            let home = if self.script.machine {
+                it.home.clone()
+            } else {
+                folder("_home")
+            };
             env.insert("HOME".into(), home);
         }
         let mut more = BTreeMap::new();
@@ -357,10 +422,15 @@ impl Shop {
             env.insert("GITHUB_SERVER_URL".into(), door.clone());
             env.insert("GITHUB_API_URL".into(), format!("{door}/api/v3"));
             env.insert("GITHUB_GRAPHQL_URL".into(), format!("{door}/api/graphql"));
-            for name in ["ACTIONS_RUNTIME_URL", "ACTIONS_RESULTS_URL", "ACTIONS_CACHE_URL"] {
+            for name in [
+                "ACTIONS_RUNTIME_URL",
+                "ACTIONS_RESULTS_URL",
+                "ACTIONS_CACHE_URL",
+            ] {
                 self.keys.insert(name.into(), format!("{door}/"));
             }
-            self.keys.insert("ACTIONS_RUNTIME_TOKEN".into(), key.clone());
+            self.keys
+                .insert("ACTIONS_RUNTIME_TOKEN".into(), key.clone());
             more.insert("token", key.clone());
             more.insert("api_url", format!("{door}/api/v3"));
             more.insert("graphql_url", format!("{door}/api/graphql"));
@@ -371,7 +441,10 @@ impl Shop {
         more.insert("workspace", self.workspace.clone());
         more.insert("event_path", event.into());
         if let Some(Value::Object(github)) = self.fixed.get_mut("github") {
-            github.extend(more.into_iter().map(|(name, value)| (name.to_owned(), json!(value))));
+            github.extend(
+                more.into_iter()
+                    .map(|(name, value)| (name.to_owned(), json!(value))),
+            );
         }
         self.fixed.insert("runner".into(), runner);
         self.env = env;
@@ -391,11 +464,21 @@ impl Shop {
         }
     }
 
-    fn filled(&self, of: &nbk_workflow::read::Container, look: &Look) -> Result<nbk_workflow::read::Container> {
+    fn filled(
+        &self,
+        of: &nbk_workflow::read::Container,
+        look: &Look,
+    ) -> Result<nbk_workflow::read::Container> {
         let text = |text: &String| fill::text(text, look);
         let all = |all: &[String]| all.iter().map(text).collect::<Result<Vec<_>>>();
-        let env = of.env.iter().map(|(name, value)| Ok((name.clone(), text(value)?)));
-        let login = of.login.as_ref().map(|(user, password)| Ok::<_, String>((text(user)?, text(password)?)));
+        let env = of
+            .env
+            .iter()
+            .map(|(name, value)| Ok((name.clone(), text(value)?)));
+        let login = of
+            .login
+            .as_ref()
+            .map(|(user, password)| Ok::<_, String>((text(user)?, text(password)?)));
         Ok(nbk_workflow::read::Container {
             image: text(&of.image)?.trim_start_matches("docker://").to_owned(),
             login: login.transpose()?.filter(|(user, _)| !user.is_empty()),
@@ -445,7 +528,11 @@ impl Shop {
         let mut after: Vec<(usize, After)> = Vec::new();
         std::thread::scope(|scope| {
             // What runs beside the others: which step, how to end it, and what comes of it.
-            let mut beside: Vec<(usize, Arc<AtomicBool>, std::thread::ScopedJoinHandle<'_, Came>)> = vec![];
+            let mut beside: Vec<(
+                usize,
+                Arc<AtomicBool>,
+                std::thread::ScopedJoinHandle<'_, Came>,
+            )> = vec![];
             for (at, step) in self.script.steps.iter().enumerate() {
                 let began = now();
                 let name = called(step, &look);
@@ -473,17 +560,31 @@ impl Shop {
                 });
                 if !runs {
                     report.steps.push(done);
-                    note(&mut look, step, &Came { end: report.steps[at].end, ..Came::default() }, false);
+                    note(
+                        &mut look,
+                        step,
+                        &Came {
+                            end: report.steps[at].end,
+                            ..Came::default()
+                        },
+                        false,
+                    );
                     continue;
                 }
                 hold(&self.mouth).begins(at, &name);
                 if step.background {
-                    while beside.iter().filter(|(_, _, running)| !running.is_finished()).count() >= BESIDE {
+                    while beside
+                        .iter()
+                        .filter(|(_, _, running)| !running.is_finished())
+                        .count()
+                        >= BESIDE
+                    {
                         self.moment(Some(until));
                     }
                     let cancel = Arc::new(AtomicBool::new(false));
                     let (look, stop) = (look.clone(), cancel.clone());
-                    let running = scope.spawn(move || self.step(&look, step, at, 0, None, Some(stop)));
+                    let running =
+                        scope.spawn(move || self.step(&look, step, at, 0, None, Some(stop)));
                     beside.push((at, cancel, running));
                     done.end = End::Success;
                     report.steps.push(done);
@@ -500,7 +601,8 @@ impl Shop {
                         (Some(ids), _) => ids.is_empty() || ids.iter().any(|id| is(other, id)),
                         _ => false,
                     };
-                    let (these, others) = beside.into_iter().partition(|(other, _, _)| wanted(*other));
+                    let (these, others) =
+                        beside.into_iter().partition(|(other, _, _)| wanted(*other));
                     beside = others;
                     let ends = step.cancels.is_some();
                     let end = self.join(these, ends, &mut look, &mut report, &mut after, until);
@@ -544,7 +646,13 @@ impl Shop {
                 look.so_far = end;
             }
             let _ = at;
-            report.steps.push(Done { name: one.name, end, began, ended: now(), ..Done::default() });
+            report.steps.push(Done {
+                name: one.name,
+                end,
+                began,
+                ended: now(),
+                ..Done::default()
+            });
         }
         report.end = match self.stopped() {
             Some(_) => End::Cancelled,
@@ -557,7 +665,11 @@ impl Shop {
     #[allow(clippy::type_complexity, reason = "it is only this list")]
     fn join(
         &self,
-        these: Vec<(usize, Arc<AtomicBool>, std::thread::ScopedJoinHandle<'_, Came>)>,
+        these: Vec<(
+            usize,
+            Arc<AtomicBool>,
+            std::thread::ScopedJoinHandle<'_, Came>,
+        )>,
         cancel: bool,
         look: &mut Look<'_>,
         report: &mut Report,
@@ -592,6 +704,7 @@ impl Shop {
     }
 
     fn finish(&self, mut report: Report, look: &Look) -> Report {
+        let mut long = 0;
         for (name, value) in &self.script.outputs {
             match fill::text(value, look) {
                 Ok(value) if value.is_empty() => {}
@@ -600,7 +713,14 @@ impl Shop {
                     let text = format!("The output {name} has a secret in it, so it is left out.");
                     self.mark("warning", &text, 0);
                 }
-                Ok(value) => report.outputs.push((name.clone(), value)),
+                Ok(value) if long + value.len() > LONGEST_OUTPUTS => {
+                    let text = format!("The output {name} is too long, so it is left out.");
+                    self.mark("warning", &text, 0);
+                }
+                Ok(value) => {
+                    long += value.len();
+                    report.outputs.push((name.clone(), value));
+                }
                 Err(why) => self.mark("warning", &format!("The output {name}: {why}"), 0),
             }
         }
@@ -622,12 +742,17 @@ impl Shop {
     fn keep_mark(&self, mut mark: Mark) {
         let mouth = hold(&self.mouth);
         mark.text = mouth.masked(&mark.text).chars().take(4000).collect();
-        mark.title = mark.title.map(|title| mouth.masked(&title).chars().take(200).collect());
+        mark.title = mark
+            .title
+            .map(|title| mouth.masked(&title).chars().take(200).collect());
         drop(mouth);
         // A path in the repository, however the step wrote it.
         mark.path = mark.path.map(|path| {
             let below = path.strip_prefix(&*self.workspace).unwrap_or(&path);
-            below.trim_start_matches("./").trim_start_matches('/').to_owned()
+            below
+                .trim_start_matches("./")
+                .trim_start_matches('/')
+                .to_owned()
         });
         let mut marks = hold(&self.marks);
         if marks.len() < MOST_MARKS {
@@ -671,9 +796,13 @@ impl Shop {
         let mut look = look.clone();
         set_all(&mut look, &step.env)?;
         let minutes = fill::value(&step.limit, &look)?;
-        let minutes = shown(&minutes).parse::<f64>().ok().filter(|minutes| *minutes > 0.0);
+        let minutes = shown(&minutes)
+            .parse::<f64>()
+            .ok()
+            .filter(|minutes| *minutes > 0.0);
         let limits = Limits {
-            end: minutes.map(|minutes| Instant::now() + Duration::from_secs_f64(minutes.min(1e6) * 60.0)),
+            end: minutes
+                .map(|minutes| Instant::now() + Duration::from_secs_f64(minutes.min(1e6) * 60.0)),
             cancel,
         };
         match (&step.run, &step.uses) {
@@ -697,11 +826,18 @@ impl Shop {
             None => None,
         };
         let (ending, args) = self.shell(shell.as_deref());
-        let posix = matches!(args.first().map(|first| first.rsplit('/').next().unwrap_or(first)), Some("bash" | "sh" | "dash" | "zsh"));
+        let posix = matches!(
+            args.first()
+                .map(|first| first.rsplit('/').next().unwrap_or(first)),
+            Some("bash" | "sh" | "dash" | "zsh")
+        );
         let script = fill::script(run, look, posix)?;
         let number = next();
         let file = format!("{}/_temp/{number}{ending}", self.place.top());
-        let folder = step.folder.as_ref().or(self.script.defaults.folder.as_ref());
+        let folder = step
+            .folder
+            .as_ref()
+            .or(self.script.defaults.folder.as_ref());
         let folder = folder.map(|folder| fill::text(folder, look)).transpose()?;
         let folder = match folder {
             Some(folder) if folder.starts_with('/') => folder,
@@ -709,15 +845,22 @@ impl Shop {
             None => self.workspace.clone(),
         };
         let text = match (ending, cfg!(windows)) {
-            (".ps1", _) => format!("$ErrorActionPreference = 'stop'\n{}\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) {{ exit $LASTEXITCODE }}\n", script.text),
+            (".ps1", _) => format!(
+                "$ErrorActionPreference = 'stop'\n{}\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) {{ exit $LASTEXITCODE }}\n",
+                script.text
+            ),
             _ => script.text,
         };
         self.place.write(&[(file.clone(), text.into_bytes())])?;
-        let args = args.iter().map(|arg| arg.replace("{0}", &file)).collect::<Vec<_>>();
+        let args = args
+            .iter()
+            .map(|arg| arg.replace("{0}", &file))
+            .collect::<Vec<_>>();
         {
             let mouth = &mut *hold(&self.mouth);
             mouth.say(Some(at), "##[group]What it runs");
-            run.lines().for_each(|line| mouth.say(Some(at), &format!("\u{1b}[36m{line}\u{1b}[0m")));
+            run.lines()
+                .for_each(|line| mouth.say(Some(at), &format!("\u{1b}[36m{line}\u{1b}[0m")));
             mouth.say(Some(at), "##[endgroup]");
         }
         let mut env = look.env.clone();
@@ -727,16 +870,25 @@ impl Shop {
 
     /// The ending of a file for a shell, and how to run it.
     fn shell(&self, shell: Option<&str>) -> (&'static str, Vec<String>) {
-        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let words = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
         let windows = matches!(self.place, Place::Here(_)) && cfg!(windows);
         match shell {
             None if windows => (".ps1", words("pwsh -command . '{0}'")),
-            None if self.place.asks(&["bash", "-c", "true"]).is_some() => (".sh", words("bash -e {0}")),
+            None if self.place.asks(&["bash", "-c", "true"]).is_some() => {
+                (".sh", words("bash -e {0}"))
+            }
             None => (".sh", words("sh -e {0}")),
             Some("bash") => (".sh", words("bash --noprofile --norc -eo pipefail {0}")),
             Some("sh") => (".sh", words("sh -e {0}")),
             Some("python") => (".py", words("python {0}")),
-            Some(shell @ ("pwsh" | "powershell")) => (".ps1", vec![shell.into(), "-command".into(), ". '{0}'".into()]),
+            Some(shell @ ("pwsh" | "powershell")) => (
+                ".ps1",
+                vec![shell.into(), "-command".into(), ". '{0}'".into()],
+            ),
             Some("cmd") => (".cmd", words("cmd /D /E:ON /V:OFF /S /C {0}")),
             Some(other) => {
                 let mut words = words(other);
@@ -765,19 +917,27 @@ impl Shop {
             env.insert(format!("GITHUB_{}", name.to_uppercase()), value.clone());
         }
         env.extend(more);
-        let path = env.get("PATH").cloned().unwrap_or_else(|| self.place.path().to_owned());
+        let path = env
+            .get("PATH")
+            .cloned()
+            .unwrap_or_else(|| self.place.path().to_owned());
         env.insert("PATH".into(), path);
         let files = ["env", "output", "path", "state", "step_summary"];
         let folder_for_us = format!("{}/_temp/nbk-{}", self.place.top(), next());
         self.place.folders(std::slice::from_ref(&folder_for_us))?;
         let files = files.map(|name| (name, format!("{folder_for_us}/{name}")));
-        let empty: Vec<_> = files.iter().map(|(_, path)| (path.clone(), vec![])).collect();
+        let empty: Vec<_> = files
+            .iter()
+            .map(|(_, path)| (path.clone(), vec![]))
+            .collect();
         self.place.write(&empty)?;
         for (name, path) in &files {
             env.insert(format!("GITHUB_{}", name.to_uppercase()), path.clone());
         }
         // Names that no environment can have would end the whole step.
-        env.retain(|name, value| !name.is_empty() && !name.contains(['=', '\0', '\n']) && !value.contains('\0'));
+        env.retain(|name, value| {
+            !name.is_empty() && !name.contains(['=', '\0', '\n']) && !value.contains('\0')
+        });
         let mut ear = Ear::new(at);
         let code = self.follow(what, &env, folder, &mut ear, until, limits)?;
         let read = self.place.read(&files.map(|(_, path)| path));
@@ -800,7 +960,11 @@ impl Shop {
         came.env.retain(|(name, _)| !ours(name));
         came.outputs = pairs(&text(1)).map_err(|why| format!("GITHUB_OUTPUT: {why}"))?;
         came.outputs.extend(ear.outputs);
-        came.path = text(2).lines().map(str::to_owned).filter(|line| !line.is_empty()).collect();
+        came.path = text(2)
+            .lines()
+            .map(str::to_owned)
+            .filter(|line| !line.is_empty())
+            .collect();
         came.state = pairs(&text(3)).map_err(|why| format!("GITHUB_STATE: {why}"))?;
         came.state.extend(ear.state);
         let said = text(4);
@@ -834,9 +998,11 @@ impl Shop {
         }
         let mut running = match what {
             What::Command(args) => self.place.start(args, env, folder)?,
-            What::Container { image, entrypoint, args } => {
-                self.start_container(image, *entrypoint, args, env)?
-            }
+            What::Container {
+                image,
+                entrypoint,
+                args,
+            } => self.start_container(image, *entrypoint, args, env)?,
         };
         let mut from = take_pipe(&running).ok_or("nobody can hear it")?;
         let (tell, hear) = sync_channel::<Vec<u8>>(256);
@@ -858,9 +1024,13 @@ impl Shop {
                 break;
             }
             let stop = self.stopped();
-            let cancelled = limits.cancel.as_ref().is_some_and(|cancel| cancel.load(Ordering::Acquire));
+            let cancelled = limits
+                .cancel
+                .as_ref()
+                .is_some_and(|cancel| cancel.load(Ordering::Acquire));
             let late_now = limits.end.is_some_and(|end| Instant::now() >= end);
-            let over = late.is_none() && stop.is_some() || late.is_some_and(|end| Instant::now() >= end);
+            let over =
+                late.is_none() && stop.is_some() || late.is_some_and(|end| Instant::now() >= end);
             if over || cancelled || late_now {
                 match asked {
                     None => {
@@ -897,7 +1067,9 @@ impl Shop {
             }
         }
         ear.ends(self);
-        Ok(status.filter(|_| asked.is_none()).map(|status| status.code().unwrap_or(1)))
+        Ok(status
+            .filter(|_| asked.is_none())
+            .map(|status| status.code().unwrap_or(1)))
     }
 
     /// What something ready-made wanted to do at the end.
@@ -906,7 +1078,15 @@ impl Shop {
         let done = match &one.does {
             Does::Node(file) => self.node(at).and_then(|mut args| {
                 args.push(file.clone());
-                self.runs(&look, &What::Command(&args), one.env.clone(), &self.workspace, at, Some(until), &Limits::default())
+                self.runs(
+                    &look,
+                    &What::Command(&args),
+                    one.env.clone(),
+                    &self.workspace,
+                    at,
+                    Some(until),
+                    &Limits::default(),
+                )
             }),
             Does::Docker { image, entrypoint } => self.in_docker(
                 &look,
@@ -941,7 +1121,10 @@ fn called(step: &Step, look: &Look<'_>) -> String {
         (_, Some(run), _) => {
             let line = run.lines().map(str::trim).find(|line| !line.is_empty());
             let line = line.unwrap_or("");
-            format!("Run {}", fill::text(line, look).unwrap_or_else(|_| line.to_owned()))
+            format!(
+                "Run {}",
+                fill::text(line, look).unwrap_or_else(|_| line.to_owned())
+            )
         }
         (_, _, Some(uses)) => format!("Run {uses}"),
         _ if step.cancels.is_some() => "End a step".into(),
@@ -962,8 +1145,16 @@ fn apply(look: &mut Look<'_>, came: &Came) {
         look.set(name, value.clone(), false);
     }
     if !came.path.is_empty() {
-        let before = look.env.get("PATH").cloned().unwrap_or_else(|| look.place.path().to_owned());
-        let sign = if look.place.system() == "Windows" { ";" } else { ":" };
+        let before = look
+            .env
+            .get("PATH")
+            .cloned()
+            .unwrap_or_else(|| look.place.path().to_owned());
+        let sign = if look.place.system() == "Windows" {
+            ";"
+        } else {
+            ":"
+        };
         let mut all: Vec<&str> = came.path.iter().rev().map(String::as_str).collect();
         all.push(&before);
         let path = all.join(sign);
@@ -974,7 +1165,11 @@ fn apply(look: &mut Look<'_>, came: &Came) {
 /// What later steps find below `steps`.
 fn note(look: &mut Look<'_>, step: &Step, came: &Came, forgiven: bool) {
     let Some(id) = &step.id else { return };
-    let outputs: Map<String, Value> = came.outputs.iter().map(|(n, v)| (n.clone(), json!(v))).collect();
+    let outputs: Map<String, Value> = came
+        .outputs
+        .iter()
+        .map(|(n, v)| (n.clone(), json!(v)))
+        .collect();
     let it = json!({
         "outputs": outputs,
         "outcome": came.end.word(),

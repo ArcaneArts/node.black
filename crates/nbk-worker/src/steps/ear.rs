@@ -48,22 +48,41 @@ impl Mouth {
 
     pub fn begins(&mut self, step: usize, name: &str) {
         let name = Some(self.masked(name));
-        self.sign(&Line { step, name, end: None, at: super::now() });
+        self.sign(&Line {
+            step,
+            name,
+            end: None,
+            at: super::now(),
+        });
     }
 
     pub fn ends(&mut self, step: usize, end: End) {
-        self.sign(&Line { step, name: None, end: Some(end), at: super::now() });
+        self.sign(&Line {
+            step,
+            name: None,
+            end: Some(end),
+            at: super::now(),
+        });
         let _ = std::io::stdout().flush();
     }
 
     /// Prints something of a step, or of the job before its first one.
     pub fn say(&mut self, step: Option<usize>, text: &str) {
         if let Some(step) = step.filter(|step| self.last != Some(*step)) {
-            self.sign(&Line { step, name: None, end: None, at: super::now() });
+            self.sign(&Line {
+                step,
+                name: None,
+                end: None,
+                at: super::now(),
+            });
         }
         for line in self.masked(text).split('\n') {
             // Nothing a step prints can look like one of ours.
-            let before = if line.trim_start().starts_with(SIGN) { "." } else { "" };
+            let before = if line.trim_start().starts_with(SIGN) {
+                "."
+            } else {
+                ""
+            };
             println!("{before}{line}");
         }
     }
@@ -110,7 +129,10 @@ impl Ear {
         let line = line.trim_end_matches(['\n', '\r']);
         let command = Command::read(line);
         if let Some(word) = &self.deaf {
-            if command.as_ref().is_some_and(|command| command.name == *word.to_lowercase()) {
+            if command
+                .as_ref()
+                .is_some_and(|command| command.name == *word.to_lowercase())
+            {
                 self.deaf = None;
                 return;
             }
@@ -135,7 +157,8 @@ impl Ear {
             "endgroup" => say("##[endgroup]".into()),
             "debug" | "echo" | "add-matcher" | "remove-matcher" => {}
             level @ ("error" | "warning" | "notice") => {
-                let number = |name: &str| command.get(name).and_then(|text| text.trim().parse().ok());
+                let number =
+                    |name: &str| command.get(name).and_then(|text| text.trim().parse().ok());
                 say(format!("##[{level}]{text}"));
                 shop.keep_mark(Mark {
                     level: level.into(),

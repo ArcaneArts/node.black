@@ -31,7 +31,13 @@ pub struct Settings {
 
 /// Something that goes in a name at GitHub.
 fn plain(text: &str) -> String {
-    let fine = |c: char| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '-' };
+    let fine = |c: char| {
+        if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+            c
+        } else {
+            '-'
+        }
+    };
     let text: String = text.chars().map(fine).collect();
     text.trim_matches(['-', '.']).to_owned()
 }
@@ -49,15 +55,28 @@ impl Settings {
             return Ok(Self::default());
         };
         let images = known.fields.get("images").and_then(Value::as_array);
-        let one = |it: &Value| Some((it["label"].as_str()?.to_owned(), it["image"].as_str()?.to_owned()));
+        let one = |it: &Value| {
+            Some((
+                it["label"].as_str()?.to_owned(),
+                it["image"].as_str()?.to_owned(),
+            ))
+        };
         let name = plain(&cx.node.name);
-        let name = if name.is_empty() { "repository".into() } else { name };
+        let name = if name.is_empty() {
+            "repository".into()
+        } else {
+            name
+        };
         Ok(Self {
             on: known.yes("on"),
             github: known.yes("github"),
             called: full_name(known.text("called")).unwrap_or(format!("node.black/{name}")),
             images: images.into_iter().flatten().filter_map(one).collect(),
-            cores: known.number("cores").and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0).unwrap_or(2),
+            cores: known
+                .number("cores")
+                .and_then(|n| u32::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .unwrap_or(2),
         })
     }
 }
@@ -103,7 +122,11 @@ pub fn file(repo: &Repo, at: Id, path: &str) -> git::Result<Option<String>> {
 
 /// The two names that the file of something ready-made can have.
 pub fn action_files(folder: &str) -> [String; 2] {
-    let below = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+    let below = if folder.is_empty() {
+        String::new()
+    } else {
+        format!("{folder}/")
+    };
     [format!("{below}action.yml"), format!("{below}action.yaml")]
 }
 
@@ -131,7 +154,9 @@ impl Scope for Here {
 /// The variables that people set.
 pub async fn variables(cx: &Cx) -> Result<Value> {
     let all = cx.all(Query::of(VARIABLE, 0)).await?;
-    let all = all.iter().map(|one| (one.text("name").to_owned(), json!(one.text("value"))));
+    let all = all
+        .iter()
+        .map(|one| (one.text("name").to_owned(), json!(one.text("value"))));
     Ok(Value::Object(all.collect()))
 }
 
@@ -139,7 +164,11 @@ pub async fn variables(cx: &Cx) -> Result<Value> {
 pub async fn secrets(cx: &Cx) -> Result<Vec<(String, Vec<String>)>> {
     let all = cx.all(Query::of(SECRET, 0)).await?;
     let one = |one: &Record| {
-        let branches = one.texts("branches").into_iter().map(str::to_owned).collect();
+        let branches = one
+            .texts("branches")
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         (one.text("name").to_owned(), branches)
     };
     Ok(all.iter().map(one).collect())
@@ -167,7 +196,8 @@ pub async fn out_of(cx: &Cx, blob: &str, wants: BTreeSet<String>) -> Result<Vec<
             what: "a project from GitHub".into(),
             why: format!("cannot be read: {e}"),
         })?;
-        let text = |(path, bytes): (String, Vec<u8>)| (path, String::from_utf8_lossy(&bytes).into_owned());
+        let text =
+            |(path, bytes): (String, Vec<u8>)| (path, String::from_utf8_lossy(&bytes).into_owned());
         Ok(found.into_iter().map(text).collect())
     })
     .await
@@ -184,16 +214,38 @@ fn named(steps: &mut [Step], project: &str, at: &str) {
 }
 
 /// Reads something ready-made out of the files of a project.
-pub fn read_action(files: &[(String, String)], path: &str, project: &str, at: &str) -> std::result::Result<Action, String> {
+pub fn read_action(
+    files: &[(String, String)],
+    path: &str,
+    project: &str,
+    at: &str,
+) -> std::result::Result<Action, String> {
     let places = action_files(path);
     let found = files.iter().find(|(name, _)| places.contains(name));
     let Some((name, text)) = found else {
-        let docker = if path.is_empty() { "Dockerfile".to_owned() } else { format!("{path}/Dockerfile") };
+        let docker = if path.is_empty() {
+            "Dockerfile".to_owned()
+        } else {
+            format!("{path}/Dockerfile")
+        };
         if files.iter().any(|(name, _)| *name == docker) {
-            let runs = Runs::Docker { image: "Dockerfile".into(), args: vec![], env: vec![], entrypoint: None, post: None };
-            return Ok(Action { name: project.into(), runs, ..Action::default() });
+            let runs = Runs::Docker {
+                image: "Dockerfile".into(),
+                args: vec![],
+                env: vec![],
+                entrypoint: None,
+                post: None,
+            };
+            return Ok(Action {
+                name: project.into(),
+                runs,
+                ..Action::default()
+            });
         }
-        return Err(format!("{project} has no action.yml at {}", if path.is_empty() { "its top" } else { path }));
+        return Err(format!(
+            "{project} has no action.yml at {}",
+            if path.is_empty() { "its top" } else { path }
+        ));
     };
     let mut read = action(text).map_err(|broken| format!("{project}, {name}, {broken}"))?;
     if let Runs::Steps(steps) = &mut read.runs {
@@ -204,7 +256,10 @@ pub fn read_action(files: &[(String, String)], path: &str, project: &str, at: &s
 
 /// What something ready-made says, by its path in a kept project.
 pub fn said(pin: &Record, path: &str) -> Option<Action> {
-    let says = pin.fields.get("says")?.get(if path.is_empty() { "." } else { path })?;
+    let says = pin
+        .fields
+        .get("says")?
+        .get(if path.is_empty() { "." } else { path })?;
     serde_json::from_value(says.clone()).ok()
 }
 
@@ -252,7 +307,9 @@ pub async fn needs(cx: &Cx, repo: &Repo, steps: &[Step], at: Id, github: bool) -
             }
             Ok(is @ (Uses::Here(_) | Uses::Same(_))) => {
                 let same = matches!(is, Uses::Same(_));
-                let (Uses::Here(path) | Uses::Same(path)) = is else { continue };
+                let (Uses::Here(path) | Uses::Same(path)) = is else {
+                    continue;
+                };
                 let (repo, folder) = (repo.clone(), path.clone());
                 let text = wait(move || {
                     for place in action_files(&folder) {
@@ -292,9 +349,15 @@ pub async fn left(cx: &Cx, run: &str) -> Result<Vec<Record>> {
 pub async fn at(cx: &Cx, name: &str) -> Result<(Repo, String, Id)> {
     let (repo, name) = (open(cx).await?, name.trim().to_owned());
     wait(move || {
-        let name = if name.is_empty() { repo.default_branch()? } else { name };
+        let name = if name.is_empty() {
+            repo.default_branch()?
+        } else {
+            name
+        };
         let id = repo.branch(&name)?;
-        let id = id.ok_or_else(|| git::Error::NotFound { what: format!("the branch {name}") })?;
+        let id = id.ok_or_else(|| git::Error::NotFound {
+            what: format!("the branch {name}"),
+        })?;
         Ok((repo, name, id))
     })
     .await

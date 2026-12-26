@@ -11,7 +11,9 @@ const LARGEST: u64 = 1 << 20;
 fn number(field: &[u8]) -> u64 {
     // Large ones are written in another way, which none of ours need.
     let text = field.iter().take_while(|b| **b != 0 && **b != b' ');
-    text.fold(0, |sum, b| sum.wrapping_mul(8) + u64::from(b.wrapping_sub(b'0') & 7))
+    text.fold(0, |sum, b| {
+        sum.wrapping_mul(8) + u64::from(b.wrapping_sub(b'0') & 7)
+    })
 }
 
 fn text(field: &[u8]) -> String {
@@ -36,7 +38,10 @@ fn long_path(header: &[u8]) -> Option<String> {
 
 /// Gives every ordinary file whose path `wants`, without the folder that everything is
 /// in. A file that is too large is left out.
-pub fn files(packed: impl Read, wants: impl Fn(&str) -> bool) -> io::Result<Vec<(String, Vec<u8>)>> {
+pub fn files(
+    packed: impl Read,
+    wants: impl Fn(&str) -> bool,
+) -> io::Result<Vec<(String, Vec<u8>)>> {
     let mut from = flate2::read::MultiGzDecoder::new(packed).take(MOST);
     let (mut out, mut named) = (Vec::new(), None::<String>);
     let mut header = [0_u8; 512];
@@ -57,14 +62,22 @@ pub fn files(packed: impl Read, wants: impl Fn(&str) -> bool) -> io::Result<Vec<
                 let mut bytes = vec![0; long as usize];
                 from.read_exact(&mut bytes)?;
                 skip -= long;
-                named = if sort == b'x' { long_path(&bytes) } else { Some(text(&bytes)) };
+                named = if sort == b'x' {
+                    long_path(&bytes)
+                } else {
+                    Some(text(&bytes))
+                };
             }
             b'g' => {}
             sort => {
                 let short = text(&header[..100]);
                 let above = text(&header[345..500]);
                 let is_new = &header[257..262] == b"ustar" && !above.is_empty();
-                let short = if is_new { format!("{above}/{short}") } else { short };
+                let short = if is_new {
+                    format!("{above}/{short}")
+                } else {
+                    short
+                };
                 let path = named.take().unwrap_or(short);
                 let path = path.split_once('/').map_or("", |(_, path)| path).to_owned();
                 if matches!(sort, b'0' | 0) && long <= LARGEST && wants(&path) {
@@ -92,7 +105,11 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let deep = format!("project-1/{}/{}", "a".repeat(90), "b".repeat(90));
         std::fs::create_dir_all(folder.path().join(&deep)).unwrap();
-        for (path, text) in [("project-1/action.yml", "one"), (&*format!("{deep}/action.yml"), "two"), ("project-1/other", "no")] {
+        for (path, text) in [
+            ("project-1/action.yml", "one"),
+            (&*format!("{deep}/action.yml"), "two"),
+            ("project-1/other", "no"),
+        ] {
             std::fs::write(folder.path().join(path), text).unwrap();
         }
         for format in ["ustar", "pax", "gnutar"] {
@@ -107,7 +124,10 @@ mod tests {
             let read = std::fs::read(&pack).unwrap();
             let mut found = files(&*read, |path| path.ends_with("action.yml")).unwrap();
             found.sort_by_key(|(path, _)| path.len());
-            let found: Vec<_> = found.iter().map(|(path, text)| (path.len(), &text[..])).collect();
+            let found: Vec<_> = found
+                .iter()
+                .map(|(path, text)| (path.len(), &text[..]))
+                .collect();
             assert_eq!(found, [(10, &b"one"[..]), (192, b"two")], "{format}");
             // Cut anywhere, it is no crash.
             for end in (0..read.len()).step_by(37) {

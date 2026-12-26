@@ -133,7 +133,8 @@ impl Store {
 
     /// One that this job is bringing, by its number, or by its name and version.
     pub fn arriving(&self, job: &str, number: i64) -> Result<Option<Kept>> {
-        let sql = format!("SELECT {COLUMNS} FROM kept WHERE number = ?1 AND job = ?2 AND whole = 0");
+        let sql =
+            format!("SELECT {COLUMNS} FROM kept WHERE number = ?1 AND job = ?2 AND whole = 0");
         let conn = hold(&self.conn);
         let found = conn.query_row(&sql, params![number, job], kept).optional();
         found.map_err(wrong)
@@ -169,7 +170,11 @@ impl Store {
         let conn = hold(&self.conn);
         let find = |place: &str, name: &str, exact: bool| {
             // Not LIKE, where some letters mean something else.
-            let how = if exact { "name = ?3" } else { "substr(name, 1, length(?3)) = ?3" };
+            let how = if exact {
+                "name = ?3"
+            } else {
+                "substr(name, 1, length(?3)) = ?3"
+            };
             let sql = format!(
                 "SELECT {COLUMNS} FROM kept WHERE node = ?1 AND sort = 'cache' AND place = ?2
                  AND {how} AND version = ?4 AND whole = 1 ORDER BY number DESC LIMIT 1"
@@ -182,7 +187,8 @@ impl Store {
                 for exact in [true, false] {
                     if let Some(found) = find(place, name, exact)? {
                         let sql = "UPDATE kept SET used = ?2 WHERE number = ?1";
-                        conn.execute(sql, params![found.number, now]).map_err(wrong)?;
+                        conn.execute(sql, params![found.number, now])
+                            .map_err(wrong)?;
                         return Ok(Some(found));
                     }
                 }
@@ -242,7 +248,10 @@ impl Store {
         let sql = "SELECT number FROM kept
                    WHERE sort = 'cache' AND used < ?1 OR sort = 'file' AND made < ?2
                       OR whole = 0 AND made < ?3";
-        self.numbers(sql, params![now - UNUSED, now - HANDED_OVER, now - ARRIVING])
+        self.numbers(
+            sql,
+            params![now - UNUSED, now - HANDED_OVER, now - ARRIVING],
+        )
     }
 
     fn nodes_with_kept(&self) -> Result<Vec<NodeId>> {
@@ -250,7 +259,9 @@ impl Store {
         let mut find = conn
             .prepare_cached("SELECT DISTINCT node FROM kept")
             .map_err(wrong)?;
-        let found = find.query_map([], |r| r.get::<_, String>(0)).map_err(wrong)?;
+        let found = find
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(wrong)?;
         let found = found.collect::<rusqlite::Result<Vec<_>>>().map_err(wrong)?;
         Ok(found.into_iter().filter_map(|id| id.parse().ok()).collect())
     }
@@ -299,5 +310,132 @@ impl Inner {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{State, Wanted};
+    use nbk_link::words::jobs::Spec;
+    use nbk_tree::Asker;
+
+    fn job(id: &str) -> Job {
+        Job {
+            id: id.into(),
+            number: 1,
+            node: "boat".parse().unwrap(),
+            state: State::Running,
+            wanted: Wanted {
+                who: Asker {
+                    user: "sam".parse().unwrap(),
+                    through: None,
+                    really: None,
+                    handle: "sam".into(),
+                    name: "Sam".into(),
+                },
+                title: String::new(),
+                spec: Spec::default(),
+                tags: vec![],
+                computer: None,
+                tries: 1,
+                wait: 0,
+                files: vec![],
+                into: None,
+                by_hand: false,
+                over: None,
+                borrowed: Default::default(),
+                secrets: vec![],
+                door: None,
+            },
+            asked: 0,
+            due: 0,
+            ended: None,
+            why: None,
+            left: vec![],
+        }
+    }
+
+    struct Shelf(Store, #[allow(dead_code, reason = "it is there as long as this")] tempfile::TempDir);
+
+    impl Shelf {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let store = Store::open(folder.path()).unwrap();
+            std::fs::create_dir_all(folder.path().join("kept")).unwrap();
+            Self(store, folder)
+        }
+
+        fn put(&self, place: &str, name: &str, bytes: u64, now: Time) -> Option<i64> {
+            let new = New {
+                sort: Sort::Cache,
+                place,
+                name,
+                version: "v",
+                days: None,
+            };
+            let number = self.0.keep_new(&job("a"), &new, now).unwrap()?;
+            std::fs::write(self.0.kept_at(number), "x").unwrap();
+            self.0.is_whole(number, bytes).unwrap();
+            Some(number)
+        }
+
+        fn find(&self, node: &str, places: &[&str], names: &[&str], now: Time) -> Option<String> {
+            let own = |all: &[&str]| all.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
+            let node = node.parse().unwrap();
+            let found = self.0.cache(&node, &own(places), &own(names), "v", now);
+            found.unwrap().map(|kept| kept.name)
+        }
+    }
+
+    #[test]
+    fn a_cache_is_found_by_its_own_branch_first() {
+        let shelf = Shelf::new();
+        for (place, name) in [
+            ("main", "k-1"),
+            ("main", "k-2"),
+            ("pull", "k-3"),
+            ("main", "other_"),
+        ] {
+            shelf.put(place, name, 1, 1).unwrap();
+        }
+        let find = |places: &[&str], names: &[&str]| shelf.find("boat", places, names, 2);
+        assert_eq!(find(&["main"], &["k-1"]).as_deref(), Some("k-1"));
+        // The newest that begins like that.
+        assert_eq!(find(&["main"], &["k-9", "k-"]).as_deref(), Some("k-2"));
+        assert_eq!(find(&["pull", "main"], &["k-"]).as_deref(), Some("k-3"));
+        assert_eq!(find(&["pull", "main"], &["k-1"]).as_deref(), Some("k-1"));
+        // What a pull request left is nothing for the main branch.
+        assert_eq!(find(&["main"], &["k-3"]), None);
+        // Signs that mean something in a search mean nothing here.
+        assert_eq!(find(&["main"], &["%"]), None);
+        assert_eq!(find(&["main"], &["othe__"]), None);
+        // Another repository has nothing of it.
+        assert_eq!(shelf.find("ship", &["main"], &["k-1"], 2), None);
+        // One that is there is never replaced.
+        assert_eq!(shelf.put("main", "k-1", 1, 3), None);
+    }
+
+    #[test]
+    fn what_nobody_used_goes_first() {
+        let shelf = Shelf::new();
+        for (name, at) in [("a", 1), ("b", 2), ("c", 3)] {
+            shelf.put("main", name, 4, at).unwrap();
+        }
+        shelf.find("boat", &["main"], &["a"], 4);
+        let node = "boat".parse().unwrap();
+        let gone = shelf.0.too_many(&node, 8).unwrap();
+        for number in gone {
+            let place = shelf.0.kept_at(number);
+            assert!(place.exists());
+            shelf.0.forget_kept(number).unwrap();
+            assert!(!place.exists());
+        }
+        assert_eq!(shelf.find("boat", &["main"], &["b"], 5), None);
+        assert!(shelf.find("boat", &["main"], &["a"], 5).is_some());
+        assert!(shelf.find("boat", &["main"], &["c"], 5).is_some());
+        // And after a week, all of them.
+        assert_eq!(shelf.0.old_kept(5 + UNUSED).unwrap().len(), 0);
+        assert_eq!(shelf.0.old_kept(6 + UNUSED).unwrap().len(), 2);
     }
 }

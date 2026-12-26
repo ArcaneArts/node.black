@@ -25,7 +25,13 @@ const FILES: usize = 3000;
 /// How many commits of a push a workflow hears of, the same as at GitHub.
 const COMMITS: usize = 20;
 /// Whoever writes one of these in a commit wants no runs for it.
-const SKIP: [&str; 5] = ["[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]"];
+const SKIP: [&str; 5] = [
+    "[skip ci]",
+    "[ci skip]",
+    "[no ci]",
+    "[skip actions]",
+    "[actions skip]",
+];
 
 /// Something that happened, in the words of GitHub.
 #[derive(Debug, Clone)]
@@ -61,7 +67,11 @@ fn about(called: &str, main: &str) -> Value {
 
 fn pull_data(pull: &Record, called: &str, main: &str, base: Id) -> Value {
     let repository = about(called, main);
-    let labels: Vec<_> = pull.texts("labels").iter().map(|name| json!({ "name": name })).collect();
+    let labels: Vec<_> = pull
+        .texts("labels")
+        .iter()
+        .map(|name| json!({ "name": name }))
+        .collect();
     json!({
         "number": pull.number("number"),
         "id": pull.number("number"),
@@ -110,9 +120,16 @@ fn news(pull: &Record, was: Option<&Value>, mover: Option<&str>, me: &str) -> Ve
         out.push("synchronize");
     }
     if was["draft"] != now["draft"] {
-        out.push(if pull.yes("draft") { "converted_to_draft" } else { "ready_for_review" });
+        out.push(if pull.yes("draft") {
+            "converted_to_draft"
+        } else {
+            "ready_for_review"
+        });
     }
-    if ["title", "text", "into"].iter().any(|field| was[field] != now[field]) {
+    if ["title", "text", "into"]
+        .iter()
+        .any(|field| was[field] != now[field])
+    {
         out.push("edited");
     }
     if was["labels"] != now["labels"] {
@@ -155,13 +172,24 @@ pub async fn all_seen(cx: &Cx, mut out: Outcome) -> Result<Outcome> {
 /// Finds what is new, and makes a run of every workflow that waits for it.
 pub async fn look(cx: &Cx) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
-    let Some(me) = cx.caller.user.clone().filter(|_| settings.on && cx.caller.level >= Level::Write) else {
+    let Some(me) = cx
+        .caller
+        .user
+        .clone()
+        .filter(|_| settings.on && cx.caller.level >= Level::Write)
+    else {
         return Ok(Outcome::default());
     };
     let repo = open(cx).await?;
     let seen = cx.all(Query::of(SEEN, 0)).await?;
-    let seen: BTreeMap<&str, &Value> = seen.iter().filter_map(|one| Some((&*one.id, one.fields.get("was")?))).collect();
-    let main = { let repo = repo.clone(); wait(move || repo.default_branch()).await? };
+    let seen: BTreeMap<&str, &Value> = seen
+        .iter()
+        .filter_map(|one| Some((&*one.id, one.fields.get("was")?)))
+        .collect();
+    let main = {
+        let repo = repo.clone();
+        wait(move || repo.default_branch()).await?
+    };
     let mut out = Outcome::default();
     let mut all = Vec::new();
 
@@ -177,7 +205,11 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
             continue;
         }
         out = out.put(Record::new(SEEN, tip.id.as_str()).with("was", json!(commit)));
-        fresh.push((name.to_owned(), was.and_then(|was| was.parse::<Id>().ok()), commit.to_owned()));
+        fresh.push((
+            name.to_owned(),
+            was.and_then(|was| was.parse::<Id>().ok()),
+            commit.to_owned(),
+        ));
     }
     for (name, was, commit) in fresh {
         let (repo, called, main) = (repo.clone(), settings.called.clone(), main.clone());
@@ -246,9 +278,17 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
             continue;
         }
         out = out.put(Record::new(SEEN, pull.id.as_str()).with("was", as_seen(&pull)));
-        let (repo, called, main, me) = (repo.clone(), settings.called.clone(), main.clone(), login(&cx.caller.name));
+        let (repo, called, main, me) = (
+            repo.clone(),
+            settings.called.clone(),
+            main.clone(),
+            login(&cx.caller.name),
+        );
         let found = wait(move || {
-            let (Ok(head), Some(into)) = (pull.text("head").parse::<Id>(), repo.branch(pull.text("into"))?) else {
+            let (Ok(head), Some(into)) = (
+                pull.text("head").parse::<Id>(),
+                repo.branch(pull.text("into"))?,
+            ) else {
                 return Ok(vec![]);
             };
             if !repo.contains(head) || wants_none(&repo, head)? {
@@ -262,16 +302,30 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
                     "pull_request": pull_data(&pull, &called, &main, into),
                     "repository": about(&called, &main), "sender": { "login": me },
                 });
-                let full = format!("refs/pull/{}/merge", pull.number("number").unwrap_or_default());
+                let full = format!(
+                    "refs/pull/{}/merge",
+                    pull.number("number").unwrap_or_default()
+                );
                 let own = Happened {
-                    event: "pull_request", action: Some(action), full, branch: pull.text("from").into(),
-                    commit: head, source: head, change: Some((split, head)), pull: Some(pull.clone()), data,
+                    event: "pull_request",
+                    action: Some(action),
+                    full,
+                    branch: pull.text("from").into(),
+                    commit: head,
+                    source: head,
+                    change: Some((split, head)),
+                    pull: Some(pull.clone()),
+                    data,
                 };
                 // This one trusts nothing of the pull request, and checks out the branch
                 // that it goes into.
                 let target = Happened {
-                    event: "pull_request_target", full: format!("{HEADS}{}", pull.text("into")),
-                    branch: pull.text("into").into(), commit: into, source: into, ..own.clone()
+                    event: "pull_request_target",
+                    full: format!("{HEADS}{}", pull.text("into")),
+                    branch: pull.text("into").into(),
+                    commit: into,
+                    source: into,
+                    ..own.clone()
                 };
                 out.extend([own, target]);
             }
@@ -290,6 +344,12 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
     Ok(maker.goes_on(cx, out))
 }
 
+/// The path of a workflow, and what is in it.
+type File = (
+    String,
+    std::result::Result<Workflow, nbk_workflow::yaml::Broken>,
+);
+
 /// Makes runs, and gives them numbers.
 pub struct Maker<'a> {
     repo: &'a Repo,
@@ -298,7 +358,7 @@ pub struct Maker<'a> {
     last: i64,
     nth: BTreeMap<String, i64>,
     pub made: usize,
-    read: BTreeMap<Id, Vec<(String, std::result::Result<Workflow, nbk_workflow::yaml::Broken>)>>,
+    read: BTreeMap<Id, Vec<File>>,
 }
 
 impl<'a> Maker<'a> {
@@ -308,7 +368,10 @@ impl<'a> Maker<'a> {
             repo,
             settings,
             vars: plan::variables(cx).await?,
-            last: last.first().and_then(|run| run.number("number")).unwrap_or(0),
+            last: last
+                .first()
+                .and_then(|run| run.number("number"))
+                .unwrap_or(0),
             nth: BTreeMap::new(),
             made: 0,
             read: BTreeMap::new(),
@@ -319,7 +382,9 @@ impl<'a> Maker<'a> {
         if !self.read.contains_key(&at) {
             let repo = self.repo.clone();
             let files = wait(move || plan::files(&repo, at)).await?;
-            let read = files.into_iter().map(|(path, text)| (path, workflow(&text)));
+            let read = files
+                .into_iter()
+                .map(|(path, text)| (path, workflow(&text)));
             self.read.insert(at, read.collect());
         }
         Ok(())
@@ -353,10 +418,16 @@ impl<'a> Maker<'a> {
                 wait(move || match repo.changes(from, to, 0, FILES) {
                     // With more than that, nobody knows, and it counts as touched.
                     Ok(changes) if changes.total > FILES => Ok(None),
-                    Ok(changes) => Ok(Some(changes.files.into_iter().flat_map(|file| {
-                        let was = file.was.map(|was| was.to_string());
-                        was.into_iter().chain([file.path.to_string()])
-                    }).collect::<Vec<_>>())),
+                    Ok(changes) => Ok(Some(
+                        changes
+                            .files
+                            .into_iter()
+                            .flat_map(|file| {
+                                let was = file.was.map(|was| was.to_string());
+                                was.into_iter().chain([file.path.to_string()])
+                            })
+                            .collect::<Vec<_>>(),
+                    )),
                     Err(git::Error::TooBig { .. }) => Ok(None),
                     Err(e) => Err(e),
                 })
@@ -369,7 +440,8 @@ impl<'a> Maker<'a> {
                 Ok(it) => {
                     let target = what.event == "pull_request_target";
                     let fits = |on: &On| {
-                        let right = !matches!(on, On::Pull { target: wants, .. } if *wants != target);
+                        let right =
+                            !matches!(on, On::Pull { target: wants, .. } if *wants != target);
                         right && on.starts(&sort, || paths.clone())
                     };
                     if it.on.iter().any(fits) {
@@ -377,9 +449,17 @@ impl<'a> Maker<'a> {
                     }
                 }
                 // One that nobody can read is only worth saying when it changed.
-                Err(broken) if what.event == "push" && paths.as_ref().is_some_and(|all| all.contains(&path)) => {
+                Err(broken)
+                    if what.event == "push"
+                        && paths.as_ref().is_some_and(|all| all.contains(&path)) =>
+                {
                     let mut it = Workflow::default();
-                    it.notes.push(nbk_workflow::Note { line: broken.line, job: None, stops: true, text: broken.why });
+                    it.notes.push(nbk_workflow::Note {
+                        line: broken.line,
+                        job: None,
+                        stops: true,
+                        text: broken.why,
+                    });
                     out = self.makes(cx, out, &path, &it, what, Value::Null).await?;
                 }
                 Err(_) => {}
@@ -390,9 +470,14 @@ impl<'a> Maker<'a> {
 
     async fn nth(&mut self, cx: &Cx, path: &str) -> Result<i64> {
         if !self.nth.contains_key(path) {
-            let last = Query::of(RUN, 1).only("path", Is::Equal, path).down("number");
+            let last = Query::of(RUN, 1)
+                .only("path", Is::Equal, path)
+                .down("number");
             let last = cx.records(&last).await?;
-            self.nth.insert(path.into(), last.first().and_then(|run| run.number("nth")).unwrap_or(0));
+            self.nth.insert(
+                path.into(),
+                last.first().and_then(|run| run.number("nth")).unwrap_or(0),
+            );
         }
         let nth = self.nth.entry(path.into()).or_default();
         *nth += 1;
@@ -436,9 +521,16 @@ impl<'a> Maker<'a> {
         }
         if let Some(pull) = &what.pull {
             run = run.with("pull", pull.id.as_str());
-            let (repo, into, path, head) = (self.repo.clone(), pull.text("into").to_owned(), path.to_owned(), what.commit);
+            let (repo, into, path, head) = (
+                self.repo.clone(),
+                pull.text("into").to_owned(),
+                path.to_owned(),
+                what.commit,
+            );
             let changed = wait(move || {
-                let Some(into) = repo.branch(&into)? else { return Ok(false) };
+                let Some(into) = repo.branch(&into)? else {
+                    return Ok(false);
+                };
                 let split = repo.split(into, head)?.unwrap_or(into);
                 Ok(plan::file(&repo, split, &path)? != plan::file(&repo, head, &path)?)
             });
@@ -455,15 +547,33 @@ impl<'a> Maker<'a> {
         let usual = match (what.event, &what.pull) {
             (_, Some(pull)) => pull.text("title").to_owned(),
             ("push", _) => {
-                let message = what.data["head_commit"]["message"].as_str().unwrap_or_default();
+                let message = what.data["head_commit"]["message"]
+                    .as_str()
+                    .unwrap_or_default();
                 message.lines().next().unwrap_or_default().to_owned()
             }
             _ => name.clone(),
         };
-        let title = it.run_name.as_ref().and_then(|title| fill::text(title, &scope).ok());
-        let title = title.filter(|title| !title.trim().is_empty()).unwrap_or(usual);
-        let title: String = title.chars().filter(|c| !c.is_control()).take(200).collect();
-        run = run.with("title", if title.is_empty() { name.clone() } else { title });
+        let title = it
+            .run_name
+            .as_ref()
+            .and_then(|title| fill::text(title, &scope).ok());
+        let title = title
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or(usual);
+        let title: String = title
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(200)
+            .collect();
+        run = run.with(
+            "title",
+            if title.is_empty() {
+                name.clone()
+            } else {
+                title
+            },
+        );
         run = run.with("notes", serde_json::to_value(&it.notes).unwrap_or_default());
         if let Some(line) = &it.concurrency {
             match fill::text(&line.group, &scope) {
@@ -479,24 +589,48 @@ impl<'a> Maker<'a> {
             }
         }
         if run.text("state") == FAILED {
-            out = out.say("run_failed", &run).tell(To::User(run.text("who").into()), "run_failed", &run);
+            out = out.say("run_failed", &run).tell(
+                To::User(run.text("who").into()),
+                "run_failed",
+                &run,
+            );
         }
         Ok(out.put(run))
     }
 }
 
 fn ends_at_once(cx: &Cx, run: Record, why: &str) -> Record {
-    run.with("state", FAILED).with("why", why).with("ended", cx.now)
+    run.with("state", FAILED)
+        .with("why", why)
+        .with("ended", cx.now)
 }
 
 /// A job that has not begun, and that nobody knows the combinations of yet.
-pub fn new_job(cx: &Cx, run: &Record, part_of: &str, job: &nbk_workflow::read::Job, place: usize) -> Record {
-    let below = |id: &str| if part_of.is_empty() { id.to_owned() } else { format!("{part_of}/{id}") };
+pub fn new_job(
+    cx: &Cx,
+    run: &Record,
+    part_of: &str,
+    job: &nbk_workflow::read::Job,
+    place: usize,
+) -> Record {
+    let below = |id: &str| {
+        if part_of.is_empty() {
+            id.to_owned()
+        } else {
+            format!("{part_of}/{id}")
+        }
+    };
     let needs: Vec<_> = job.needs.iter().map(|need| below(need)).collect();
     Record::new(JOB, cx.new_id())
         .with("run", run.id.as_str())
         .with("key", below(&job.id))
-        .with("name", job.name.clone().filter(|name| !name.contains("${{")).unwrap_or(job.id.clone()))
+        .with(
+            "name",
+            job.name
+                .clone()
+                .filter(|name| !name.contains("${{"))
+                .unwrap_or(job.id.clone()),
+        )
         .with("place", place as i64)
         .with("part_of", part_of)
         .with("needs", needs)
@@ -556,11 +690,16 @@ pub async fn times(cx: &Cx, repo: &Repo, at: Id, mut out: Outcome) -> Result<Out
     let me = cx.caller.user.clone().unwrap_or_default();
     for (path, times) in wanted {
         let old = known.iter().find(|old| old.text("path") == path);
-        if old.is_some_and(|old| old.texts("times") == times.iter().map(String::as_str).collect::<Vec<_>>()) {
+        if old.is_some_and(|old| {
+            old.texts("times") == times.iter().map(String::as_str).collect::<Vec<_>>()
+        }) {
             continue;
         }
         let id = crate::driver::reviewing::id_of(&["times", &path]);
-        let new = Record::new(TIMES, id).with("path", path).with("times", times).with("who", me.as_str());
+        let new = Record::new(TIMES, id)
+            .with("path", path)
+            .with("times", times)
+            .with("who", me.as_str());
         let new = next_time(cx, new);
         if let Some(next) = new.number("next") {
             out = out.wake_me(CLOCK, next);
@@ -571,8 +710,13 @@ pub async fn times(cx: &Cx, repo: &Repo, at: Id, mut out: Outcome) -> Result<Out
 }
 
 fn next_time(cx: &Cx, it: Record) -> Record {
-    let times = it.texts("times").into_iter().filter_map(|text| Cron::read(text).ok());
-    let next = times.filter_map(|cron| cron.next(cx.now.div_euclid(1000))).min();
+    let times = it
+        .texts("times")
+        .into_iter()
+        .filter_map(|text| Cron::read(text).ok());
+    let next = times
+        .filter_map(|cron| cron.next(cx.now.div_euclid(1000)))
+        .min();
     match next {
         Some(next) => it.with("next", next * 1000),
         None => it.with("next", Value::Null),
@@ -582,7 +726,12 @@ fn next_time(cx: &Cx, it: Record) -> Record {
 /// Starts what runs by the clock, for whoever is asking.
 pub async fn clock(cx: &Cx) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
-    let Some(me) = cx.caller.user.clone().filter(|_| settings.on && cx.caller.level >= Level::Write) else {
+    let Some(me) = cx
+        .caller
+        .user
+        .clone()
+        .filter(|_| settings.on && cx.caller.level >= Level::Write)
+    else {
         return Ok(Outcome::default());
     };
     let (repo, main, at) = plan::at(cx, "").await?;
@@ -597,10 +746,17 @@ pub async fn clock(cx: &Cx) -> Result<Outcome> {
         let mut now = one.clone();
         if due {
             let all = maker.read.get(&at).cloned().unwrap_or_default();
-            if let Some((path, Ok(it))) = all.into_iter().find(|(path, _)| path == one.text("path")) {
+            if let Some((path, Ok(it))) = all.into_iter().find(|(path, _)| path == one.text("path"))
+            {
                 let what = Happened {
-                    event: "schedule", action: None, full: format!("{HEADS}{main}"), branch: main.clone(),
-                    commit: at, source: at, change: None, pull: None,
+                    event: "schedule",
+                    action: None,
+                    full: format!("{HEADS}{main}"),
+                    branch: main.clone(),
+                    commit: at,
+                    source: at,
+                    change: None,
+                    pull: None,
                     data: json!({ "schedule": one.texts("times").first(), "repository": about(&settings.called, &main) }),
                 };
                 out = maker.makes(cx, out, &path, &it, &what, Value::Null).await?;
@@ -618,7 +774,11 @@ pub async fn clock(cx: &Cx) -> Result<Outcome> {
 
 /// Somebody takes over what runs by the clock.
 pub fn take_over(cx: &Cx, it: &Record) -> Outcome {
-    let it = next_time(cx, it.clone().with("who", cx.caller.user.clone().unwrap_or_default()));
+    let it = next_time(
+        cx,
+        it.clone()
+            .with("who", cx.caller.user.clone().unwrap_or_default()),
+    );
     let out = Outcome::default().say("times_kept", &it);
     let out = match it.number("next") {
         Some(next) => out.wake_me(CLOCK, next),
@@ -628,7 +788,12 @@ pub fn take_over(cx: &Cx, it: &Record) -> Outcome {
 }
 
 /// Runs of workflows that wait for this one to be over.
-pub async fn after_run(cx: &Cx, maker: &mut Maker<'_>, run: &Record, mut out: Outcome) -> Result<Outcome> {
+pub async fn after_run(
+    cx: &Cx,
+    maker: &mut Maker<'_>,
+    run: &Record,
+    mut out: Outcome,
+) -> Result<Outcome> {
     // Not one after the other for ever.
     if run.text("event") == "workflow_run" {
         return Ok(out);
@@ -652,8 +817,14 @@ pub async fn after_run(cx: &Cx, maker: &mut Maker<'_>, run: &Record, mut out: Ou
         if waits {
             // It runs what is on the main branch, whatever the first one was about.
             let what = Happened {
-                event: "workflow_run", action: Some("completed"), full: format!("{HEADS}{main}"), branch: main.clone(),
-                commit: at, source: at, change: None, pull: None,
+                event: "workflow_run",
+                action: Some("completed"),
+                full: format!("{HEADS}{main}"),
+                branch: main.clone(),
+                commit: at,
+                source: at,
+                change: None,
+                pull: None,
                 data: json!({
                     "action": "completed", "repository": about(&settings.called, &main),
                     "workflow_run": {

@@ -131,20 +131,31 @@ fn github(
     };
     if leave {
         nbk_worker::github::leave(program, &address)?;
-        println!("It does not work for {address} any more. GitHub still lists it, under Settings, Actions, Runners.");
+        println!(
+            "It does not work for {address} any more. GitHub still lists it, under Settings, Actions, Runners."
+        );
         return Ok(());
     }
     // Read and never an argument, or everybody here could see it in the list of programs.
     eprintln!("Whoever looks after {address} makes a token at");
-    eprintln!("  {}/settings/actions/runners/new", address.trim_end_matches('/'));
+    eprintln!(
+        "  {}/settings/actions/runners/new",
+        address.trim_end_matches('/')
+    );
     eprintln!("It is the word after --token there. Type it in here, and nobody else needs it:");
     let mut token = String::new();
-    std::io::stdin().read_line(&mut token).map_err(|e| e.to_string())?;
+    std::io::stdin()
+        .read_line(&mut token)
+        .map_err(|e| e.to_string())?;
     // A file with a mistake in it closes everything, this as well.
     let settings = nbk_worker::Settings::read(&home.settings())?;
     nbk_worker::github::join(program, &settings, &address, &token, &facts.host, labels)?;
-    println!("It works for {address} now, also after a restart. `runs-on: self-hosted` leads here.");
-    println!("Let nobody else's pull requests run there: a job can find what the one before it left.");
+    println!(
+        "It works for {address} now, also after a restart. `runs-on: self-hosted` leads here."
+    );
+    println!(
+        "Let nobody else's pull requests run there: a job can find what the one before it left."
+    );
     Ok(())
 }
 

@@ -90,7 +90,10 @@ impl Scope for Look<'_> {
     fn foreign(&self, path: &[String]) -> bool {
         let inside = path.join(".");
         let below = |one: &String| {
-            *one == inside || one.strip_prefix(&*inside).is_some_and(|rest| rest.starts_with('.'))
+            *one == inside
+                || one
+                    .strip_prefix(&*inside)
+                    .is_some_and(|rest| rest.starts_with('.'))
         };
         foreign(path) || self.foreign.iter().any(below)
     }

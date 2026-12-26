@@ -85,7 +85,9 @@ fn quoted(text: &str) -> String {
 /// Whether a shell can have a variable with this name.
 fn is_plain(name: &str) -> bool {
     let mut signs = name.chars();
-    let first = signs.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    let first = signs
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
     first && signs.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -131,7 +133,9 @@ impl Place {
             Self::Contained(it) => {
                 let desk = it.desk.join(format!("put-{}", next()));
                 for (path, bytes) in all {
-                    let path = path.strip_prefix(INSIDE).ok_or("a file outside of the job")?;
+                    let path = path
+                        .strip_prefix(INSIDE)
+                        .ok_or("a file outside of the job")?;
                     let to = desk.join(path.trim_start_matches('/'));
                     std::fs::create_dir_all(to.parent().unwrap_or(&desk)).map_err(words)?;
                     std::fs::write(&to, bytes).map_err(words)?;
@@ -160,7 +164,9 @@ impl Place {
                     file.take(MOST as u64).read_to_end(&mut out).ok()?;
                     Some(out)
                 };
-                all.iter().map(|path| read(path).unwrap_or_default()).collect()
+                all.iter()
+                    .map(|path| read(path).unwrap_or_default())
+                    .collect()
             }
             Self::Contained(it) => {
                 const SHOW: &str = "for f; do if [ -f \"$f\" ]; then wc -c < \"$f\"; \
@@ -206,17 +212,31 @@ impl Place {
         match self {
             Self::Here(here) => {
                 // As the job, and not as us: whoever packed it is a stranger.
-                let args = ["tar", "-xzf", &file.display().to_string(), "-C", to, "--strip-components=1"];
+                let args = [
+                    "tar",
+                    "-xzf",
+                    &file.display().to_string(),
+                    "-C",
+                    to,
+                    "--strip-components=1",
+                ];
                 let args = args.map(str::to_owned);
-                let running = self.start(&args, &BTreeMap::new(), &here.top.display().to_string())?;
-                running.wait().map_err(|why| format!("cannot be unpacked: {why}"))
+                let running =
+                    self.start(&args, &BTreeMap::new(), &here.top.display().to_string())?;
+                running
+                    .wait()
+                    .map_err(|why| format!("cannot be unpacked: {why}"))
             }
             Self::Contained(it) => {
                 // The container may have no tar. So it is unpacked here, into a folder
                 // of its own, and copied over.
                 let desk = it.desk.join(format!("open-{}", next()));
                 unpack_here(file, &desk)?;
-                let done = it.docker.run(&["cp", &format!("{}/.", desk.display()), &format!("{}:{to}", it.name)]);
+                let done = it.docker.run(&[
+                    "cp",
+                    &format!("{}/.", desk.display()),
+                    &format!("{}:{to}", it.name),
+                ]);
                 let _ = std::fs::remove_dir_all(&desk);
                 done
             }
@@ -224,11 +244,18 @@ impl Place {
     }
 
     /// Starts something. What it prints, on both ways, comes from one pipe.
-    pub fn start(&self, args: &[String], env: &BTreeMap<String, String>, folder: &str) -> Result<Running> {
+    pub fn start(
+        &self,
+        args: &[String],
+        env: &BTreeMap<String, String>,
+        folder: &str,
+    ) -> Result<Running> {
         let (from, to) = std::io::pipe().map_err(words)?;
         // Every copy of the way in has to be gone here, or nobody notices the end.
         let both = |command: &mut Command| -> Result<()> {
-            command.stdout(to.try_clone().map_err(words)?).stderr(to.try_clone().map_err(words)?);
+            command
+                .stdout(to.try_clone().map_err(words)?)
+                .stderr(to.try_clone().map_err(words)?);
             Ok(())
         };
         let running = match self {
@@ -243,7 +270,11 @@ impl Place {
                 if let Some(mut pipe) = child.stdin.take() {
                     let _ = pipe.write_all(&says);
                 }
-                Running { child, pid: None, container: None }
+                Running {
+                    child,
+                    pid: None,
+                    container: None,
+                }
             }
             Self::Contained(it) => {
                 let number = next();
@@ -251,7 +282,8 @@ impl Place {
                 std::fs::create_dir_all(&desk).map_err(words)?;
                 let pid = format!("{INSIDE}/_temp/.nbk-{number}");
                 let one_line = |value: &str| !value.contains(['\n', '\r']);
-                let (mut short, mut before, mut odd) = (String::new(), String::new(), String::new());
+                let (mut short, mut before, mut odd) =
+                    (String::new(), String::new(), String::new());
                 let mut put = Vec::new();
                 for (at, (name, value)) in env.iter().enumerate() {
                     // A shell forgets every variable whose name it could not have
@@ -273,29 +305,48 @@ impl Place {
                 if !files.is_empty() {
                     before += &format!("rm -f {}; ", files.join(" "));
                 }
-                let exec = if odd.is_empty() { String::new() } else { format!("env{odd} ") };
+                let exec = if odd.is_empty() {
+                    String::new()
+                } else {
+                    format!("env{odd} ")
+                };
                 let script = format!("echo $$ > {pid}; {before}exec {exec}\"$@\"");
                 let short_file = desk.join("env");
                 std::fs::write(&short_file, short).map_err(words)?;
                 self.write(&put)?;
                 let mut command = it.docker.command();
-                command.args(["exec", "--workdir", folder, "--env-file"]).arg(&short_file);
-                command.args([&it.name, "sh", "-c", &script, "sh"]).args(args);
+                command
+                    .args(["exec", "--workdir", folder, "--env-file"])
+                    .arg(&short_file);
+                command
+                    .args([&it.name, "sh", "-c", &script, "sh"])
+                    .args(args);
                 command.stdin(Stdio::null());
                 both(&mut command)?;
                 let child = command.spawn().map_err(words)?;
-                Running { child, pid: Some(pid), container: None }
+                Running {
+                    child,
+                    pid: Some(pid),
+                    container: None,
+                }
             }
         };
         drop(to);
-        PIPES.lock().unwrap_or_else(|broken| broken.into_inner()).insert(running.child.id(), from);
+        PIPES
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner())
+            .insert(running.child.id(), from);
         Ok(running)
     }
 
     /// Ends something, with everything it started.
     pub fn end(&self, running: &Running, gently: bool) {
         if let Some((docker, name)) = &running.container {
-            let how = if gently { ["stop", "--time", "5"].as_slice() } else { &["rm", "--force"] };
+            let how = if gently {
+                ["stop", "--time", "5"].as_slice()
+            } else {
+                &["rm", "--force"]
+            };
             let _ = docker.run(&[how, &[name]].concat());
             return;
         }
@@ -308,7 +359,9 @@ impl Place {
                     [ \"$2\" = \"$q\" ] && more=\"$more $id\"; done; done; \
                     next=$more; all=\"$all $more\"; done; kill -SIGN $all 2>/dev/null; true";
                 let end = END.replace("SIGN", if gently { "TERM" } else { "KILL" });
-                let _ = it.docker.run(&["exec", "--user", "0", &it.name, "sh", "-c", &end, "sh", pid]);
+                let _ = it
+                    .docker
+                    .run(&["exec", "--user", "0", &it.name, "sh", "-c", &end, "sh", pid]);
             }
             _ => crate::jobs::keeper::end_group(&running.child, gently),
         }
@@ -328,7 +381,9 @@ impl Place {
                 let args = ["exec", &it.name, "sh", "-c", find, "sh", folder];
                 let said = it.docker.output(&args).unwrap_or_default();
                 let said = String::from_utf8_lossy(&said).into_owned();
-                said.lines().filter_map(|line| line.strip_prefix("./").map(str::to_owned)).collect()
+                said.lines()
+                    .filter_map(|line| line.strip_prefix("./").map(str::to_owned))
+                    .collect()
             }
         }
     }
@@ -347,7 +402,8 @@ impl Place {
                 for file in files {
                     let path = at.join(file);
                     let path = path.to_str().ok_or("a file with an odd name")?;
-                    let mut file = files::open(&here.top, path).map_err(|e| format!("{path}: {e}"))?;
+                    let mut file =
+                        files::open(&here.top, path).map_err(|e| format!("{path}: {e}"))?;
                     std::io::copy(&mut file, &mut Wrap(&mut hash)).map_err(words)?;
                 }
             }
@@ -357,7 +413,10 @@ impl Place {
                 let show = "cd \"$1\" && while IFS= read -r f; do cat \"$f\" || exit 1; done < \"$2\"; rm -f \"$2\"";
                 let mut command = it.docker.command();
                 command.args(["exec", &it.name, "sh", "-c", show, "sh", folder, &list]);
-                command.stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
+                command
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .stdout(Stdio::piped());
                 let mut child = command.spawn().map_err(words)?;
                 if let Some(mut from) = child.stdout.take() {
                     std::io::copy(&mut from, &mut Wrap(&mut hash)).map_err(words)?;
@@ -384,11 +443,15 @@ impl Place {
 }
 
 /// The way out of the pipe of everything that runs.
-static PIPES: std::sync::Mutex<BTreeMap<u32, std::io::PipeReader>> = std::sync::Mutex::new(BTreeMap::new());
+static PIPES: std::sync::Mutex<BTreeMap<u32, std::io::PipeReader>> =
+    std::sync::Mutex::new(BTreeMap::new());
 
 /// What something prints. Only once.
 pub(super) fn take_pipe(of: &Running) -> Option<std::io::PipeReader> {
-    PIPES.lock().unwrap_or_else(|broken| broken.into_inner()).remove(&of.child.id())
+    PIPES
+        .lock()
+        .unwrap_or_else(|broken| broken.into_inner())
+        .remove(&of.child.id())
 }
 
 struct Wrap<'a, H>(&'a mut H);
@@ -421,10 +484,16 @@ pub(super) fn unpack_here(file: &Path, to: &Path) -> Result<()> {
     let mut tar = Command::new("tar");
     tar.arg("-xzf").arg(file).arg("-C").arg(to);
     tar.args(["--strip-components=1", "--no-same-owner"]);
-    let done = tar.stdin(Stdio::null()).output().map_err(|e| format!("tar: {e}"))?;
+    let done = tar
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("tar: {e}"))?;
     match done.status.success() {
         true => Ok(()),
-        false => Err(format!("cannot be unpacked: {}", String::from_utf8_lossy(&done.stderr).trim())),
+        false => Err(format!(
+            "cannot be unpacked: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        )),
     }
 }
 
@@ -441,12 +510,26 @@ impl Here {
 }
 
 /// Starts a container of its own for a step.
-pub(super) fn start_container(docker: Docker, name: String, mut command: Command) -> Result<Running> {
+pub(super) fn start_container(
+    docker: Docker,
+    name: String,
+    mut command: Command,
+) -> Result<Running> {
     let (from, to) = std::io::pipe().map_err(words)?;
-    command.stdin(Stdio::null()).stdout(to.try_clone().map_err(words)?).stderr(to);
+    command
+        .stdin(Stdio::null())
+        .stdout(to.try_clone().map_err(words)?)
+        .stderr(to);
     let child = command.spawn().map_err(words)?;
     // It holds the other ends of the pipe as well.
     drop(command);
-    PIPES.lock().unwrap_or_else(|broken| broken.into_inner()).insert(child.id(), from);
-    Ok(Running { child, pid: None, container: Some((docker, name)) })
+    PIPES
+        .lock()
+        .unwrap_or_else(|broken| broken.into_inner())
+        .insert(child.id(), from);
+    Ok(Running {
+        child,
+        pid: None,
+        container: Some((docker, name)),
+    })
 }

@@ -176,7 +176,11 @@ pub fn records() -> Vec<RecordDef> {
 pub fn actions() -> Vec<ActionDef> {
     let admin = |id: &str, name: &str| ActionDef::new(id, name).needs(Level::Admin);
     vec![
-        look("workflows", "List workflows", vec![text("at", "Branch or commit")]),
+        look(
+            "workflows",
+            "List workflows",
+            vec![text("at", "Branch or commit")],
+        ),
         admin("set_runs", "Set up workflows").now().input(vec![
             yes("on", "Run workflows"),
             yes("github", "Get ready-made steps from GitHub"),
@@ -195,14 +199,17 @@ pub fn actions() -> Vec<ActionDef> {
             text("value", "Value"),
         ]),
         ActionDef::new("remove_variable", "Remove").on(VARIABLE),
-        ActionDef::new("run_workflow", "Run a workflow").outside().input(vec![
-            text("path", "Workflow").required(),
-            text("at", "Branch"),
-            any("inputs", "Inputs"),
-        ]),
-        ActionDef::new("run_again", "Run again").on(RUN).outside().input(vec![
-            yes("failed", "Only what failed"),
-        ]),
+        ActionDef::new("run_workflow", "Run a workflow")
+            .outside()
+            .input(vec![
+                text("path", "Workflow").required(),
+                text("at", "Branch"),
+                any("inputs", "Inputs"),
+            ]),
+        ActionDef::new("run_again", "Run again")
+            .on(RUN)
+            .outside()
+            .input(vec![yes("failed", "Only what failed")]),
         ActionDef::new("stop_run", "Stop").on(RUN).outside(),
         admin("update_step", "Update").on(PIN).now(),
         ActionDef::new("keep_times", "Take over").on(TIMES).now(),

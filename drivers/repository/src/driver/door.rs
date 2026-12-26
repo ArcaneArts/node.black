@@ -83,7 +83,11 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
         mine.ok_or_else(|| Error::not_found(&ask.path))?
     } else {
         let repo = open(cx).await?;
-        if ask.header(BY_JOB).is_some() { repo.by_job() } else { repo }
+        if ask.header(BY_JOB).is_some() {
+            repo.by_job()
+        } else {
+            repo
+        }
     };
     let reply = |kind: String, body| Answer {
         status: 200,

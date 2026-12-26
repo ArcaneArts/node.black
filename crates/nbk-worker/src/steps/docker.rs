@@ -11,7 +11,12 @@ use std::time::{Duration, Instant};
 /// How long a service may take until it says that it is healthy.
 const HEALTHY: Duration = Duration::from_secs(300);
 /// What nothing in a container can do: become more than it started as.
-pub(super) const SAFE: [&str; 4] = ["--security-opt", "no-new-privileges", "--pids-limit", "4096"];
+pub(super) const SAFE: [&str; 4] = [
+    "--security-opt",
+    "no-new-privileges",
+    "--pids-limit",
+    "4096",
+];
 
 #[derive(Clone, Debug)]
 pub(super) struct Docker {
@@ -61,7 +66,9 @@ impl Docker {
             true => Ok(done.stdout),
             false => {
                 let said = String::from_utf8_lossy(&done.stderr);
-                let said = said.trim().trim_start_matches("Error response from daemon: ");
+                let said = said
+                    .trim()
+                    .trim_start_matches("Error response from daemon: ");
                 Err(said.lines().last().unwrap_or("it failed").to_owned())
             }
         }
@@ -83,8 +90,13 @@ impl Docker {
         let first = image.split('/').next().unwrap_or("");
         let host = (image.contains('/') && first.contains(['.', ':'])).then_some(first);
         let mut command = self.command();
-        command.args(["login", "--username", user, "--password-stdin"]).args(host);
-        command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+        command
+            .args(["login", "--username", user, "--password-stdin"])
+            .args(host);
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|e| e.to_string())?;
         if let Some(mut pipe) = child.stdin.take() {
             let _ = std::io::Write::write_all(&mut pipe, password.as_bytes());
@@ -99,7 +111,9 @@ impl Docker {
     /// Everything that goes for each container of a job.
     fn create(&self, name: &str, of: &Container, limits: bool) -> Result<Command> {
         let mut command = self.command();
-        command.args(["create", "--name", name, "--label", &self.label]).args(SAFE);
+        command
+            .args(["create", "--name", name, "--label", &self.label])
+            .args(SAFE);
         if limits {
             command.args(["--cpus", &self.cores.to_string()]);
             if let Some(memory) = self.memory {
@@ -110,7 +124,9 @@ impl Docker {
         let mut text = String::new();
         for (name, value) in &of.env {
             if value.contains(['\n', '\r']) {
-                return Err(format!("{name} of a container has several lines, which does not work here"));
+                return Err(format!(
+                    "{name} of a container has several lines, which does not work here"
+                ));
             }
             text += &format!("{name}={value}\n");
         }
@@ -119,7 +135,11 @@ impl Docker {
         for text in &of.volumes {
             let (volume, place) = contained::volume(text)?;
             // It is gone with the job, whatever it is called.
-            let volume = if volume.is_empty() { String::new() } else { format!("{}-{volume}:", self.name) };
+            let volume = if volume.is_empty() {
+                String::new()
+            } else {
+                format!("{}-{volume}:", self.name)
+            };
             command.args(["--volume", &format!("{volume}{place}")]);
         }
         command.args(contained::options(&of.options)?);
@@ -131,10 +151,12 @@ impl Docker {
         let done = command.status().map_err(|e| e.to_string())?;
         match done.success() {
             true => Ok(()),
-            false => Err(format!("{} could not make a container of {image}", self.program)),
+            false => Err(format!(
+                "{} could not make a container of {image}",
+                self.program
+            )),
         }
     }
-
 
     /// The container for the steps. It does nothing by itself. `door` is the port where
     /// this computer waits for the job.
@@ -147,8 +169,17 @@ impl Docker {
         command.args(["--network", &self.name]);
         command.args(["--add-host", &format!("{DOOR}:127.0.0.1")]);
         command.args(["--add-host", &format!("{GATEWAY}:{}", self.gateway)]);
-        command.args(["--volume", &format!("{}:{}", self.volume(), super::place::INSIDE)]);
-        command.args(["--workdir", super::place::INSIDE, "--entrypoint", "tail", "--"]);
+        command.args([
+            "--volume",
+            &format!("{}:{}", self.volume(), super::place::INSIDE),
+        ]);
+        command.args([
+            "--workdir",
+            super::place::INSIDE,
+            "--entrypoint",
+            "tail",
+            "--",
+        ]);
         command.arg(&of.image).args(["-f", "/dev/null"]);
         self.finish(command, &of.image)?;
         self.run(&["start", &self.name])
@@ -157,19 +188,40 @@ impl Docker {
         // whatever else is said about it. So the door has to be in there.
         if let Some(port) = door {
             let port = port.to_string();
-            let (name, network) = (format!("{}-door", self.name), format!("container:{}", self.name));
+            let (name, network) = (
+                format!("{}-door", self.name),
+                format!("container:{}", self.name),
+            );
             let mut args = vec!["run", "--detach", "--name", &name, "--label", &self.label];
             args.extend(SAFE);
             args.extend(["--network", &network, "--user", "65534", CARRIER]);
-            args.extend(["nc", "-lk", "-s", "127.0.0.1", "-p", &port, "-e", "nc", GATEWAY, &port]);
-            self.run(&args).map_err(|why| format!("the way back to the server: {why}"))?;
+            args.extend([
+                "nc",
+                "-lk",
+                "-s",
+                "127.0.0.1",
+                "-p",
+                &port,
+                "-e",
+                "nc",
+                GATEWAY,
+                &port,
+            ]);
+            self.run(&args)
+                .map_err(|why| format!("the way back to the server: {why}"))?;
         }
         Ok(())
     }
 
     /// Starts a service. `beside` is the container whose `localhost` it is found at.
     /// Otherwise it is found by its name, or at the ports of this computer.
-    pub fn service(&self, id: &str, of: &Container, beside: Option<&str>, here: bool) -> Result<String> {
+    pub fn service(
+        &self,
+        id: &str,
+        of: &Container,
+        beside: Option<&str>,
+        here: bool,
+    ) -> Result<String> {
         if let Some(login) = &of.login {
             self.sign_in(&of.image, login)?;
         }
@@ -192,7 +244,11 @@ impl Docker {
         if here {
             for port in &of.ports {
                 // Only for this computer, and not for everybody around it.
-                let port = if port.contains(':') { port.clone() } else { format!(":{port}") };
+                let port = if port.contains(':') {
+                    port.clone()
+                } else {
+                    format!(":{port}")
+                };
                 command.args(["--publish", &format!("127.0.0.1:{port}")]);
             }
         }
@@ -200,7 +256,8 @@ impl Docker {
         command.arg("--").arg(&of.image);
         command.args(of.command.iter().flat_map(|one| one.split_whitespace()));
         self.finish(command, &of.image)?;
-        self.run(&["start", &name]).map_err(|why| format!("the service {id} does not start: {why}"))?;
+        self.run(&["start", &name])
+            .map_err(|why| format!("the service {id} does not start: {why}"))?;
         Ok(name)
     }
 
@@ -209,7 +266,9 @@ impl Docker {
         let since = Instant::now();
         loop {
             let ask = "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}";
-            let said = self.asks(&["inspect", "--format", ask, name]).unwrap_or_default();
+            let said = self
+                .asks(&["inspect", "--format", ask, name])
+                .unwrap_or_default();
             let (state, health) = said.split_once(' ').unwrap_or((&said, ""));
             match (state, health) {
                 ("running", "" | "healthy") => return Ok(()),
@@ -242,9 +301,20 @@ impl Docker {
     pub fn build(&self, folder: &Path, file: &str, tag: &str) -> Result<()> {
         let place = folder.join(file);
         let mut command = self.command();
-        command.args(["build", "--quiet", "--label", &self.label, "--tag", tag, "--file"]);
+        command.args([
+            "build",
+            "--quiet",
+            "--label",
+            &self.label,
+            "--tag",
+            tag,
+            "--file",
+        ]);
         command.arg(place).arg(folder);
-        let done = command.stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        let done = command
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
         match done.status.success() {
             true => Ok(()),
             false => {
@@ -260,7 +330,11 @@ impl Docker {
     pub fn clear(&self) {
         let ours = format!("name={}", self.name);
         let label = format!("label={}", self.label);
-        for (what, remove) in [("container", &["rm", "--force", "--volumes"][..]), ("volume", &["volume", "rm", "--force"]), ("network", &["network", "rm"])] {
+        for (what, remove) in [
+            ("container", &["rm", "--force", "--volumes"][..]),
+            ("volume", &["volume", "rm", "--force"]),
+            ("network", &["network", "rm"]),
+        ] {
             let mut list = vec![what, "ls", "--quiet", "--filter", &ours, "--filter", &label];
             if what == "container" {
                 list.push("--all");

@@ -351,7 +351,12 @@ impl One {
                 .write(&open, "refused: this program cannot do that");
             return stream.stop(format!("the program on this computer has no {name} yet"));
         };
-        self.log.write(&open, "began");
+        // A job asks for something of the server many times a second. That it runs is in
+        // the log already.
+        let quiet = open.what == what::JOBS && open.ask["do"] == "door";
+        if !quiet {
+            self.log.write(&open, "began");
+        }
         let asked = Asked {
             open: open.clone(),
             allowed: allowed.clone(),
@@ -381,9 +386,12 @@ impl One {
             }
         };
         match done {
+            Ok(()) if quiet => {}
             Ok(()) => self.log.write(&open, "ended"),
             Err(why) => {
-                self.log.write(&open, &format!("ended: {why}"));
+                if !quiet {
+                    self.log.write(&open, &format!("ended: {why}"));
+                }
                 stream.stop(why);
             }
         }

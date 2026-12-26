@@ -30,7 +30,12 @@ impl Drop for Calls {
 
 async fn asks(program: &str, args: &[&str]) -> Result<String> {
     let mut command = tokio::process::Command::new(program);
-    let done = command.args(args).stdin(Stdio::null()).kill_on_drop(true).output().await;
+    let done = command
+        .args(args)
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await;
     let done = done.map_err(|e| format!("{program}: {e}"))?;
     match done.status.success() {
         true => Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned()),
@@ -44,19 +49,26 @@ pub(crate) async fn open(steps: &mut Steps, contained: bool) -> Result<Calls> {
     let mut at = IpAddr::from([127, 0, 0, 1]);
     if contained {
         let (program, name) = (&*steps.program, &*steps.name);
-        asks(program, &["network", "create", "--label", &steps.label, name]).await?;
+        asks(
+            program,
+            &["network", "create", "--label", &steps.label, name],
+        )
+        .await?;
         // On a Mac, containers are in a machine of their own, which finds us at our own
         // `localhost`. On Linux we are at the end of their network.
         if cfg!(target_os = "linux") {
             let ask = "{{range .IPAM.Config}}{{.Gateway}} {{end}}";
             let said = asks(program, &["network", "inspect", "--format", ask, name]).await?;
-            let found = said.split_whitespace().find_map(|one| one.parse::<IpAddr>().ok());
+            let found = said
+                .split_whitespace()
+                .find_map(|one| one.parse::<IpAddr>().ok());
             at = found.ok_or("the network for this job has no address for this computer")?;
             steps.gateway = at.to_string();
         }
     }
     let listener = TcpListener::bind((at, 0)).await;
-    let listener = listener.map_err(|e| format!("this computer cannot listen at {at} for the job: {e}"))?;
+    let listener =
+        listener.map_err(|e| format!("this computer cannot listen at {at} for the job: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let (tell, waiting) = mpsc::channel(64);
     let listens = tokio::spawn(async move {

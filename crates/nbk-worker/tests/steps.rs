@@ -35,12 +35,18 @@ struct Went {
 impl Job {
     /// The first job of a workflow that has only this below `steps`.
     fn new(steps: &str) -> Self {
-        Self::of(&format!("on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n{steps}"))
+        Self::of(&format!(
+            "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n{steps}"
+        ))
     }
 
     fn of(text: &str) -> Self {
         let read = workflow(text).unwrap();
-        assert!(read.notes.iter().all(|note| !note.stops), "{:?}", read.notes);
+        assert!(
+            read.notes.iter().all(|note| !note.stops),
+            "{:?}",
+            read.notes
+        );
         let job = read.jobs[0].clone();
         let github = json!({
             "repository": "acme/boat", "sha": "abc", "ref": "refs/heads/main", "ref_name": "main",
@@ -50,7 +56,10 @@ impl Job {
         let contexts = BTreeMap::from([
             ("github".to_owned(), github),
             ("matrix".to_owned(), json!({ "n": 2 })),
-            ("needs".to_owned(), json!({ "first": { "outputs": { "v": "7" }, "result": "success" } })),
+            (
+                "needs".to_owned(),
+                json!({ "first": { "outputs": { "v": "7" }, "result": "success" } }),
+            ),
             ("vars".to_owned(), json!({})),
             ("inputs".to_owned(), json!({})),
         ]);
@@ -91,12 +100,22 @@ impl Job {
         let commit = format!("c{}", self.script.actions.len());
         let file = format!("nbk/{commit}.tgz");
         let mut tar = Command::new("tar");
-        tar.arg("-czf").arg(self.work().join(&file)).arg("-C").arg(from.path());
+        tar.arg("-czf")
+            .arg(self.work().join(&file))
+            .arg("-C")
+            .arg(from.path());
         assert!(tar.arg("project-abc").status().unwrap().success());
-        let says = files.iter().find(|(path, _)| path.ends_with("action.yml")).unwrap();
+        let says = files
+            .iter()
+            .find(|(path, _)| path.ends_with("action.yml"))
+            .unwrap();
         let ready = Ready {
             file,
-            path: says.0.trim_end_matches("action.yml").trim_end_matches('/').to_owned(),
+            path: says
+                .0
+                .trim_end_matches("action.yml")
+                .trim_end_matches('/')
+                .to_owned(),
             commit,
             action: action(says.1).unwrap(),
         };
@@ -113,12 +132,20 @@ impl Job {
         std::fs::create_dir_all(self.work().join("nbk")).unwrap();
         let script = serde_json::to_vec(&self.script).unwrap();
         std::fs::write(self.work().join("nbk/job.json"), script).unwrap();
-        let name = self.folder.path().file_name().unwrap().to_string_lossy().to_lowercase();
+        let name = self
+            .folder
+            .path()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_lowercase();
         let name: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
         let name = format!("nbk-{name}-1");
         if docker {
             // The program that runs the keeper does this.
-            let made = Command::new("docker").args(["network", "create", "--label", "nbk-steps-test=1", &name]).output();
+            let made = Command::new("docker")
+                .args(["network", "create", "--label", "nbk-steps-test=1", &name])
+                .output();
             assert!(made.unwrap().status.success());
         }
         let task = json!({
@@ -133,10 +160,19 @@ impl Job {
             } },
         });
         let mut keeper = Command::new(program());
-        keeper.arg("worker-keeper").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
+        keeper
+            .arg("worker-keeper")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
         let mut keeper = keeper.spawn().unwrap();
         let line = task.to_string() + "\n";
-        keeper.stdin.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
+        keeper
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
         keeper
     }
 
@@ -152,12 +188,15 @@ impl Job {
             std::mem::forget(pipe);
         }
         let done = keeper.wait_with_output().unwrap();
-        let read = |name: &str| std::fs::read(self.folder.path().join(name)).unwrap_or(b"null".to_vec());
+        let read =
+            |name: &str| std::fs::read(self.folder.path().join(name)).unwrap_or(b"null".to_vec());
         let ended: Value = serde_json::from_slice(&read("ended.json")).unwrap();
         Went {
             code: ended["code"].as_i64(),
             printed: String::from_utf8(done.stdout).unwrap(),
-            report: serde_json::from_slice::<Option<Report>>(&read("report.json")).unwrap().unwrap_or_default(),
+            report: serde_json::from_slice::<Option<Report>>(&read("report.json"))
+                .unwrap()
+                .unwrap_or_default(),
             ended,
             took: since.elapsed(),
         }
@@ -211,15 +250,29 @@ fn steps_hand_things_to_each_other() {
         run: echo never
 "##,
     );
-    job.script.outputs = vec![("v".into(), "${{ steps.one.outputs.a }}".into()), ("empty".into(), String::new())];
+    job.script.outputs = vec![
+        ("v".into(), "${{ steps.one.outputs.a }}".into()),
+        ("empty".into(), String::new()),
+    ];
     let went = job.runs();
-    assert_eq!((went.code, went.ends()), (Some(0), vec![Success, Success, Success, Skipped]), "{}", went.printed);
+    assert_eq!(
+        (went.code, went.ends()),
+        (Some(0), vec![Success, Success, Success, Skipped]),
+        "{}",
+        went.printed
+    );
     let plain = went.plain();
     assert!(plain.contains("hello 1 3 7 2\n"), "{plain}");
-    assert!(plain.contains("from-the-path\ntwo\nlines two\nlines true true\n"), "{plain}");
+    assert!(
+        plain.contains("from-the-path\ntwo\nlines two\nlines true true\n"),
+        "{plain}"
+    );
     assert_eq!(went.report.outputs, [("v".into(), "1".into())]);
     assert_eq!(went.report.summary.trim(), "Done");
-    assert_eq!(went.report.steps[1].name, "Run echo \"$GREETING 1 3 7 2\" 2> /dev/null || true");
+    assert_eq!(
+        went.report.steps[1].name,
+        "Run echo \"$GREETING 1 3 7 2\" 2> /dev/null || true"
+    );
 }
 
 #[test]
@@ -233,12 +286,24 @@ fn a_failure_ends_the_rest_unless_somebody_says_otherwise() {
          - { if: always(), run: echo always }\n",
     )
     .runs();
-    assert_eq!(went.ends(), [Failure, Success, Failure, Skipped, Success, Success]);
+    assert_eq!(
+        went.ends(),
+        [Failure, Success, Failure, Skipped, Success, Success]
+    );
     assert!(went.report.steps[0].forgiven && !went.report.steps[2].forgiven);
-    assert_eq!((went.code, &went.ended["why"]), (Some(1), &json!("Breaks failed")));
+    assert_eq!(
+        (went.code, &went.ended["why"]),
+        (Some(1), &json!("Breaks failed"))
+    );
     let plain = went.plain();
-    assert!(plain.contains("failure success") && plain.contains("because failure"), "{plain}");
-    assert!(plain.contains("x\n") && !plain.contains("y\n") && !plain.contains("never"), "{plain}");
+    assert!(
+        plain.contains("failure success") && plain.contains("because failure"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("x\n") && !plain.contains("y\n") && !plain.contains("never"),
+        "{plain}"
+    );
 }
 
 #[test]
@@ -261,11 +326,25 @@ fn what_a_step_says_becomes_a_mark_and_nothing_can_pretend() {
 "##,
     )
     .runs();
-    let marks: Vec<_> = went.report.marks.iter().map(|mark| (&*mark.level, &*mark.text, mark.path.as_deref(), mark.line)).collect();
-    assert_eq!(marks, [("error", "It\nbroke", Some("src/a.rs"), Some(3)), ("warning", "careful", None, None)]);
+    let marks: Vec<_> = went
+        .report
+        .marks
+        .iter()
+        .map(|mark| (&*mark.level, &*mark.text, mark.path.as_deref(), mark.line))
+        .collect();
+    assert_eq!(
+        marks,
+        [
+            ("error", "It\nbroke", Some("src/a.rs"), Some(3)),
+            ("warning", "careful", None, None)
+        ]
+    );
     let plain = went.plain();
     assert!(plain.contains(".##[nbk]{\"step\":0"), "{plain}");
-    assert!(plain.contains("::error::not one") && plain.contains("it is ***"), "{plain}");
+    assert!(
+        plain.contains("::error::not one") && plain.contains("it is ***"),
+        "{plain}"
+    );
     assert!(plain.contains("<> abc ***"), "{plain}");
     assert!(!plain.contains("hidden-later"));
 }
@@ -293,9 +372,16 @@ fn what_somebody_else_wrote_is_no_script() {
     )
     .runs();
     let plain = went.plain();
-    assert!(plain.contains("$(touch owned)\n$(touch owned)\n") && !plain.contains("\nowned"), "{plain}");
+    assert!(
+        plain.contains("$(touch owned)\n$(touch owned)\n") && !plain.contains("\nowned"),
+        "{plain}"
+    );
     assert_eq!(went.ends(), [Success, Failure]);
-    assert!(went.report.marks[0].text.contains("as a variable"), "{:?}", went.report.marks);
+    assert!(
+        went.report.marks[0].text.contains("as a variable"),
+        "{:?}",
+        went.report.marks
+    );
 }
 
 #[test]
@@ -309,8 +395,11 @@ if (process.argv[2] === undefined && __filename.endsWith('main.js')) {
   fs.appendFileSync(process.env.GITHUB_OUTPUT, 'said=yes\n');
 }
 "#;
+    // One of them puts something else called node on the path, as `actions/setup-node`
+    // does for the project. What is ready-made does not run with that.
     let job = Job::new(
-        "      - { id: js, uses: a/js@v1, with: { fetch-depth: 0 } }\n      \
+        "      - run: mkdir old && printf '#!/bin/sh\\nexit 9' > old/node && chmod +x old/node && echo \"$PWD/old\" >> \"$GITHUB_PATH\"\n      \
+         - { id: js, uses: a/js@v1, with: { fetch-depth: 0 } }\n      \
          - { id: mix, uses: a/mix/inside@v1, with: { word: '${{ steps.js.outputs.said }}' } }\n      \
          - run: echo \"last ${{ steps.mix.outputs.back }} $MIXED\"\n",
     )
@@ -334,11 +423,17 @@ if (process.argv[2] === undefined && __filename.endsWith('main.js')) {
     let went = job.runs();
     let plain = went.plain();
     assert_eq!(went.code, Some(0), "{}", went.printed);
-    assert!(plain.contains("main 0 abc") && plain.contains("main 1 abc"), "{plain}");
+    assert!(
+        plain.contains("main 0 abc") && plain.contains("main 1 abc"),
+        "{plain}"
+    );
     assert!(plain.contains("last yes! 1"), "{plain}");
     // Each of them comes back, the last one first, with what it left.
     assert_eq!(plain.matches("post main").count(), 2, "{plain}");
-    let names: Vec<_> = went.report.steps[3..].iter().map(|step| &*step.name).collect();
+    let names: Vec<_> = went.report.steps[4..]
+        .iter()
+        .map(|step| &*step.name)
+        .collect();
     assert_eq!(names, ["After a/js@v1", "After a/js@v1"]);
 }
 
@@ -351,8 +446,17 @@ fn some_steps_run_beside_the_others() {
          - { cancel: server }\n",
     )
     .runs();
-    assert_eq!(went.ends(), [Cancelled, Success, Success, Success, Success, Success], "{}", went.printed);
-    assert!(went.plain().contains("got 1") && went.plain().contains("bye"), "{}", went.printed);
+    assert_eq!(
+        went.ends(),
+        [Cancelled, Success, Success, Success, Success, Success],
+        "{}",
+        went.printed
+    );
+    assert!(
+        went.plain().contains("got 1") && went.plain().contains("bye"),
+        "{}",
+        went.printed
+    );
     assert_eq!(went.code, Some(0));
     assert!(went.took < Duration::from_secs(12), "{:?}", went.took);
 }
@@ -365,7 +469,12 @@ fn it_ends_when_it_has_to() {
     // Somebody lets go of the job in the middle of it.
     let steps = "      - run: sleep 60\n      - run: echo never\n      - { if: cancelled(), run: echo tidy }\n";
     let gone = Job::new(steps).runs_for(Some(Duration::from_secs(3)), false);
-    assert_eq!((gone.ends(), gone.code), (vec![Cancelled, Skipped, Success], None), "{}", gone.printed);
+    assert_eq!(
+        (gone.ends(), gone.code),
+        (vec![Cancelled, Skipped, Success], None),
+        "{}",
+        gone.printed
+    );
     assert!(gone.took < Duration::from_secs(20), "{:?}", gone.took);
     // The whole job takes too long.
     let mut long = Job::new(steps);
@@ -375,7 +484,11 @@ fn it_ends_when_it_has_to() {
     // Not even the last steps can go on for ever.
     let stubborn = "      - run: sleep 60\n      - { if: always(), run: 'trap \"\" TERM; while true; do sleep 1; done' }\n";
     let stubborn = Job::new(stubborn).runs_for(Some(Duration::from_secs(2)), false);
-    assert!(stubborn.took < Duration::from_secs(40), "{:?}", stubborn.took);
+    assert!(
+        stubborn.took < Duration::from_secs(40),
+        "{:?}",
+        stubborn.took
+    );
 }
 
 /// A step could leave a link in place of the file that we read, to something that only
@@ -396,7 +509,10 @@ fn a_link_does_not_give_away_the_key() {
     let went = job.runs();
     let all = went.printed.clone() + &serde_json::to_string(&went.report).unwrap();
     assert!(!all.contains("the-key-of"), "{all}");
-    assert!(went.plain().contains("closed") && went.plain().contains("[]"), "{all}");
+    assert!(
+        went.plain().contains("closed") && went.plain().contains("[]"),
+        "{all}"
+    );
 }
 
 fn has_docker() -> bool {
@@ -409,11 +525,20 @@ fn has_docker() -> bool {
 }
 
 fn left_of(job: &Job) -> String {
-    let name = job.folder.path().file_name().unwrap().to_string_lossy().to_lowercase();
+    let name = job
+        .folder
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .to_lowercase();
     let name: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
     let mut all = String::new();
     for list in [&["ps", "--all"][..], &["volume", "ls"], &["network", "ls"]] {
-        let said = Command::new("docker").args(list).args(["--quiet", "--filter", &format!("name=nbk-{name}")]).output();
+        let said = Command::new("docker")
+            .args(list)
+            .args(["--quiet", "--filter", &format!("name=nbk-{name}")])
+            .output();
         all += &String::from_utf8(said.unwrap().stdout).unwrap();
     }
     all
@@ -467,9 +592,18 @@ jobs:
     let plain = went.plain();
     assert_eq!(went.code, Some(0), "{}", went.printed);
     assert!(plain.contains("here one\ntwo x\n"), "{plain}");
-    assert!(plain.contains("Welcome to nginx") && plain.contains("\n2\n"), "{plain}");
-    assert!(plain.contains("hello Sam Sam in /github/workspace\nfile\n"), "{plain}");
-    assert!(plain.contains("ODD-NAME=one line\n") && plain.contains("ODD-LINES=two\nlines\n"), "{plain}");
+    assert!(
+        plain.contains("Welcome to nginx") && plain.contains("\n2\n"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("hello Sam Sam in /github/workspace\nfile\n"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("ODD-NAME=one line\n") && plain.contains("ODD-LINES=two\nlines\n"),
+        "{plain}"
+    );
     assert!(plain.contains("box said Sam"), "{plain}");
     assert_eq!(left_of(&job), "");
 }
@@ -484,7 +618,12 @@ fn a_container_ends_with_its_job() {
                  - { run: 'ps | grep -c \"[s]leep 7\" || true' }\n      - run: sleep 73\n";
     let job = Job::of(steps);
     let went = job.runs_for(Some(Duration::from_secs(12)), true);
-    assert_eq!(went.ends(), [Failure, Success, Cancelled], "{}", went.printed);
+    assert_eq!(
+        went.ends(),
+        [Failure, Success, Cancelled],
+        "{}",
+        went.printed
+    );
     // What the first one left running is gone as well.
     assert!(went.plain().contains("\n0\n"), "{}", went.printed);
     assert_eq!(left_of(&job), "");

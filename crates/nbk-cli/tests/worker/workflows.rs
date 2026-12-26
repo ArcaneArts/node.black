@@ -22,10 +22,24 @@ fn project() -> Project {
     let folder = above.path().canonicalize().unwrap().join("worker");
     let computer = Computer::join(&house, &folder, &code);
     house.soon(&at, |it| it["here"] == true);
-    let new = json!({ "in": "/", "name": "boat", "kind": "repository", "input": { "readme": true } });
-    let repository = house.ok("create", &new)["entry"]["ref"].as_str().unwrap().to_owned();
-    let it = Project { house, repository, at, _computer: computer, _above: above };
-    it.call("set_runs", None, json!({ "on": true, "called": "acme/boat" }));
+    let new =
+        json!({ "in": "/", "name": "boat", "kind": "repository", "input": { "readme": true } });
+    let repository = house.ok("create", &new)["entry"]["ref"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let it = Project {
+        house,
+        repository,
+        at,
+        _computer: computer,
+        _above: above,
+    };
+    it.call(
+        "set_runs",
+        None,
+        json!({ "on": true, "called": "acme/boat" }),
+    );
     it
 }
 
@@ -41,14 +55,24 @@ impl Project {
 
     #[track_caller]
     fn push(&self, branch: &str, files: &[(&str, &str)]) {
-        let files: Vec<_> = files.iter().map(|(path, text)| json!({ "path": path, "text": text })).collect();
-        self.call("write_files", None, json!({ "branch": branch, "files": files }));
+        let files: Vec<_> = files
+            .iter()
+            .map(|(path, text)| json!({ "path": path, "text": text }))
+            .collect();
+        self.call(
+            "write_files",
+            None,
+            json!({ "branch": branch, "files": files }),
+        );
     }
 
     fn records(&self, kind: &str) -> Vec<Value> {
         let ask = json!({ "ref": self.repository, "query": { "kind": kind } });
         let found = self.house.ok("query", &ask);
-        found["items"].as_array().unwrap_or_else(|| panic!("{found}")).clone()
+        found["items"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{found}"))
+            .clone()
     }
 
     /// Waits until the run with this number is over. Gives it, and everything that its
@@ -57,18 +81,32 @@ impl Project {
     fn over(&self, number: i64) -> (Value, Vec<Value>, String) {
         let since = Instant::now();
         loop {
-            let run = self.records("run").into_iter().find(|run| run["fields"]["number"] == number);
-            let state = run.as_ref().map(|run| run["fields"]["state"].as_str().unwrap().to_owned());
+            let run = self
+                .records("run")
+                .into_iter()
+                .find(|run| run["fields"]["number"] == number);
+            let state = run
+                .as_ref()
+                .map(|run| run["fields"]["state"].as_str().unwrap().to_owned());
             let over = !matches!(state.as_deref(), None | Some("waiting" | "running"));
             if over || since.elapsed() > Duration::from_secs(150) {
                 let run = run.expect("a run");
                 let mut jobs = self.records("run_job");
                 jobs.retain(|job| job["fields"]["run"] == run["id"]);
-                jobs.sort_by_key(|job| (job["fields"]["place"].as_i64(), job["fields"]["nth"].as_i64()));
+                jobs.sort_by_key(|job| {
+                    (
+                        job["fields"]["place"].as_i64(),
+                        job["fields"]["nth"].as_i64(),
+                    )
+                });
                 let printed = jobs.iter().filter_map(|job| job["fields"]["job"].as_str());
                 let printed: String = printed.map(|id| self.house.printed(id)).collect();
                 assert!(over, "it never ends: {run:#}\n{jobs:#?}\n{printed}");
-                return (run["fields"].clone(), jobs.iter().map(|job| job["fields"].clone()).collect(), printed);
+                return (
+                    run["fields"].clone(),
+                    jobs.iter().map(|job| job["fields"].clone()).collect(),
+                    printed,
+                );
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -101,17 +139,34 @@ fn a_push_is_checked_on_a_computer_itself() {
     it.push("main", &[(".github/workflows/ci.yml", &ci)]);
     let (run, jobs, printed) = it.over(1);
     assert_eq!(run["state"], "passed", "{run:#}\n{jobs:#?}\n{printed}");
-    for line in ["# boat", "with it 200 1", "without 401", "wrong 401", "other 404", "unknown 501", "got 7"] {
+    for line in [
+        "# boat",
+        "with it 200 1",
+        "without 401",
+        "wrong 401",
+        "other 404",
+        "unknown 501",
+        "got 7",
+    ] {
         assert!(printed.contains(line), "{line}: {printed}");
     }
     // The key only reads, and nothing was pushed with it.
-    let branches: Vec<_> = it.records("tip").iter().map(|tip| tip["fields"]["name"].clone()).collect();
+    let branches: Vec<_> = it
+        .records("tip")
+        .iter()
+        .map(|tip| tip["fields"]["name"].clone())
+        .collect();
     assert_eq!(branches, [json!("refs/heads/main")]);
     assert_eq!(jobs[0]["marks"][0]["path"], "README.md");
     assert_eq!(jobs[0]["summary"].as_str().unwrap().trim(), "# All good");
     let checks = it.records("check");
     assert_eq!(checks.len(), 2);
-    assert!(checks.iter().all(|check| check["fields"]["state"] == "passed"), "{checks:#?}");
+    assert!(
+        checks
+            .iter()
+            .all(|check| check["fields"]["state"] == "passed"),
+        "{checks:#?}"
+    );
     assert!(!printed.contains("eyJ"), "a key was printed: {printed}");
 }
 
@@ -124,7 +179,10 @@ fn what_a_job_pushes_starts_nothing() {
     let (run, _, printed) = it.over(1);
     assert_eq!(run["state"], "passed", "{printed}");
     let tips = it.records("tip");
-    let new = tips.iter().find(|tip| tip["fields"]["name"] == "refs/heads/by-a-job").expect("it was pushed");
+    let new = tips
+        .iter()
+        .find(|tip| tip["fields"]["name"] == "refs/heads/by-a-job")
+        .expect("it was pushed");
     // It is written down as whoever the run belongs to.
     assert!(new["fields"]["by"].is_string(), "{new}");
     // Time enough for a run that must not come.
@@ -181,7 +239,10 @@ jobs:
     }
     // The file lives on in the repository, for people.
     let left = it.records("run_file");
-    assert_eq!((left.len(), &left[0]["fields"]["name"]), (1, &json!("boat")));
+    assert_eq!(
+        (left.len(), &left[0]["fields"]["name"]),
+        (1, &json!("boat"))
+    );
 }
 
 #[test]
@@ -203,4 +264,41 @@ fn a_push_is_checked_in_a_container() {
     }
     let job = it.house.ok("get_job", &json!({ "id": jobs[0]["job"] }));
     assert_eq!(job["image"], "alpine/git");
+}
+
+#[test]
+fn a_secret_reaches_its_job_and_is_gone_once_it_is_removed() {
+    let it = project();
+    let ci = "on: push\njobs: { a: { runs-on: self-hosted, steps: [{ run: 'echo \"${{ secrets.TOKEN }}\" | wc -c; echo \"[${{ secrets.TOKEN }}]\"' }] } }\n";
+    it.call(
+        "set_secret",
+        None,
+        json!({ "name": "token", "value": "sesame-open" }),
+    );
+    it.push("main", &[(".github/workflows/ci.yml", ci)]);
+    let (run, _, printed) = it.over(1);
+    assert_eq!(run["state"], "passed", "{printed}");
+    assert!(
+        printed.contains("12\n[***]\n") && !printed.contains("sesame"),
+        "{printed}"
+    );
+    let known = it.records("run_secret")[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    it.call("remove_secret", Some(&known), json!({}));
+    // The same again, also for a new one that has the old name.
+    it.call(
+        "run_again",
+        Some(it.records("run")[0]["id"].as_str().unwrap()),
+        json!({}),
+    );
+    let (run, jobs, printed) = it.over(1);
+    assert_eq!(
+        (&run["state"], &run["attempt"]),
+        (&json!("passed"), &json!(2)),
+        "{printed}"
+    );
+    assert!(printed.contains("[]\n"), "{printed}");
+    assert_eq!(jobs[0]["missing"], json!(["TOKEN"]));
 }

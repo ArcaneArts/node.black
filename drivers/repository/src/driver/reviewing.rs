@@ -330,9 +330,19 @@ async fn report(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let (repo, commit, name) = (open(cx).await?, text(input, "commit"), text(input, "name"));
     let id = wait(move || repo.find(&commit)).await?;
     // Nobody can say something else about a job that ran here.
-    let same = Query::of(CHECK, 0).only("commit", Is::Equal, id.to_string()).only("name", Is::Equal, name.as_str());
-    if cx.all(same).await?.iter().any(|known| !known.text("run").is_empty()) {
-        return Err(Error::bad_input("name", "is a job of a workflow that ran here, and says so itself"));
+    let same = Query::of(CHECK, 0)
+        .only("commit", Is::Equal, id.to_string())
+        .only("name", Is::Equal, name.as_str());
+    if cx
+        .all(same)
+        .await?
+        .iter()
+        .any(|known| !known.text("run").is_empty())
+    {
+        return Err(Error::bad_input(
+            "name",
+            "is a job of a workflow that ran here, and says so itself",
+        ));
     }
     let mut check = Record {
         fields: input.clone(),
@@ -409,9 +419,14 @@ async fn missing(cx: &Cx, pull: &Record, gate: &Gate, how: How) -> Result<Vec<Va
         for name in &gate.checks {
             // The same check can come from a push and from the pull request. All of them
             // have to pass, or the one that fails could hide behind the other.
-            let states = checks.iter().filter(|c| c.text("name") == name).map(|c| c.text("state"));
+            let states = checks
+                .iter()
+                .filter(|c| c.text("name") == name)
+                .map(|c| c.text("state"));
             let states: Vec<&str> = states.collect();
-            let open = states.iter().find(|state| !matches!(**state, "passed" | "skipped"));
+            let open = states
+                .iter()
+                .find(|state| !matches!(**state, "passed" | "skipped"));
             if states.is_empty() || open.is_some() {
                 let state = open.unwrap_or(&"not reported");
                 let why = format!("{name} is {state}");

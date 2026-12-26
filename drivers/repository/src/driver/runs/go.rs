@@ -65,7 +65,12 @@ struct One<'a> {
 
 /// Goes on with every run of whoever is asking.
 pub async fn go(cx: &Cx) -> Result<Outcome> {
-    let Some(me) = cx.caller.user.clone().filter(|_| cx.caller.level >= Level::Write) else {
+    let Some(me) = cx
+        .caller
+        .user
+        .clone()
+        .filter(|_| cx.caller.level >= Level::Write)
+    else {
         return Ok(Outcome::default());
     };
     let settings = Settings::of(cx).await?;
@@ -77,7 +82,10 @@ pub async fn go(cx: &Cx) -> Result<Outcome> {
         return Ok(Outcome::default());
     }
     let (vars, known) = (plan::variables(cx).await?, plan::secrets(cx).await?);
-    let main = { let repo = repo.clone(); wait(move || repo.default_branch()).await? };
+    let main = {
+        let repo = repo.clone();
+        wait(move || repo.default_branch()).await?
+    };
     let mut maker = Maker::new(cx, &repo, &settings).await?;
     let (mut out, mut again) = (Outcome::default(), false);
     for at in 0..live.len() {
@@ -100,20 +108,40 @@ pub async fn go(cx: &Cx) -> Result<Outcome> {
                 continue;
             }
         }
-        let jobs = cx.all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str())).await?;
+        let jobs = cx
+            .all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str()))
+            .await?;
         let (run_before, before) = (run.clone(), jobs.clone());
         let mut it = One {
-            cx, repo: &repo, settings: &settings, run, jobs, parts: BTreeMap::new(),
-            vars: &vars, known: &known, main: &main, asks: vec![],
+            cx,
+            repo: &repo,
+            settings: &settings,
+            run,
+            jobs,
+            parts: BTreeMap::new(),
+            vars: &vars,
+            known: &known,
+            main: &main,
+            asks: vec![],
         };
         if let Err(why) = it.all().await? {
             let run = it.run.clone();
             out = cannot(cx, out, run, &why).await?;
             continue;
         }
-        let One { mut run, jobs, asks, .. } = it;
-        again |= jobs.iter().any(|job| job.text("state") == WAITING && !job.text("group").is_empty());
-        for old in before.iter().filter(|old| jobs.iter().all(|job| job.id != old.id)) {
+        let One {
+            mut run,
+            jobs,
+            asks,
+            ..
+        } = it;
+        again |= jobs
+            .iter()
+            .any(|job| job.text("state") == WAITING && !job.text("group").is_empty());
+        for old in before
+            .iter()
+            .filter(|old| jobs.iter().all(|job| job.id != old.id))
+        {
             out = out.remove(old);
         }
         for job in &jobs {
@@ -131,7 +159,11 @@ pub async fn go(cx: &Cx) -> Result<Outcome> {
         if jobs.iter().all(is_over) {
             run = over(cx, run, &jobs);
             if run.text("state") == FAILED {
-                out = out.say("run_failed", &run).tell(To::User(run.text("who").into()), "run_failed", &run);
+                out = out.say("run_failed", &run).tell(
+                    To::User(run.text("who").into()),
+                    "run_failed",
+                    &run,
+                );
             }
             out = after_run(cx, &mut maker, &run, out).await?;
         }
@@ -149,7 +181,10 @@ pub async fn go(cx: &Cx) -> Result<Outcome> {
 
 /// How a run ended, once all of its jobs have.
 fn over(cx: &Cx, run: Record, jobs: &[Record]) -> Record {
-    let has = |state: &str| jobs.iter().any(|job| job.text("state") == state && !(state == FAILED && job.yes("may_fail")));
+    let has = |state: &str| {
+        jobs.iter()
+            .any(|job| job.text("state") == state && !(state == FAILED && job.yes("may_fail")))
+    };
     let state = match () {
         () if run.yes("stopping") => STOPPED,
         () if has(FAILED) => FAILED,
@@ -161,39 +196,61 @@ fn over(cx: &Cx, run: Record, jobs: &[Record]) -> Record {
 }
 
 /// Whether a run may begin, and which others make room for it.
-async fn in_line(cx: &Cx, repo: &Repo, settings: &Settings, live: &[Record], at: usize, vars: &Value) -> Result<(bool, Vec<usize>)> {
+async fn in_line(
+    cx: &Cx,
+    repo: &Repo,
+    settings: &Settings,
+    live: &[Record],
+    at: usize,
+    vars: &Value,
+) -> Result<(bool, Vec<usize>)> {
     let run = &live[at];
     let group = run.text("group");
     if group.is_empty() {
         return Ok((true, vec![]));
     }
-    let (Ok(source), path) = (run.text("source").parse::<Id>(), run.text("path").to_owned()) else {
+    let (Ok(source), path) = (
+        run.text("source").parse::<Id>(),
+        run.text("path").to_owned(),
+    ) else {
         return Ok((true, vec![]));
     };
     let repo = repo.clone();
     let text = wait(move || plan::file(&repo, source, &path)).await?;
-    let line = text.and_then(|text| workflow(&text).ok()?.concurrency).unwrap_or_default();
+    let line = text
+        .and_then(|text| workflow(&text).ok()?.concurrency)
+        .unwrap_or_default();
     let scope = Here {
         contexts: BTreeMap::from([
             ("github".into(), github(cx, settings, run)),
-            ("inputs".into(), run.fields.get("inputs").cloned().unwrap_or_default()),
+            (
+                "inputs".into(),
+                run.fields.get("inputs").cloned().unwrap_or_default(),
+            ),
             ("vars".into(), vars.clone()),
         ]),
         so_far: None,
     };
     let cancel = fill::value(&line.cancel, &scope).is_ok_and(|yes| is_yes(&yes) && yes != "false");
-    let same = |other: &&usize| **other != at && !is_over(&live[**other]) && live[**other].text("group") == group;
+    let same = |other: &&usize| {
+        **other != at && !is_over(&live[**other]) && live[**other].text("group") == group
+    };
     let others: Vec<usize> = (0..live.len()).collect();
     let others: Vec<usize> = others.iter().filter(same).copied().collect();
     let began = |other: &usize| live[*other].text("state") == RUNNING;
     let older = |other: &usize| *other < at;
     // One that waits is replaced by a newer one, unless all of them are wanted.
-    let mut out: Vec<usize> = others.iter().copied().filter(|o| !line.all && older(o) && !began(o)).collect();
+    let mut out: Vec<usize> = others
+        .iter()
+        .copied()
+        .filter(|o| !line.all && older(o) && !began(o))
+        .collect();
     if cancel {
         out.extend(others.iter().copied().filter(|other| began(other)));
     }
     let left = others.iter().filter(|other| !out.contains(other));
-    let turn = left.clone().all(|other| !began(other)) && (!line.all || left.clone().all(|other| !older(other)));
+    let turn = left.clone().all(|other| !began(other))
+        && (!line.all || left.clone().all(|other| !older(other)));
     // Those that end now still have to tell their computers.
     let ending = cancel && others.iter().any(began);
     Ok((turn && !ending, out))
@@ -208,17 +265,31 @@ pub struct Over {
 
 /// Ends a run. What runs on a computer is told to end, and the run is over once that has.
 pub async fn stop(cx: &Cx, run: Record, state: &str, why: &str) -> Result<Over> {
-    let jobs = cx.all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str())).await?;
+    let jobs = cx
+        .all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str()))
+        .await?;
     let (mut changed, mut asks, mut left) = (Vec::new(), Vec::new(), false);
     for job in jobs {
         match job.text("state") {
-            WAITING => changed.push(job.with("state", STOPPED).with("why", why).with("ended", cx.now)),
+            WAITING => changed.push(
+                job.with("state", STOPPED)
+                    .with("why", why)
+                    .with("ended", cx.now),
+            ),
             RUNNING if !job.text("job").is_empty() => {
                 left = true;
-                asks.push(JobAsk { id: job.text("job").to_owned(), stop: true, ..JobAsk::default() });
+                asks.push(JobAsk {
+                    id: job.text("job").to_owned(),
+                    stop: true,
+                    ..JobAsk::default()
+                });
             }
             // It is made of others.
-            RUNNING => changed.push(job.with("state", STOPPED).with("why", why).with("ended", cx.now)),
+            RUNNING => changed.push(
+                job.with("state", STOPPED)
+                    .with("why", why)
+                    .with("ended", cx.now),
+            ),
             _ => {}
         }
     }
@@ -226,7 +297,11 @@ pub async fn stop(cx: &Cx, run: Record, state: &str, why: &str) -> Result<Over> 
     if !left {
         run = run.with("state", state).with("ended", cx.now);
     }
-    Ok(Over { run, jobs: changed, asks })
+    Ok(Over {
+        run,
+        jobs: changed,
+        asks,
+    })
 }
 
 /// Puts all of that in an outcome.
@@ -246,7 +321,9 @@ async fn cannot(cx: &Cx, out: Outcome, run: Record, why: &str) -> Result<Outcome
     over.run = over.run.with("stopping", false);
     let run = over.run.clone();
     let out = ends(cx, out, over);
-    Ok(out.say("run_failed", &run).tell(To::User(run.text("who").into()), "run_failed", &run))
+    Ok(out
+        .say("run_failed", &run)
+        .tell(To::User(run.text("who").into()), "run_failed", &run))
 }
 
 pub async fn cannot_begin(cx: &Cx, run: Record, why: &str) -> Result<Outcome> {
@@ -257,7 +334,9 @@ pub async fn cannot_begin(cx: &Cx, run: Record, why: &str) -> Result<Outcome> {
 fn check(out: Outcome, run: &Record, job: &Record, now: Time) -> Outcome {
     // These run something else than the commit that somebody looks at. And nobody knows
     // the names of the combinations of one that has not begun.
-    if matches!(run.text("event"), "pull_request_target" | "workflow_run") || job.text("state") == WAITING {
+    if matches!(run.text("event"), "pull_request_target" | "workflow_run")
+        || job.text("state") == WAITING
+    {
         return out;
     }
     if job.text("job").is_empty() && job.text("state") == RUNNING {
@@ -305,7 +384,12 @@ impl One<'_> {
         }
         for _ in 0..1000 {
             let mut changed = false;
-            let waiting: Vec<String> = self.jobs.iter().filter(|job| job.text("state") == WAITING).map(|job| job.id.clone()).collect();
+            let waiting: Vec<String> = self
+                .jobs
+                .iter()
+                .filter(|job| job.text("state") == WAITING)
+                .map(|job| job.id.clone())
+                .collect();
             for id in waiting {
                 match self.begins(&id).await? {
                     Ok(did) => changed |= did,
@@ -328,7 +412,11 @@ impl One<'_> {
         let now = self.cx.now;
         if let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) {
             let changed = change(job.clone());
-            *job = if is_over(&changed) && changed.number("ended").is_none() { changed.with("ended", now) } else { changed };
+            *job = if is_over(&changed) && changed.number("ended").is_none() {
+                changed.with("ended", now)
+            } else {
+                changed
+            };
         }
     }
 
@@ -338,13 +426,20 @@ impl One<'_> {
             return Ok(Ok(()));
         }
         let gone = || Ok(Err("its file is gone".to_owned()));
-        let Ok(source) = self.run.text("source").parse::<Id>() else { return gone() };
+        let Ok(source) = self.run.text("source").parse::<Id>() else {
+            return gone();
+        };
         if key.is_empty() {
             let (repo, path) = (self.repo.clone(), self.run.text("path").to_owned());
             let text = wait(move || plan::file(&repo, source, &path)).await?;
-            let Some(Ok(it)) = text.map(|text| workflow(&text)) else { return gone() };
+            let Some(Ok(it)) = text.map(|text| workflow(&text)) else {
+                return gone();
+            };
             let part = Part {
-                pushes: it.pushes, it, from: None, secrets: None,
+                pushes: it.pushes,
+                it,
+                from: None,
+                secrets: None,
                 inputs: self.run.fields.get("inputs").cloned().unwrap_or_default(),
             };
             self.parts.insert(String::new(), part);
@@ -355,21 +450,42 @@ impl One<'_> {
             return Ok(Err(why));
         }
         let given = self.jobs.iter().find(|job| job.text("key") == key);
-        let given = given.and_then(|job| job.fields.get("given")).cloned().unwrap_or_default();
+        let given = given
+            .and_then(|job| job.fields.get("given"))
+            .cloned()
+            .unwrap_or_default();
         let parent = &self.parts[above];
         let job = parent.it.jobs.iter().find(|job| job.id == id);
-        let Some(calls) = job.and_then(|job| job.calls.clone()) else { return gone() };
+        let Some(calls) = job.and_then(|job| job.calls.clone()) else {
+            return gone();
+        };
         let pushes = job.and_then(|job| job.pushes).or(parent.pushes);
-        let found = text_of(self.cx, self.repo, source, parent.from.as_ref(), &calls.uses).await?;
-        let Some((text, from)) = found else { return gone() };
-        let Ok(it) = workflow(&text) else { return gone() };
+        let found = text_of(
+            self.cx,
+            self.repo,
+            source,
+            parent.from.as_ref(),
+            &calls.uses,
+        )
+        .await?;
+        let Some((text, from)) = found else {
+            return gone();
+        };
+        let Ok(it) = workflow(&text) else {
+            return gone();
+        };
         let names = given["secrets"].as_object().map(|all| {
-            all.iter().map(|(name, it)| (name.clone(), shown(it))).collect::<BTreeMap<_, _>>()
+            all.iter()
+                .map(|(name, it)| (name.clone(), shown(it)))
+                .collect::<BTreeMap<_, _>>()
         });
         let part = Part {
             // Another one can only take away.
             pushes: Some(pushes.unwrap_or(false) && it.pushes.unwrap_or(true)),
-            inputs: given["inputs"].clone(), secrets: names, from, it,
+            inputs: given["inputs"].clone(),
+            secrets: names,
+            from,
+            it,
         };
         self.parts.insert(key.to_owned(), part);
         Ok(Ok(()))
@@ -390,7 +506,9 @@ impl One<'_> {
                 outputs.extend(some.clone());
             }
         }
-        let worst = ["failure", "cancelled", "success"].into_iter().find(|one| all.contains(one));
+        let worst = ["failure", "cancelled", "success"]
+            .into_iter()
+            .find(|one| all.contains(one));
         (worst.unwrap_or("skipped"), Value::Object(outputs))
     }
 
@@ -400,18 +518,30 @@ impl One<'_> {
         for need in job.texts("needs") {
             let (result, outputs) = self.went(need);
             let id = need.rsplit('/').next().unwrap_or(need);
-            needed.insert(id.to_owned(), json!({ "result": result, "outputs": outputs }));
+            needed.insert(
+                id.to_owned(),
+                json!({ "result": result, "outputs": outputs }),
+            );
         }
         // Everything before it, also what came before that.
         let (mut before, mut left) = (BTreeSet::new(), job.texts("needs"));
         while let Some(need) = left.pop() {
             if before.insert(need) {
-                left.extend(self.of(need).next().map(|job| job.texts("needs")).unwrap_or_default());
+                left.extend(
+                    self.of(need)
+                        .next()
+                        .map(|job| job.texts("needs"))
+                        .unwrap_or_default(),
+                );
             }
         }
         let success = needed.values().all(|need| need["result"] == "success");
         let failure = before.iter().any(|need| self.went(need).0 == "failure");
-        let matrix = job.fields.get("matrix").cloned().unwrap_or_else(|| json!({}));
+        let matrix = job
+            .fields
+            .get("matrix")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
         let total = self.of(job.text("key")).count();
         Here {
             contexts: BTreeMap::from([
@@ -420,7 +550,10 @@ impl One<'_> {
                 ("inputs".into(), part.inputs.clone()),
                 ("needs".into(), Value::Object(needed)),
                 ("matrix".into(), matrix),
-                ("strategy".into(), json!({ "job-index": job.number("nth").unwrap_or(0), "job-total": total })),
+                (
+                    "strategy".into(),
+                    json!({ "job-index": job.number("nth").unwrap_or(0), "job-total": total }),
+                ),
             ]),
             so_far: status.then_some((success, failure, self.run.yes("stopping"))),
         }
@@ -442,8 +575,15 @@ impl One<'_> {
         }
         let key = record.text("key").to_owned();
         let name = key.rsplit('/').next().unwrap_or(&key);
-        let job = self.parts[&above].it.jobs.iter().find(|job| job.id == name).cloned();
-        let Some(job) = job else { return Ok(Err("it is not in the file any more".into())) };
+        let job = self.parts[&above]
+            .it
+            .jobs
+            .iter()
+            .find(|job| job.id == name)
+            .cloned();
+        let Some(job) = job else {
+            return Ok(Err("it is not in the file any more".into()));
+        };
 
         // Whether it runs at all is asked once, before it is several.
         let expanded = record.fields.contains_key("nth");
@@ -457,8 +597,14 @@ impl One<'_> {
                 Err(why) => return Ok(Err(why)),
                 Ok(false) => {
                     // Nobody should take it for fine because something before it broke.
-                    let broke = needs.iter().find(|need| matches!(self.went(need).0, "failure" | "cancelled"));
-                    let broke = broke.map(|need| self.of(need).next().map_or(need.to_string(), |job| job.text("name").to_owned()));
+                    let broke = needs
+                        .iter()
+                        .find(|need| matches!(self.went(need).0, "failure" | "cancelled"));
+                    let broke = broke.map(|need| {
+                        self.of(need)
+                            .next()
+                            .map_or(need.to_string(), |job| job.text("name").to_owned())
+                    });
                     self.set(id, |job| {
                         let job = job.with("state", SKIPPED);
                         match broke {
@@ -480,12 +626,24 @@ impl One<'_> {
         let fast = fill::value(&job.fail_fast, &scope).unwrap_or(Value::Bool(true));
         let fast = is_yes(&fast) && fast != "false";
         if fast && siblings.iter().any(|other| result(other) == "failure") {
-            self.set(id, |job| job.with("state", STOPPED).with("why", "another combination failed"));
+            self.set(id, |job| {
+                job.with("state", STOPPED)
+                    .with("why", "another combination failed")
+            });
             return Ok(Ok(true));
         }
         let at_once = fill::value(&job.at_once, &scope).unwrap_or_default();
-        let at_once = shown(&at_once).parse::<usize>().ok().filter(|most| *most > 0);
-        if at_once.is_some_and(|most| siblings.iter().filter(|other| other.text("state") == RUNNING).count() >= most) {
+        let at_once = shown(&at_once)
+            .parse::<usize>()
+            .ok()
+            .filter(|most| *most > 0);
+        if at_once.is_some_and(|most| {
+            siblings
+                .iter()
+                .filter(|other| other.text("state") == RUNNING)
+                .count()
+                >= most
+        }) {
             return Ok(Ok(false));
         }
         if let Some(line) = &job.concurrency {
@@ -493,7 +651,8 @@ impl One<'_> {
                 Ok(group) => group,
                 Err(why) => return Ok(Err(why)),
             };
-            let cancel = fill::value(&line.cancel, &scope).is_ok_and(|yes| is_yes(&yes) && yes != "false");
+            let cancel =
+                fill::value(&line.cancel, &scope).is_ok_and(|yes| is_yes(&yes) && yes != "false");
             if record.text("group") != group {
                 let group = group.clone();
                 self.set(id, |job| job.with("group", group));
@@ -513,26 +672,44 @@ impl One<'_> {
         let mut free = true;
         for other in others {
             // What this run did a moment ago is not saved yet.
-            let now = self.jobs.iter().find(|job| job.id == other.id).unwrap_or(&other).clone();
+            let now = self
+                .jobs
+                .iter()
+                .find(|job| job.id == other.id)
+                .unwrap_or(&other)
+                .clone();
             if now.id == id || is_over(&now) || now.text("group") != group {
                 continue;
             }
             if now.text("state") == RUNNING {
                 if cancel && !now.text("job").is_empty() {
-                    self.asks.push(JobAsk { id: now.text("job").to_owned(), stop: true, ..JobAsk::default() });
+                    self.asks.push(JobAsk {
+                        id: now.text("job").to_owned(),
+                        stop: true,
+                        ..JobAsk::default()
+                    });
                 }
                 free = false;
             } else if all && now.text("run") != self.run.id {
                 let run = self.cx.find(RUN, now.text("run")).await?;
-                let first = run.is_some_and(|run| !is_over(&run) && run.number("number").unwrap_or(0) < mine);
+                let first = run
+                    .is_some_and(|run| !is_over(&run) && run.number("number").unwrap_or(0) < mine);
                 free &= !first;
             }
         }
-        Ok(free && !self.jobs.iter().any(|job| job.id != id && job.text("group") == group && job.text("state") == RUNNING))
+        Ok(free
+            && !self.jobs.iter().any(|job| {
+                job.id != id && job.text("group") == group && job.text("state") == RUNNING
+            }))
     }
 
     /// Makes one record for each combination.
-    fn expand(&mut self, record: &Record, job: &Job, above: &str) -> std::result::Result<bool, String> {
+    fn expand(
+        &mut self,
+        record: &Record,
+        job: &Job,
+        above: &str,
+    ) -> std::result::Result<bool, String> {
         let scope = self.scope(record, false);
         let all = matrix::combinations(&fill::value(&job.matrix, &scope)?)?;
         if all.is_empty() {
@@ -540,7 +717,11 @@ impl One<'_> {
             return Ok(true);
         }
         let many = !job.matrix.is_null();
-        let prefix = self.jobs.iter().find(|job| job.text("key") == above).map(|job| format!("{} / ", job.text("name")));
+        let prefix = self
+            .jobs
+            .iter()
+            .find(|job| job.text("key") == above)
+            .map(|job| format!("{} / ", job.text("name")));
         let mut new = Vec::new();
         for (nth, one) in all.into_iter().enumerate() {
             let called = matrix::called(&one);
@@ -548,13 +729,19 @@ impl One<'_> {
             if nth > 0 {
                 it.id = self.cx.new_id();
             }
-            it = it.with("matrix", Value::Object(one)).with("nth", nth as i64);
+            it = it
+                .with("matrix", Value::Object(one))
+                .with("nth", nth as i64);
             let scope = self.scope(&it, false);
             let name = match &job.name {
                 Some(name) => {
                     let text = fill::text(name, &scope)?;
                     // A name that does not tell them apart gets the rest behind it.
-                    if many && !name.contains("${{") { format!("{text} ({called})") } else { text }
+                    if many && !name.contains("${{") {
+                        format!("{text} ({called})")
+                    } else {
+                        text
+                    }
                 }
                 None if many && !called.is_empty() => format!("{} ({called})", job.id),
                 None => job.id.clone(),
@@ -562,22 +749,36 @@ impl One<'_> {
             let name: String = name.chars().filter(|c| !c.is_control()).take(200).collect();
             let may_fail = fill::value(&job.may_fail, &scope)?;
             it = it.with("may_fail", is_yes(&may_fail) && may_fail != "false");
-            new.push(it.with("name", format!("{}{name}", prefix.clone().unwrap_or_default())));
+            new.push(it.with(
+                "name",
+                format!("{}{name}", prefix.clone().unwrap_or_default()),
+            ));
         }
-        let at = self.jobs.iter().position(|job| job.id == record.id).unwrap_or(0);
+        let at = self
+            .jobs
+            .iter()
+            .position(|job| job.id == record.id)
+            .unwrap_or(0);
         self.jobs.splice(at..=at, new);
         Ok(true)
     }
 
     /// Begins a job that is another workflow.
-    async fn calls(&mut self, record: &Record, job: &Job, above: &str) -> Result<std::result::Result<bool, String>> {
+    async fn calls(
+        &mut self,
+        record: &Record,
+        job: &Job,
+        above: &str,
+    ) -> Result<std::result::Result<bool, String>> {
         if record.text("key").matches('/').count() > 8 {
             return Ok(Err("workflows use each other too deeply".into()));
         }
         if self.of(record.text("key")).count() > 1 {
             return Ok(Err("a workflow that is used by another one cannot run in several combinations here yet".into()));
         }
-        let Some(calls) = &job.calls else { return Ok(Ok(false)) };
+        let Some(calls) = &job.calls else {
+            return Ok(Ok(false));
+        };
         let scope = self.scope(record, false);
         let mut inputs = serde_json::Map::new();
         for (name, value) in &calls.with {
@@ -589,11 +790,18 @@ impl One<'_> {
         let mut names = serde_json::Map::new();
         for (name, value) in calls.secrets.iter().flatten() {
             // Nobody here ever sees a secret, so it can only be handed on as it is.
-            let of = value.trim().strip_prefix("${{").and_then(|rest| rest.strip_suffix("}}"));
-            let of = of.and_then(|of| of.trim().strip_prefix("secrets.")).map(str::trim);
+            let of = value
+                .trim()
+                .strip_prefix("${{")
+                .and_then(|rest| rest.strip_suffix("}}"));
+            let of = of
+                .and_then(|of| of.trim().strip_prefix("secrets."))
+                .map(str::trim);
             let plain = |of: &&str| of.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
             let Some(of) = of.filter(plain) else {
-                return Ok(Err(format!("the secret {name} for another workflow has to be written as ${{{{ secrets.NAME }}}}")));
+                return Ok(Err(format!(
+                    "the secret {name} for another workflow has to be written as ${{{{ secrets.NAME }}}}"
+                )));
             };
             names.insert(name.to_uppercase(), json!(of.to_uppercase()));
         }
@@ -616,17 +824,25 @@ impl One<'_> {
             };
         }
         let (now, run) = (self.cx.now, self.run.clone());
-        let inside: Vec<Record> = part.it.jobs.iter().enumerate().map(|(place, job)| {
-            let place = record.number("place").unwrap_or(0) as usize * 100 + place;
-            new_job(self.cx, &run, &key, job, place)
-        }).collect();
+        let inside: Vec<Record> = part
+            .it
+            .jobs
+            .iter()
+            .enumerate()
+            .map(|(place, job)| {
+                let place = record.number("place").unwrap_or(0) as usize * 100 + place;
+                new_job(self.cx, &run, &key, job, place)
+            })
+            .collect();
         if let Some(part) = self.parts.get_mut(&key) {
             part.inputs = Value::Object(taken.clone());
         }
         self.set(&record.id, |job| {
             let mut given = job.fields.get("given").cloned().unwrap_or_default();
             given["inputs"] = Value::Object(taken);
-            job.with("given", given).with("state", RUNNING).with("began", now)
+            job.with("given", given)
+                .with("state", RUNNING)
+                .with("began", now)
         });
         self.jobs.extend(inside);
         let _ = above;
@@ -636,10 +852,19 @@ impl One<'_> {
     /// Jobs that are other workflows are over once everything in those is.
     async fn callers(&mut self) -> Result<bool> {
         let mut changed = false;
-        let open: Vec<Record> = self.jobs.iter().filter(|job| job.text("state") == RUNNING && job.text("job").is_empty()).cloned().collect();
+        let open: Vec<Record> = self
+            .jobs
+            .iter()
+            .filter(|job| job.text("state") == RUNNING && job.text("job").is_empty())
+            .cloned()
+            .collect();
         for job in open {
             let key = job.text("key");
-            let inside: Vec<&Record> = self.jobs.iter().filter(|other| other.text("part_of") == key).collect();
+            let inside: Vec<&Record> = self
+                .jobs
+                .iter()
+                .filter(|other| other.text("part_of") == key)
+                .collect();
             if inside.is_empty() || !inside.iter().all(|job| is_over(job)) {
                 continue;
             }
@@ -649,21 +874,37 @@ impl One<'_> {
                 () if has("cancelled") => STOPPED,
                 () => PASSED,
             };
-            let ids: BTreeSet<String> = inside.iter().map(|job| job.text("key").to_owned()).collect();
+            let ids: BTreeSet<String> = inside
+                .iter()
+                .map(|job| job.text("key").to_owned())
+                .collect();
             let mut outputs = serde_json::Map::new();
             if self.load(key).await?.is_ok() {
                 let went = ids.iter().map(|full| {
                     let (result, outputs) = self.went(full);
-                    (full.rsplit('/').next().unwrap_or(full).to_owned(), json!({ "result": result, "outputs": outputs }))
+                    (
+                        full.rsplit('/').next().unwrap_or(full).to_owned(),
+                        json!({ "result": result, "outputs": outputs }),
+                    )
                 });
                 let mut scope = self.scope(&job, false);
-                scope.contexts.insert("jobs".into(), Value::Object(went.collect()));
-                scope.contexts.insert("inputs".into(), self.parts[key].inputs.clone());
+                scope
+                    .contexts
+                    .insert("jobs".into(), Value::Object(went.collect()));
+                scope
+                    .contexts
+                    .insert("inputs".into(), self.parts[key].inputs.clone());
                 for (name, value) in &self.parts[key].it.called.outputs {
-                    outputs.insert(name.clone(), json!(fill::text(value, &scope).unwrap_or_default()));
+                    outputs.insert(
+                        name.clone(),
+                        json!(fill::text(value, &scope).unwrap_or_default()),
+                    );
                 }
             }
-            self.set(&job.id, |job| job.with("state", state).with("outputs", Value::Object(outputs)));
+            self.set(&job.id, |job| {
+                job.with("state", state)
+                    .with("outputs", Value::Object(outputs))
+            });
             changed = true;
         }
         Ok(changed)
@@ -673,7 +914,13 @@ impl One<'_> {
     fn secrets(&self, job: &Job, above: &str) -> (BTreeMap<String, String>, Vec<String>) {
         let part = &self.parts[above];
         let mut all = asks(&job.raw);
-        all.extend(asks(&json!(part.it.env.iter().map(|(_, value)| value).collect::<Vec<_>>())));
+        all.extend(asks(&json!(
+            part.it
+                .env
+                .iter()
+                .map(|(_, value)| value)
+                .collect::<Vec<_>>()
+        )));
         let wants = secrets(&all);
         let wants: Vec<String> = match wants {
             Some(these) => these.into_iter().collect(),
@@ -687,9 +934,15 @@ impl One<'_> {
                 if let Some(names) = &self.parts[&at].secrets {
                     real = names.get(&now.to_uppercase()).cloned();
                 }
-                at = at.rsplit_once('/').map_or(String::new(), |(above, _)| above.to_owned());
+                at = at
+                    .rsplit_once('/')
+                    .map_or(String::new(), |(above, _)| above.to_owned());
             }
-            let known = real.and_then(|real| self.known.iter().find(|(known, _)| known.eq_ignore_ascii_case(&real)));
+            let known = real.and_then(|real| {
+                self.known
+                    .iter()
+                    .find(|(known, _)| known.eq_ignore_ascii_case(&real))
+            });
             match known {
                 Some((real, branches)) if self.may_have(branches) => {
                     out.insert(name, real.clone());
@@ -710,52 +963,95 @@ impl One<'_> {
         let branch = self.run.text("branch");
         if branch.is_empty() {
             // A tag. Whoever can make one can make it on any commit.
-            let tag = self.run.text("ref").strip_prefix("refs/tags/").unwrap_or_default();
+            let tag = self
+                .run
+                .text("ref")
+                .strip_prefix("refs/tags/")
+                .unwrap_or_default();
             return branches.iter().any(|one| {
-                one == "*" || one.strip_prefix("tag:").is_some_and(|one| crate::driver::access::fits(one, tag))
+                one == "*"
+                    || one
+                        .strip_prefix("tag:")
+                        .is_some_and(|one| crate::driver::access::fits(one, tag))
             });
         }
         match branches.is_empty() {
             true => branch == self.main,
-            false => branches.iter().any(|one| crate::driver::access::fits(one, branch)),
+            false => branches
+                .iter()
+                .any(|one| crate::driver::access::fits(one, branch)),
         }
     }
 
     /// Gives a job to the computers.
-    async fn starts(&mut self, record: &Record, job: &Job, above: &str) -> Result<std::result::Result<bool, String>> {
+    async fn starts(
+        &mut self,
+        record: &Record,
+        job: &Job,
+        above: &str,
+    ) -> Result<std::result::Result<bool, String>> {
         match self.asks_for(record, job, above).await? {
             Err(why) => Ok(Err(why)),
             Ok((ask, missing)) => {
                 let (id, now) = (ask.id.clone(), self.cx.now);
                 self.asks.push(ask);
                 self.set(&record.id, |job| {
-                    let job = job.with("state", RUNNING).with("job", id).with("began", now);
-                    if missing.is_empty() { job } else { job.with("missing", missing) }
+                    let job = job
+                        .with("state", RUNNING)
+                        .with("job", id)
+                        .with("began", now);
+                    if missing.is_empty() {
+                        job
+                    } else {
+                        job.with("missing", missing)
+                    }
                 });
                 Ok(Ok(true))
             }
         }
     }
 
-    async fn asks_for(&self, record: &Record, job: &Job, above: &str) -> Result<std::result::Result<(JobAsk, Vec<String>), String>> {
+    async fn asks_for(
+        &self,
+        record: &Record,
+        job: &Job,
+        above: &str,
+    ) -> Result<std::result::Result<(JobAsk, Vec<String>), String>> {
         let part = &self.parts[above];
         let scope = self.scope(record, false);
         let runs_on = match fill::value(&job.runs_on, &scope) {
             Ok(value) => value,
             Err(why) => return Ok(Err(format!("runs-on: {why}"))),
         };
-        let where_to = place(&labels(&runs_on), job.container.is_some(), &self.settings.images);
+        let where_to = place(
+            &labels(&runs_on),
+            job.container.is_some(),
+            &self.settings.images,
+        );
         let machine = job.container.is_none() && where_to.image.is_some();
         let container = job.container.clone().or_else(|| {
-            where_to.image.clone().map(|image| Container { image, ..Container::default() })
+            where_to.image.clone().map(|image| Container {
+                image,
+                ..Container::default()
+            })
         });
         // Only to show it. The computer works it out again, with what only it knows.
-        let image = container.as_ref().map(|it| fill::text(&it.image, &scope).unwrap_or(it.image.clone()));
+        let image = container
+            .as_ref()
+            .map(|it| fill::text(&it.image, &scope).unwrap_or(it.image.clone()));
         if image.as_ref().is_some_and(String::is_empty) {
             return Ok(Err("its container has no image".into()));
         }
-        let commit = self.run.text("commit").parse::<Id>().map_err(|_| Error::broken("a run without a commit"))?;
-        let source = self.run.text("source").parse::<Id>().map_err(|_| Error::broken("a run without a commit"))?;
+        let commit = self
+            .run
+            .text("commit")
+            .parse::<Id>()
+            .map_err(|_| Error::broken("a run without a commit"))?;
+        let source = self
+            .run
+            .text("source")
+            .parse::<Id>()
+            .map_err(|_| Error::broken("a run without a commit"))?;
         let mut steps = job.steps.clone();
         if let Some((project, at)) = &part.from {
             for step in &mut steps {
@@ -764,9 +1060,16 @@ impl One<'_> {
                 }
             }
         }
-        let Needs { missing, there, same, ours } = needs(self.cx, self.repo, &steps, commit, self.settings.github).await?;
+        let Needs {
+            missing,
+            there,
+            same,
+            ours,
+        } = needs(self.cx, self.repo, &steps, commit, self.settings.github).await?;
         if let Some((project, _, at)) = missing.first() {
-            return Ok(Err(format!("{project}@{at} is not here. Press \"Run again\" to get it")));
+            return Ok(Err(format!(
+                "{project}@{at} is not here. Press \"Run again\" to get it"
+            )));
         }
         let (mut actions, mut files) = (BTreeMap::new(), BTreeMap::new());
         for (uses, (pin, path, action)) in there {
@@ -774,18 +1077,47 @@ impl One<'_> {
             let file = format!("nbk/{commit}.tgz");
             // One that is made of steps only needs its files too: they can be scripts.
             files.insert(file.clone(), pin.text("file").to_owned());
-            actions.insert(uses, Ready { file, path, commit, action });
+            actions.insert(
+                uses,
+                Ready {
+                    file,
+                    path,
+                    commit,
+                    action,
+                },
+            );
         }
         for (uses, (path, action)) in same {
             let blob = packed(self.cx, self.repo, source, &path).await?;
-            let commit = format!("{}-{}", &source.to_string()[..12], &blob.id[..12.min(blob.id.len())]);
+            let commit = format!(
+                "{}-{}",
+                &source.to_string()[..12],
+                &blob.id[..12.min(blob.id.len())]
+            );
             let file = format!("nbk/{commit}.tgz");
             files.insert(file.clone(), blob.id);
-            actions.insert(uses, Ready { file, path, commit, action });
+            actions.insert(
+                uses,
+                Ready {
+                    file,
+                    path,
+                    commit,
+                    action,
+                },
+            );
         }
         for uses in ours {
-            let action = nbk_workflow::read::Action { runs: Runs::Steps(vec![]), ..Default::default() };
-            actions.insert(uses, Ready { action, ..Ready::default() });
+            let action = nbk_workflow::read::Action {
+                runs: Runs::Steps(vec![]),
+                ..Default::default()
+            };
+            actions.insert(
+                uses,
+                Ready {
+                    action,
+                    ..Ready::default()
+                },
+            );
         }
         let (given, not_given) = self.secrets(job, above);
         let caches = job.caches.or(part.it.caches);
@@ -803,14 +1135,24 @@ impl One<'_> {
             github
         });
         let foreign = part.inputs.as_object().into_iter().flatten();
-        let foreign = foreign.filter(|_| !above.is_empty()).map(|(name, _)| format!("inputs.{}", name.to_lowercase()));
+        let foreign = foreign
+            .filter(|_| !above.is_empty())
+            .map(|(name, _)| format!("inputs.{}", name.to_lowercase()));
         let script = Script {
             contexts,
             foreign: foreign.collect(),
             env: vec![part.it.env.clone(), job.env.clone()] as Vec<Pairs>,
             defaults: nbk_workflow::read::Defaults {
-                shell: job.defaults.shell.clone().or(part.it.defaults.shell.clone()),
-                folder: job.defaults.folder.clone().or(part.it.defaults.folder.clone()),
+                shell: job
+                    .defaults
+                    .shell
+                    .clone()
+                    .or(part.it.defaults.shell.clone()),
+                folder: job
+                    .defaults
+                    .folder
+                    .clone()
+                    .or(part.it.defaults.folder.clone()),
             },
             container,
             machine,
@@ -821,7 +1163,11 @@ impl One<'_> {
             repository: self.settings.called.clone(),
         };
         let minutes = fill::value(&job.limit, &self.scope(record, false)).unwrap_or_default();
-        let minutes = shown(&minutes).parse::<f64>().ok().filter(|minutes| *minutes > 0.0).unwrap_or(LIMIT);
+        let minutes = shown(&minutes)
+            .parse::<f64>()
+            .ok()
+            .filter(|minutes| *minutes > 0.0)
+            .unwrap_or(LIMIT);
         let text = serde_json::to_vec(&script).map_err(|e| Error::broken(e.to_string()))?;
         let blob = self.cx.put_blob("workflows", text).await?;
         files.insert(FILE.into(), blob.id);
@@ -834,12 +1180,19 @@ impl One<'_> {
         let ask = JobAsk {
             id: self.cx.new_id(),
             title: format!("{}, {}", self.run.text("name"), record.text("name")),
-            cores: if image.is_some() { self.settings.cores } else { 1 },
+            cores: if image.is_some() {
+                self.settings.cores
+            } else {
+                1
+            },
             image,
             steps: true,
             door: Some(door),
             secrets: borrowed,
-            files: files.into_iter().map(|(to, blob)| JobFile { to, blob }).collect(),
+            files: files
+                .into_iter()
+                .map(|(to, blob)| JobFile { to, blob })
+                .collect(),
             tags: where_to.tags,
             limit: Some((minutes * 60.0).min(7.0 * 24.0 * 3600.0) as u32),
             tries: 1,
@@ -853,14 +1206,20 @@ impl One<'_> {
     fn door(&self, caches: Option<Caches>, pushes: Option<bool>) -> JobDoor {
         let run = &self.run;
         let main = format!("refs/heads/{}", self.main);
-        let into = run.fields.get("event_data").and_then(|data| data["pull_request"]["base"]["ref"].as_str());
+        let into = run
+            .fields
+            .get("event_data")
+            .and_then(|data| data["pull_request"]["base"]["ref"].as_str());
         let mut scopes = vec![run.text("ref").to_owned()];
         scopes.extend(into.map(|into| format!("refs/heads/{into}")));
         scopes.push(main);
         scopes.dedup();
         // These run in the place of a branch and hear what others wrote.
         let careful = matches!(run.text("event"), "pull_request_target" | "workflow_run");
-        let caches = caches.unwrap_or(Caches { reads: true, writes: true });
+        let caches = caches.unwrap_or(Caches {
+            reads: true,
+            writes: true,
+        });
         JobDoor {
             name: self.settings.called.clone(),
             write: pushes.unwrap_or(false) && run.text("event") != "pull_request_target",
@@ -876,15 +1235,23 @@ impl One<'_> {
 /// Every job in a line with this name.
 async fn cx_group(cx: &Cx, group: &str) -> Result<Vec<Record>> {
     let these = Query::of(JOB, 0).only("group", Is::Equal, group);
-    cx.all(these.only("state", Is::OneOf, vec![WAITING, RUNNING])).await
+    cx.all(these.only("state", Is::OneOf, vec![WAITING, RUNNING]))
+        .await
 }
 
 /// Ends runs that never began within a day: what they waited for did not end, or nobody
 /// is left who could go on with them.
 pub async fn give_up(cx: &Cx, mut out: Outcome) -> Result<Outcome> {
-    for run in cx.all(Query::of(RUN, 0).only("state", Is::Equal, WAITING)).await? {
+    for run in cx
+        .all(Query::of(RUN, 0).only("state", Is::Equal, WAITING))
+        .await?
+    {
         if run.number("at").is_some_and(|at| cx.now - at > TOO_LONG) {
-            out = ends(cx, out, stop(cx, run, STOPPED, "it waited for more than a day").await?);
+            out = ends(
+                cx,
+                out,
+                stop(cx, run, STOPPED, "it waited for more than a day").await?,
+            );
         }
     }
     Ok(out)
@@ -906,7 +1273,9 @@ pub async fn went(cx: &Cx, over: Value) -> Result<Outcome> {
     if is_over(&job) {
         return Ok(Outcome::default().wakes_if(cx));
     }
-    let report = over.report.and_then(|report| serde_json::from_value::<Report>(report).ok());
+    let report = over
+        .report
+        .and_then(|report| serde_json::from_value::<Report>(report).ok());
     let state = match (over.state, &report) {
         (JobState::Done, _) => PASSED,
         (JobState::Stopped, _) => STOPPED,
@@ -921,10 +1290,20 @@ pub async fn went(cx: &Cx, over: Value) -> Result<Outcome> {
         now = now.with("why", why);
     }
     if let Some(report) = report {
-        let outputs: serde_json::Map<_, _> = report.outputs.into_iter().map(|(name, value)| (name, json!(value))).collect();
+        let outputs: serde_json::Map<_, _> = report
+            .outputs
+            .into_iter()
+            .map(|(name, value)| (name, json!(value)))
+            .collect();
         now = now.with("outputs", Value::Object(outputs));
-        now = now.with("steps", serde_json::to_value(&report.steps).unwrap_or_default());
-        now = now.with("marks", serde_json::to_value(&report.marks).unwrap_or_default());
+        now = now.with(
+            "steps",
+            serde_json::to_value(&report.steps).unwrap_or_default(),
+        );
+        now = now.with(
+            "marks",
+            serde_json::to_value(&report.marks).unwrap_or_default(),
+        );
         let summary: String = report.summary.chars().take(LONGEST_SUMMARY).collect();
         if !summary.trim().is_empty() {
             now = now.with("summary", summary);
@@ -948,17 +1327,40 @@ pub async fn went(cx: &Cx, over: Value) -> Result<Outcome> {
         return Ok(out.wake_me(GO, cx.now));
     }
     // Nobody is left who could go on with it.
-    let over = stop(cx, run, FAILED, "whoever this runs for cannot write here any more").await?;
-    let others = over.jobs.iter().filter(|other| other.id != now.id).cloned().collect();
+    let over = stop(
+        cx,
+        run,
+        FAILED,
+        "whoever this runs for cannot write here any more",
+    )
+    .await?;
+    let others = over
+        .jobs
+        .iter()
+        .filter(|other| other.id != now.id)
+        .cloned()
+        .collect();
     // This one is over, so it is not waited for.
-    let asks: Vec<JobAsk> = over.asks.into_iter().filter(|ask| ask.id != now.text("job")).collect();
+    let asks: Vec<JobAsk> = over
+        .asks
+        .into_iter()
+        .filter(|ask| ask.id != now.text("job"))
+        .collect();
     let mut run = over.run;
     if asks.is_empty() && !is_over(&run) {
         run = run.with("state", FAILED).with("ended", cx.now);
     }
     // A job of nobody cannot be told anything. Each of them ends by itself, because
     // whoever it runs for is gone.
-    Ok(ends(cx, out, Over { run, jobs: others, asks: vec![] }))
+    Ok(ends(
+        cx,
+        out,
+        Over {
+            run,
+            jobs: others,
+            asks: vec![],
+        },
+    ))
 }
 
 trait Wakes {

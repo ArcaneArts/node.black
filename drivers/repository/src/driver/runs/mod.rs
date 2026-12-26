@@ -50,10 +50,16 @@ pub async fn after(cx: &Cx, out: Outcome) -> Result<Outcome> {
 /// Nothing about runs is written by a device. What they did would not be true, and a
 /// check that passed because somebody says so is none.
 pub fn follow(edits: &[Edit]) -> Result<()> {
-    let ours = |it: &Record| OURS.contains(&&*it.kind) || it.kind == CHECK && !it.text("run").is_empty();
-    let any = edits.iter().any(|edit| edit.before.as_ref().is_some_and(ours) || edit.after.as_ref().is_some_and(ours));
+    let ours =
+        |it: &Record| OURS.contains(&&*it.kind) || it.kind == CHECK && !it.text("run").is_empty();
+    let any = edits.iter().any(|edit| {
+        edit.before.as_ref().is_some_and(ours) || edit.after.as_ref().is_some_and(ours)
+    });
     match any {
-        true => Err(Error::bad_input("changes", "about workflows are made with their actions")),
+        true => Err(Error::bad_input(
+            "changes",
+            "about workflows are made with their actions",
+        )),
         false => Ok(()),
     }
 }
@@ -78,21 +84,31 @@ pub fn is_action(action: &str) -> bool {
 
 pub async fn act(cx: &Cx, call: &Call) -> Result<Outcome> {
     let input = &call.input;
-    let on = || call.on.clone().ok_or_else(|| Error::bad_input("on", "is required"));
+    let on = || {
+        call.on
+            .clone()
+            .ok_or_else(|| Error::bad_input("on", "is required"))
+    };
     match &*call.action {
         "workflows" => workflows(cx, &text(input, "at")).await,
         "set_runs" => set(cx, input).await,
         "set_secret" => set_secret(cx, input).await,
         "remove_secret" => {
             let it = on()?;
-            cx.forget_secret(&plan::secret_name(it.text("name"))).await?;
+            cx.forget_secret(&plan::secret_name(it.text("name")))
+                .await?;
             Ok(Outcome::default().say("secret_removed", &it).remove(&it))
         }
         "set_variable" => {
             let name = variable_name(&text(input, "name"))?;
             let id = super::reviewing::id_of(&["variable", &name]);
-            let value = input.get("value").and_then(Value::as_str).unwrap_or_default();
-            let it = Record::new(VARIABLE, id).with("name", name).with("value", value);
+            let value = input
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let it = Record::new(VARIABLE, id)
+                .with("name", name)
+                .with("value", value);
             Ok(Outcome::default().say("variable_set", &it).put(it))
         }
         "remove_variable" => {
@@ -108,7 +124,11 @@ pub async fn act(cx: &Cx, call: &Call) -> Result<Outcome> {
             }
             let why = format!("{} stopped it", cx.caller.name);
             let over = go::stop(cx, run.clone(), STOPPED, &why).await?;
-            Ok(go::ends(cx, Outcome::default().say("run_stopped", &run), over))
+            Ok(go::ends(
+                cx,
+                Outcome::default().say("run_stopped", &run),
+                over,
+            ))
         }
         // The next run gets the newest.
         "update_step" => {
@@ -126,10 +146,16 @@ fn variable_name(name: &str) -> Result<String> {
     let fine = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let first = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
     if !first || !name.chars().all(fine) || name.len() > 100 {
-        return Err(Error::bad_input("name", "has letters, digits and _ in it, such as NPM_TOKEN"));
+        return Err(Error::bad_input(
+            "name",
+            "has letters, digits and _ in it, such as NPM_TOKEN",
+        ));
     }
     if name.starts_with("GITHUB_") {
-        return Err(Error::bad_input("name", "cannot begin with GITHUB_, because those are there already"));
+        return Err(Error::bad_input(
+            "name",
+            "cannot begin with GITHUB_, because those are there already",
+        ));
     }
     Ok(name)
 }
@@ -144,14 +170,28 @@ async fn set(cx: &Cx, input: &Fields) -> Result<Outcome> {
     }
     if let Some(images) = input.get("images").filter(|images| !images.is_null()) {
         let one = |it: &Value| {
-            let fits = |field: &str| it[field].as_str().is_some_and(|text| !text.trim().is_empty() && !text.starts_with('-'));
+            let fits = |field: &str| {
+                it[field]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty() && !text.starts_with('-'))
+            };
             fits("label") && fits("image")
         };
-        if !images.as_array().is_some_and(|all| all.len() <= 50 && all.iter().all(one)) {
-            return Err(Error::bad_input("images", "is a list, each with a label and an image"));
+        if !images
+            .as_array()
+            .is_some_and(|all| all.len() <= 50 && all.iter().all(one))
+        {
+            return Err(Error::bad_input(
+                "images",
+                "is a list, each with a label and an image",
+            ));
         }
     }
-    if input.get("cores").and_then(Value::as_i64).is_some_and(|cores| !(1..=256).contains(&cores)) {
+    if input
+        .get("cores")
+        .and_then(Value::as_i64)
+        .is_some_and(|cores| !(1..=256).contains(&cores))
+    {
         return Err(Error::bad_input("cores", "is a number from 1 on"));
     }
     it.fields.extend(input.clone());
@@ -180,8 +220,14 @@ async fn set(cx: &Cx, input: &Fields) -> Result<Outcome> {
 async fn set_secret(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let name = variable_name(&text(input, "name"))?;
     cx.name_secret("value", &plan::secret_name(&name)).await?;
-    let branches: Vec<String> = input.get("branches").and_then(Value::as_array).into_iter().flatten()
-        .filter_map(|one| Some(one.as_str()?.trim().to_owned())).filter(|one| !one.is_empty()).collect();
+    let branches: Vec<String> = input
+        .get("branches")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|one| Some(one.as_str()?.trim().to_owned()))
+        .filter(|one| !one.is_empty())
+        .collect();
     let mut it = Record::new(SECRET, super::reviewing::id_of(&["secret", &name]))
         .with("name", name)
         .with("branches", branches)
@@ -215,22 +261,39 @@ async fn workflows(cx: &Cx, at: &str) -> Result<Outcome> {
                 continue;
             }
         };
-        let mut on: Vec<&str> = read.on.iter().map(|on| match on {
-            On::Push { .. } => "push",
-            On::Pull { target: false, .. } => "pull_request",
-            On::Pull { .. } => "pull_request_target",
-            On::Hand => "workflow_dispatch",
-            On::Times(_) => "schedule",
-            On::Called => "workflow_call",
-            On::After { .. } => "workflow_run",
-        }).collect();
+        let mut on: Vec<&str> = read
+            .on
+            .iter()
+            .map(|on| match on {
+                On::Push { .. } => "push",
+                On::Pull { target: false, .. } => "pull_request",
+                On::Pull { .. } => "pull_request_target",
+                On::Hand => "workflow_dispatch",
+                On::Times(_) => "schedule",
+                On::Called => "workflow_call",
+                On::After { .. } => "workflow_run",
+            })
+            .collect();
         on.dedup();
-        let uses: BTreeSet<&str> = read.jobs.iter().flat_map(|job| {
-            job.steps.iter().filter_map(|step| step.uses.as_deref()).chain(job.calls.as_ref().map(|calls| &*calls.uses))
-        }).collect();
-        let mut notes: Vec<Value> = read.notes.iter().filter_map(|note| serde_json::to_value(note).ok()).collect();
+        let uses: BTreeSet<&str> = read
+            .jobs
+            .iter()
+            .flat_map(|job| {
+                job.steps
+                    .iter()
+                    .filter_map(|step| step.uses.as_deref())
+                    .chain(job.calls.as_ref().map(|calls| &*calls.uses))
+            })
+            .collect();
+        let mut notes: Vec<Value> = read
+            .notes
+            .iter()
+            .filter_map(|note| serde_json::to_value(note).ok())
+            .collect();
         for job in &read.jobs {
-            notes.extend(expects(job, &settings).map(|text| json!({ "line": job.line, "job": job.id, "stops": false, "text": text })));
+            notes.extend(expects(job, &settings).map(
+                |text| json!({ "line": job.line, "job": job.id, "stops": false, "text": text }),
+            ));
         }
         all.push(json!({
             "path": path, "name": read.name.clone().unwrap_or_else(|| path.rsplit('/').next().unwrap_or(&path).to_owned()),
@@ -251,8 +314,15 @@ fn expects(job: &nbk_workflow::read::Job, settings: &Settings) -> Option<String>
     }
     let contained = place.image.is_some() || job.container.is_some();
     let docker = |step: &nbk_workflow::read::Step| {
-        let word = |text: &String| text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|word| word == "docker" || word == "docker-compose");
-        step.run.as_ref().is_some_and(word) || step.uses.as_deref().is_some_and(|uses| uses.starts_with("docker/"))
+        let word = |text: &String| {
+            text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+                .any(|word| word == "docker" || word == "docker-compose")
+        };
+        step.run.as_ref().is_some_and(word)
+            || step
+                .uses
+                .as_deref()
+                .is_some_and(|uses| uses.starts_with("docker/"))
     };
     (contained && job.steps.iter().any(docker)).then(|| {
         "it wants to use Docker by itself, and there is none inside a container here. Let it run on a computer itself, with `runs-on: self-hosted`".into()
@@ -263,14 +333,19 @@ fn expects(job: &nbk_workflow::read::Job, settings: &Settings) -> Option<String>
 async fn by_hand(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
     if !settings.on {
-        return Err(Error::bad_input("path", "runs once an Admin has turned workflows on here"));
+        return Err(Error::bad_input(
+            "path",
+            "runs once an Admin has turned workflows on here",
+        ));
     }
     let path = text(input, "path");
     let (repo, branch, at) = plan::at(cx, &text(input, "at")).await?;
     let (used, file) = (repo.clone(), path.clone());
     let read = super::wait(move || plan::file(&used, at, &file)).await?;
     let is_one = path.ends_with(".yml") || path.ends_with(".yaml");
-    let read = read.filter(|_| is_one).ok_or_else(|| Error::not_found(path.clone()))?;
+    let read = read
+        .filter(|_| is_one)
+        .ok_or_else(|| Error::not_found(path.clone()))?;
     let it = workflow(&read).map_err(|broken| Error::bad_input("path", broken.to_string()))?;
     if !it.on.contains(&On::Hand) {
         let why = "does not run by hand. It needs `workflow_dispatch` below `on`";
@@ -279,12 +354,21 @@ async fn by_hand(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let said = input.get("inputs").cloned().unwrap_or_default();
     let mut inputs = serde_json::Map::new();
     for one in &it.inputs {
-        let value = one.take(said.get(&one.name)).map_err(|why| Error::bad_input("inputs", why))?;
+        let value = one
+            .take(said.get(&one.name))
+            .map_err(|why| Error::bad_input("inputs", why))?;
         inputs.insert(one.name.clone(), value);
     }
-    let unknown = said.as_object().into_iter().flatten().find(|(name, _)| !inputs.contains_key(*name));
+    let unknown = said
+        .as_object()
+        .into_iter()
+        .flatten()
+        .find(|(name, _)| !inputs.contains_key(*name));
     if let Some((name, _)) = unknown {
-        return Err(Error::bad_input("inputs", format!("has {name}, which this workflow does not know")));
+        return Err(Error::bad_input(
+            "inputs",
+            format!("has {name}, which this workflow does not know"),
+        ));
     }
     let what = Happened {
         event: "workflow_dispatch",
@@ -298,13 +382,24 @@ async fn by_hand(cx: &Cx, input: &Fields) -> Result<Outcome> {
         data: json!({ "inputs": inputs, "workflow": path }),
     };
     let mut maker = Maker::new(cx, &repo, &settings).await?;
-    let out = maker.makes(cx, Outcome::default(), &path, &it, &what, Value::Object(inputs)).await?;
+    let out = maker
+        .makes(
+            cx,
+            Outcome::default(),
+            &path,
+            &it,
+            &what,
+            Value::Object(inputs),
+        )
+        .await?;
     let run = out.changes.iter().find_map(|change| match change {
         Change::Put(it) if it.kind == RUN => Some(it.clone()),
         _ => None,
     });
     let run = run.ok_or_else(|| Error::broken("a run that was not made"))?;
-    let out = out.say("run_started", &run).reply(json!({ "id": run.id, "number": run.number("number") }));
+    let out = out
+        .say("run_started", &run)
+        .reply(json!({ "id": run.id, "number": run.number("number") }));
     Ok(maker.goes_on(cx, out))
 }
 
@@ -315,10 +410,15 @@ async fn again(cx: &Cx, run: &Record, input: &Fields) -> Result<Outcome> {
         return Err(Error::bad_input("run", "is not over yet"));
     }
     if !Settings::of(cx).await?.on {
-        return Err(Error::bad_input("run", "needs an Admin to turn workflows on here"));
+        return Err(Error::bad_input(
+            "run",
+            "needs an Admin to turn workflows on here",
+        ));
     }
     let failed = input.get("failed").and_then(Value::as_bool) == Some(true);
-    let jobs = cx.all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str())).await?;
+    let jobs = cx
+        .all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str()))
+        .await?;
     let mut now = run.clone();
     for field in ["ended", "began", "why", "stopping", "ready"] {
         now.fields.remove(field);
@@ -328,12 +428,23 @@ async fn again(cx: &Cx, run: &Record, input: &Fields) -> Result<Outcome> {
     now = now.with("who", cx.caller.user.clone().unwrap_or_default());
     let mut out = Outcome::default().say("run_again", run);
     // Those that passed stay, unless something they needed runs again.
-    let mut redo: BTreeSet<String> = jobs.iter().filter(|job| !failed || job.text("state") != PASSED).map(|job| job.text("key").to_owned()).collect();
+    let mut redo: BTreeSet<String> = jobs
+        .iter()
+        .filter(|job| !failed || job.text("state") != PASSED)
+        .map(|job| job.text("key").to_owned())
+        .collect();
     loop {
-        let more: Vec<String> = jobs.iter()
+        let more: Vec<String> = jobs
+            .iter()
             .filter(|job| !redo.contains(job.text("key")))
-            .filter(|job| job.texts("needs").iter().any(|need| redo.contains(*need)) || jobs.iter().any(|inner| inner.text("part_of") == job.text("key") && redo.contains(inner.text("key"))))
-            .map(|job| job.text("key").to_owned()).collect();
+            .filter(|job| {
+                job.texts("needs").iter().any(|need| redo.contains(*need))
+                    || jobs.iter().any(|inner| {
+                        inner.text("part_of") == job.text("key") && redo.contains(inner.text("key"))
+                    })
+            })
+            .map(|job| job.text("key").to_owned())
+            .collect();
         if more.is_empty() {
             break;
         }
@@ -344,14 +455,18 @@ async fn again(cx: &Cx, run: &Record, input: &Fields) -> Result<Outcome> {
     for job in &jobs {
         let key = job.text("key");
         // With a combination that passed, only the others run again.
-        let passed = failed && job.text("state") == PASSED && !job.texts("needs").iter().any(|need| redo.contains(*need));
+        let passed = failed
+            && job.text("state") == PASSED
+            && !job.texts("needs").iter().any(|need| redo.contains(*need));
         let caller = jobs.iter().any(|inner| inner.text("part_of") == key);
         if passed && !caller {
             nothing_left = false;
             continue;
         }
         let mut new = job.clone();
-        for field in ["ended", "began", "why", "job", "outputs", "steps", "marks", "summary", "missing"] {
+        for field in [
+            "ended", "began", "why", "job", "outputs", "steps", "marks", "summary", "missing",
+        ] {
             new.fields.remove(field);
         }
         let part = job.text("part_of");
@@ -392,9 +507,14 @@ async fn fresh_jobs(cx: &Cx, run: &Record, mut out: Outcome) -> Result<Outcome> 
     };
     let text = super::wait(move || plan::file(&repo, source, &path)).await?;
     let read = text.and_then(|text| workflow(&text).ok());
-    let stops = read.as_ref().is_none_or(|it| it.notes.iter().any(|note| note.stops));
+    let stops = read
+        .as_ref()
+        .is_none_or(|it| it.notes.iter().any(|note| note.stops));
     if stops {
-        return Err(Error::bad_input("run", "cannot run, whatever happens. Change its file and push it"));
+        return Err(Error::bad_input(
+            "run",
+            "cannot run, whatever happens. Change its file and push it",
+        ));
     }
     for (place, job) in read.iter().flat_map(|it| &it.jobs).enumerate() {
         out = out.put(see::new_job(cx, run, "", job, place));
@@ -412,14 +532,24 @@ pub async fn tidy(cx: &Cx, mut out: Outcome) -> Result<Outcome> {
     }
     out = go::give_up(cx, out).await?;
     let newest = cx.records(&Query::of(RUN, KEPT).down("number")).await?;
-    let Some(last) = newest.last().filter(|_| newest.len() == KEPT).and_then(|run| run.number("number")) else {
+    let Some(last) = newest
+        .last()
+        .filter(|_| newest.len() == KEPT)
+        .and_then(|run| run.number("number"))
+    else {
         return Ok(out);
     };
-    for run in cx.records(&Query::of(RUN, 100).only("number", Is::Below, last)).await? {
+    for run in cx
+        .records(&Query::of(RUN, 100).only("number", Is::Below, last))
+        .await?
+    {
         if matches!(run.text("state"), WAITING | RUNNING) {
             continue;
         }
-        for job in cx.all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str())).await? {
+        for job in cx
+            .all(Query::of(JOB, 0).only("run", Is::Equal, run.id.as_str()))
+            .await?
+        {
             out = out.remove(&job);
         }
         for file in plan::left(cx, &run.id).await? {

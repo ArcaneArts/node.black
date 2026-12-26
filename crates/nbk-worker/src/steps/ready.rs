@@ -66,13 +66,24 @@ impl Shop {
         let known = Uses::read(uses)?;
         if let Uses::Image(image) = &known {
             let of = |name: &str| {
-                let found = given.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
+                let found = given
+                    .iter()
+                    .find(|(known, _)| known.eq_ignore_ascii_case(name));
                 found.map(|(_, found)| shown(&found.value))
             };
             let args = of("args").unwrap_or_default();
             let args: Vec<String> = args.split_whitespace().map(str::to_owned).collect();
             let entrypoint = of("entrypoint");
-            return self.in_docker(look, image, entrypoint.as_deref(), &args, look.env.clone(), at, until, limits);
+            return self.in_docker(
+                look,
+                image,
+                entrypoint.as_deref(),
+                &args,
+                look.env.clone(),
+                at,
+                until,
+                limits,
+            );
         }
         let (folder, ready) = self.find(uses, &known)?;
         if ready.file.is_empty() && matches!(known, Uses::There { .. }) {
@@ -82,7 +93,9 @@ impl Shop {
         let mut inputs = Map::new();
         let mut inner = look.clone();
         for (name, default) in &action.inputs {
-            let said = given.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
+            let said = given
+                .iter()
+                .find(|(known, _)| known.eq_ignore_ascii_case(name));
             let (value, foreign) = match (said, default) {
                 (Some((_, found)), _) => (shown(&found.value), found.foreign),
                 (None, Some(text)) => (fill::text(text, look)?, false),
@@ -125,7 +138,15 @@ impl Shop {
                 if let Some((file, when)) = pre
                     && fill::holds(&fill::condition(when)?, look)?
                 {
-                    let came = self.runs(&inner, &What::Command(&args(file)?), env.clone(), &self.workspace, at, until, limits)?;
+                    let came = self.runs(
+                        &inner,
+                        &What::Command(&args(file)?),
+                        env.clone(),
+                        &self.workspace,
+                        at,
+                        until,
+                        limits,
+                    )?;
                     state.extend(came.state.clone());
                     if came.end != End::Success {
                         return Ok(came);
@@ -133,7 +154,15 @@ impl Shop {
                 }
                 let mut with = env.clone();
                 with.extend(as_state(&state));
-                let mut came = self.runs(&inner, &What::Command(&args(main)?), with, &self.workspace, at, until, limits)?;
+                let mut came = self.runs(
+                    &inner,
+                    &What::Command(&args(main)?),
+                    with,
+                    &self.workspace,
+                    at,
+                    until,
+                    limits,
+                )?;
                 state.append(&mut came.state);
                 if let Some((file, when)) = post {
                     env.extend(as_state(&state));
@@ -147,10 +176,17 @@ impl Shop {
                 }
                 Ok(came)
             }
-            Runs::Docker { image, args, env, entrypoint, post } => {
+            Runs::Docker {
+                image,
+                args,
+                env,
+                entrypoint,
+                post,
+            } => {
                 inner.inputs = Some(inputs.clone());
                 set_all(&mut inner, env)?;
-                let args: Result<Vec<String>> = args.iter().map(|arg| fill::text(arg, &inner)).collect();
+                let args: Result<Vec<String>> =
+                    args.iter().map(|arg| fill::text(arg, &inner)).collect();
                 let mut with = inner.env.clone();
                 with.extend(self.keys.clone());
                 with.extend(as_variables(&inputs));
@@ -158,15 +194,26 @@ impl Shop {
                     Some(image) => image.to_owned(),
                     None => self.image_of(&folder, image, &ready.commit, at)?,
                 };
-                let mut came =
-                    self.in_docker(&inner, &image, entrypoint.as_deref(), &args?, with.clone(), at, until, limits)?;
+                let mut came = self.in_docker(
+                    &inner,
+                    &image,
+                    entrypoint.as_deref(),
+                    &args?,
+                    with.clone(),
+                    at,
+                    until,
+                    limits,
+                )?;
                 if let Some((entrypoint, when)) = post {
                     with.extend(as_state(&came.state));
                     came.after.push(After {
                         name: format!("After {}", step.name.clone().unwrap_or(uses.to_owned())),
                         when: when.clone(),
                         env: with,
-                        does: Does::Docker { image, entrypoint: entrypoint.clone() },
+                        does: Does::Docker {
+                            image,
+                            entrypoint: entrypoint.clone(),
+                        },
                     });
                 }
                 Ok(came)
@@ -182,11 +229,19 @@ impl Shop {
             let read = self.place.read(&places);
             let text = read.into_iter().find(|text| !text.is_empty());
             let text = text.ok_or_else(|| {
-                format!("there is no action.yml in {path}. It has to be checked out before this step")
+                format!(
+                    "there is no action.yml in {path}. It has to be checked out before this step"
+                )
             })?;
             let text = String::from_utf8_lossy(&text).into_owned();
             let action = action(&text).map_err(|broken| format!("{path}/action.yml, {broken}"))?;
-            return Ok((folder, Ready { action, ..Ready::default() }));
+            return Ok((
+                folder,
+                Ready {
+                    action,
+                    ..Ready::default()
+                },
+            ));
         }
         let ready = self.script.actions.get(uses);
         let ready = ready.ok_or_else(|| {
@@ -198,12 +253,21 @@ impl Shop {
         let folder = format!("{}/_actions/{}", self.place.top(), ready.commit);
         let mut unpacked = hold(&self.unpacked);
         if unpacked.insert(ready.commit.clone()) {
-            let file = self.folder.join(crate::jobs::keeper::WORK).join(&ready.file);
-            self.place.unpack(&file, &folder).map_err(|why| format!("{uses} {why}"))?;
+            let file = self
+                .folder
+                .join(crate::jobs::keeper::WORK)
+                .join(&ready.file);
+            self.place
+                .unpack(&file, &folder)
+                .map_err(|why| format!("{uses} {why}"))?;
         }
         drop(unpacked);
         let inside = ready.path.trim_matches('/');
-        let folder = if inside.is_empty() { folder } else { format!("{folder}/{inside}") };
+        let folder = if inside.is_empty() {
+            folder
+        } else {
+            format!("{folder}/{inside}")
+        };
         Ok((folder, ready.clone()))
     }
 
@@ -234,7 +298,15 @@ impl Shop {
                 Some(when) => fill::holds(&fill::condition(when)?, &look)?,
             };
             if !runs {
-                note(&mut look, step, &Came { end: End::Skipped, ..Came::default() }, false);
+                note(
+                    &mut look,
+                    step,
+                    &Came {
+                        end: End::Skipped,
+                        ..Came::default()
+                    },
+                    false,
+                );
                 continue;
             }
             let name = super::called(step, &look);
@@ -252,7 +324,9 @@ impl Shop {
             }
         }
         for (name, value) in &action.outputs {
-            whole.outputs.push((name.clone(), fill::text(value, &look)?));
+            whole
+                .outputs
+                .push((name.clone(), fill::text(value, &look)?));
         }
         whole.end = look.so_far;
         Ok(whole)
@@ -264,28 +338,49 @@ impl Shop {
         if let Some(node) = &*known {
             return Ok(node.clone());
         }
-        let version = self.place.asks(&["node", "--version"]);
-        let version = version.and_then(|said| {
-            let first = said.lines().last()?.trim_start_matches('v').split('.').next()?.to_owned();
-            first.parse::<u32>().ok()
-        });
+        // Where it is, and not only its name: a step can put an older one before it, which
+        // is what `actions/setup-node` is for. That one is for the project.
+        let ask = "command -v node && node --version";
+        let said = self.place.asks(&["sh", "-c", ask]).unwrap_or_default();
+        let (place, version) = said.split_once('\n').unwrap_or_default();
+        let version = version.trim().trim_start_matches('v').split('.').next();
+        let version = version.and_then(|first| first.parse::<u32>().ok());
         let node = match (&self.place, version) {
-            (_, Some(version)) if version >= OLDEST => vec!["node".to_owned()],
+            (_, Some(version)) if version >= OLDEST => vec![place.trim().to_owned()],
             (Place::Here(_), _) => {
-                return Err("this computer has no Node.js, or an old one, and this step needs it".into());
+                return Err(
+                    "this computer has no Node.js, or an old one, and this step needs it".into(),
+                );
             }
             (Place::Contained(it), _) => {
-                hold(&self.mouth).say(Some(at), &format!("There is no Node.js in this image, so it comes from {NODE}."));
+                hold(&self.mouth).say(
+                    Some(at),
+                    &format!("There is no Node.js in this image, so it comes from {NODE}."),
+                );
                 let (docker, helper) = (&it.docker, format!("{}-node", it.docker.name));
-                if self.place.asks(&["test", "-e", "/etc/alpine-release"]).is_some() {
+                if self
+                    .place
+                    .asks(&["test", "-e", "/etc/alpine-release"])
+                    .is_some()
+                {
                     return Err("this image is made of Alpine and has no Node.js, which this step needs. Take one that has it, such as node:24-alpine".into());
                 }
                 let label = docker.label.clone();
                 docker.run(&["create", "--name", &helper, "--label", &label, NODE])?;
                 let desk = it.desk.join("node");
                 let copied = docker
-                    .run(&["cp", &format!("{helper}:/usr/local/bin/node"), &desk.display().to_string()])
-                    .and_then(|()| docker.run(&["cp", &desk.display().to_string(), &format!("{}:{INSIDE}/_node", it.name)]));
+                    .run(&[
+                        "cp",
+                        &format!("{helper}:/usr/local/bin/node"),
+                        &desk.display().to_string(),
+                    ])
+                    .and_then(|()| {
+                        docker.run(&[
+                            "cp",
+                            &desk.display().to_string(),
+                            &format!("{}:{INSIDE}/_node", it.name),
+                        ])
+                    });
                 let _ = docker.run(&["rm", "--force", &helper]);
                 copied?;
                 vec![format!("{INSIDE}/_node")]
@@ -309,7 +404,11 @@ impl Shop {
         match &self.place {
             Place::Contained(it) => {
                 std::fs::create_dir_all(&desk).map_err(|e| e.to_string())?;
-                docker.run(&["cp", &format!("{}:{folder}/.", it.name), &desk.display().to_string()])?;
+                docker.run(&[
+                    "cp",
+                    &format!("{}:{folder}/.", it.name),
+                    &desk.display().to_string(),
+                ])?;
             }
             Place::Here(here) => {
                 // Through a file that the job makes itself, so that no link in there
@@ -385,7 +484,9 @@ impl Shop {
         let name = format!("{}-step-{number}", self.conf.name);
         let mut command = docker.command();
         command.args(["run", "--rm", "--name", &name, "--label", &docker.label]);
-        command.args(super::docker::SAFE).args(["--cpus", &docker.cores.to_string()]);
+        command
+            .args(super::docker::SAFE)
+            .args(["--cpus", &docker.cores.to_string()]);
         if let Some(memory) = docker.memory {
             command.args(["--memory", &memory.to_string()]);
         }
@@ -398,9 +499,13 @@ impl Shop {
                 command.args(["--volume", &format!("{volume}:{INSIDE}")]);
                 let version = docker.asks(&["version", "--format", "{{.Server.Version}}"]);
                 let version = version.and_then(|text| text.split('.').next()?.parse::<u32>().ok());
-                let below = self.workspace.trim_start_matches(INSIDE).trim_start_matches('/');
+                let below = self
+                    .workspace
+                    .trim_start_matches(INSIDE)
+                    .trim_start_matches('/');
                 if docker.program == "docker" && version >= Some(26) {
-                    let mount = format!("type=volume,src={volume},dst={THEIRS},volume-subpath={below}");
+                    let mount =
+                        format!("type=volume,src={volume},dst={THEIRS},volume-subpath={below}");
                     command.args(["--mount", &mount]);
                 } else {
                     workspace = &self.workspace;
@@ -413,7 +518,10 @@ impl Shop {
                 command.args(["--volume", &format!("{}:{THEIRS}", self.workspace)]);
                 match cfg!(target_os = "linux") {
                     true => command.args(["--network", "host"]),
-                    false => command.args(["--add-host", &format!("{}:host-gateway", super::docker::DOOR)]),
+                    false => command.args([
+                        "--add-host",
+                        &format!("{}:host-gateway", super::docker::DOOR),
+                    ]),
                 };
             }
         }
@@ -428,16 +536,23 @@ impl Shop {
                 true => long.push((name, value)),
             }
         }
-        lines += &format!("GITHUB_WORKSPACE={workspace}\nHOME={}/_home\n", self.place.top());
+        lines += &format!(
+            "GITHUB_WORKSPACE={workspace}\nHOME={}/_home\n",
+            self.place.top()
+        );
         let file = docker.desk.join(format!("env-of-step-{number}"));
         std::fs::write(&file, lines).map_err(|e| e.to_string())?;
         command.arg("--env-file").arg(file);
         for (name, value) in long {
             // It goes through the environment of the program that makes the container, so
             // nothing that this program itself would obey.
-            let odd = ["DOCKER", "LD_", "DYLD_", "BUILD", "SSL_", "HTTP", "NO_PROXY", "XDG_", "TMP"];
+            let odd = [
+                "DOCKER", "LD_", "DYLD_", "BUILD", "SSL_", "HTTP", "NO_PROXY", "XDG_", "TMP",
+            ];
             if odd.iter().any(|odd| name.to_uppercase().starts_with(odd)) {
-                return Err(format!("{name} has several lines, which does not work for this step"));
+                return Err(format!(
+                    "{name} has several lines, which does not work for this step"
+                ));
             }
             command.args(["--env", name]).env(name, value);
         }
@@ -457,19 +572,42 @@ impl Shop {
         limits: &Limits,
     ) -> Result<Came> {
         let of = |name: &str| {
-            let found = given.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
-            found.map(|(_, found)| shown(&found.value)).filter(|text| !text.is_empty())
+            let found = given
+                .iter()
+                .find(|(known, _)| known.eq_ignore_ascii_case(name));
+            found
+                .map(|(_, found)| shown(&found.value))
+                .filter(|text| !text.is_empty())
         };
         let github = self.fixed.get("github").cloned().unwrap_or_default();
         let mine = shown(&github["repository"]);
         if let Some(other) = of("repository").filter(|other| !other.eq_ignore_ascii_case(&mine)) {
-            return Err(format!("only this repository can be checked out here, and not {other}"));
+            return Err(format!(
+                "only this repository can be checked out here, and not {other}"
+            ));
         }
-        let known = ["repository", "ref", "path", "fetch-depth", "token", "submodules", "persist-credentials", "clean", "show-progress", "fetch-tags", "set-safe-directory"];
+        let known = [
+            "repository",
+            "ref",
+            "path",
+            "fetch-depth",
+            "token",
+            "submodules",
+            "persist-credentials",
+            "clean",
+            "show-progress",
+            "fetch-tags",
+            "set-safe-directory",
+        ];
         for (name, _) in given.iter().filter(|(name, _)| !known.contains(&&**name)) {
-            self.mark("warning", &format!("`{name}` does nothing when checking out here."), at);
+            self.mark(
+                "warning",
+                &format!("`{name}` does nothing when checking out here."),
+                at,
+            );
         }
-        let (Some((_, key)), Some(server)) = (&self.conf.door, self.env.get("GITHUB_SERVER_URL")) else {
+        let (Some((_, key)), Some(server)) = (&self.conf.door, self.env.get("GITHUB_SERVER_URL"))
+        else {
             return Err("this job has no way back to the repository".into());
         };
         let named = of("ref");
@@ -486,23 +624,43 @@ impl Shop {
             ("WHAT", what),
             ("BRANCH", branch.unwrap_or("").to_owned()),
             ("DEPTH", of("fetch-depth").unwrap_or("1".into())),
-            ("SUBMODULES", of("submodules").unwrap_or_default().replace("recursive", "true")),
+            (
+                "SUBMODULES",
+                of("submodules")
+                    .unwrap_or_default()
+                    .replace("recursive", "true"),
+            ),
             ("KEEP", of("persist-credentials").unwrap_or("true".into())),
         ] {
             env.insert(name.into(), value);
         }
         let file = format!("{}/_temp/check-out-{}.sh", self.place.top(), next());
-        self.place.write(&[(file.clone(), CHECKOUT.as_bytes().to_vec())])?;
-        self.runs(look, &What::Command(&["sh".into(), file]), env, &self.workspace, at, until, limits)
+        self.place
+            .write(&[(file.clone(), CHECKOUT.as_bytes().to_vec())])?;
+        self.runs(
+            look,
+            &What::Command(&["sh".into(), file]),
+            env,
+            &self.workspace,
+            at,
+            until,
+            limits,
+        )
     }
 }
 
 /// The inputs of something ready-made, as it finds them: `INPUT_FETCH-DEPTH`.
 fn as_variables(inputs: &Map<String, Value>) -> BTreeMap<String, String> {
     let name = |name: &String| format!("INPUT_{}", name.replace(' ', "_").to_uppercase());
-    inputs.iter().map(|(known, value)| (name(known), shown(value))).collect()
+    inputs
+        .iter()
+        .map(|(known, value)| (name(known), shown(value)))
+        .collect()
 }
 
 fn as_state(state: &[(String, String)]) -> BTreeMap<String, String> {
-    state.iter().map(|(name, value)| (format!("STATE_{name}"), value.clone())).collect()
+    state
+        .iter()
+        .map(|(name, value)| (format!("STATE_{name}"), value.clone()))
+        .collect()
 }

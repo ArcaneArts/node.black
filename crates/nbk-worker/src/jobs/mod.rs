@@ -383,7 +383,11 @@ fn steps(here: &Here, which: &Which, spec: &Spec, asked: &Asked, who: &str) -> R
         memory: spec.memory,
         commands,
         hide: settings.hide_key.then(|| asked.home.path().to_owned()),
-        user: if commands { user(settings.user.as_deref())? } else { None },
+        user: if commands {
+            user(settings.user.as_deref())?
+        } else {
+            None
+        },
         secrets: BTreeMap::new(),
         door: None,
         gateway: "host-gateway".into(),

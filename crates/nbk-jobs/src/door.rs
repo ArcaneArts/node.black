@@ -108,7 +108,10 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
 
 /// Compares without telling by the time it takes how much was right.
 fn same(a: &str, b: &str) -> bool {
-    let different = a.bytes().zip(b.bytes()).fold(0, |sum, (a, b)| sum | (a ^ b));
+    let different = a
+        .bytes()
+        .zip(b.bytes())
+        .fold(0, |sum, (a, b)| sum | (a ^ b));
     a.len() == b.len() && different == 0
 }
 
@@ -136,7 +139,9 @@ impl Inner {
         let says = json!({ "scp": format!("Actions.Results:{run}:{}", job.id), "try": turn });
         let head = base64(br#"{"typ":"JWT","alg":"HS256"}"#);
         let body = format!("{head}.{}", base64(says.to_string().as_bytes()));
-        let sign = self.signed(&format!("door\n{}\n{turn}\n{body}", job.node)).await?;
+        let sign = self
+            .signed(&format!("door\n{}\n{turn}\n{body}", job.node))
+            .await?;
         Ok(format!("{body}.{sign}"))
     }
 
@@ -256,7 +261,10 @@ impl Room {
                     Error::Unavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
                     _ => StatusCode::INTERNAL_SERVER_ERROR,
                 };
-                say(status, &json!({ "message": e.to_string(), "msg": e.to_string() }))
+                say(
+                    status,
+                    &json!({ "message": e.to_string(), "msg": e.to_string() }),
+                )
             }
         }
     }
@@ -278,13 +286,19 @@ impl Room {
 
     async fn route(&self, ask: Request<Incoming>) -> Result<Reply> {
         let path = ask.uri().path().to_owned();
-        let host = ask.headers().get(header::HOST).and_then(|host| host.to_str().ok());
+        let host = ask
+            .headers()
+            .get(header::HOST)
+            .and_then(|host| host.to_str().ok());
         let host = host.unwrap_or(&self.host).to_owned();
         if let Some(rest) = path.strip_prefix("/nbk/bytes/") {
             return self.bytes(rest, ask).await;
         }
         if !self.has_key(&ask) {
-            let mut reply = say(StatusCode::UNAUTHORIZED, &json!({ "message": "this needs the key of the job" }));
+            let mut reply = say(
+                StatusCode::UNAUTHORIZED,
+                &json!({ "message": "this needs the key of the job" }),
+            );
             let how = header::HeaderValue::from_static("Basic realm=\"job\"");
             reply.headers_mut().insert(header::WWW_AUTHENTICATE, how);
             return Ok(reply);
@@ -302,11 +316,15 @@ impl Room {
         }
         let missing = || Error::not_found(path.clone());
         if let Some(rest) = path.strip_prefix("/api/v3/") {
-            let rest = rest.strip_prefix("repos/").and_then(|rest| self.below(rest));
+            let rest = rest
+                .strip_prefix("repos/")
+                .and_then(|rest| self.below(rest));
             let rest = rest.ok_or_else(missing)?;
             return self.pass_on(format!("github/{rest}"), ask).await;
         }
-        let rest = self.below(path.trim_start_matches('/')).ok_or_else(missing)?;
+        let rest = self
+            .below(path.trim_start_matches('/'))
+            .ok_or_else(missing)?;
         self.pass_on(rest, ask).await
     }
 
@@ -373,7 +391,9 @@ impl Room {
     /// GitHub do not send one there.
     async fn address(&self, number: i64, host: &str, does: &str) -> Result<String> {
         let sign = self.signature(number, does).await?;
-        Ok(format!("http://{host}/nbk/bytes/{number}?does={does}&sig={sign}"))
+        Ok(format!(
+            "http://{host}/nbk/bytes/{number}?does={does}&sig={sign}"
+        ))
     }
 
     async fn signature(&self, number: i64, does: &str) -> Result<String> {
@@ -388,7 +408,8 @@ impl Room {
         let query = ask.uri().query().unwrap_or("").to_owned();
         let of = |name: &str| {
             let mut all = query.split('&').filter_map(|one| one.split_once('='));
-            all.find(|(known, _)| *known == name).map(|(_, value)| unescaped(value))
+            all.find(|(known, _)| *known == name)
+                .map(|(_, value)| unescaped(value))
         };
         let does = of("does").unwrap_or_default();
         let sign = self.signature(number, &does).await?;
@@ -408,7 +429,13 @@ impl Room {
             (&Method::PUT, Some("block")) => {
                 let id = of("blockid").unwrap_or_default();
                 let name: String = id.bytes().take(200).map(|b| format!("{b:02x}")).collect();
-                take(ask, &parts.join(format!("b{name}")), 0, left(&parts, most).await?).await?;
+                take(
+                    ask,
+                    &parts.join(format!("b{name}")),
+                    0,
+                    left(&parts, most).await?,
+                )
+                .await?;
             }
             (&Method::PUT, Some("blocklist")) => {
                 let list = Limited::new(ask.into_body(), 16 << 20).collect().await;
@@ -420,7 +447,8 @@ impl Room {
                     let name: String = id.bytes().map(|b| format!("{b:02x}")).collect();
                     let part = parts.join(format!("b{name}"));
                     let part = tokio::fs::File::open(&part).await;
-                    let mut part = part.map_err(|_| Error::bad_input("body", "names a part that never came"))?;
+                    let mut part =
+                        part.map_err(|_| Error::bad_input("body", "names a part that never came"))?;
                     tokio::io::copy(&mut part, &mut to).await.map_err(wrong)?;
                 }
                 to.flush().await.map_err(wrong)?;
@@ -458,7 +486,13 @@ impl Room {
             return Ok(None);
         }
         let store = &self.inner.store;
-        store.cache(&self.job.node, &self.door.scopes, names, version, self.inner.now())
+        store.cache(
+            &self.job.node,
+            &self.door.scopes,
+            names,
+            version,
+            self.inner.now(),
+        )
     }
 
     fn new_cache(&self, name: &str, version: &str) -> Result<Option<i64>> {
@@ -480,14 +514,20 @@ impl Room {
         let store = &self.inner.store;
         let query = ask.uri().query().unwrap_or("").to_owned();
         let missing = || Error::not_found("this cache");
-        match (ask.method().clone(), rest.split('/').collect::<Vec<_>>()[..].to_vec()) {
+        match (
+            ask.method().clone(),
+            rest.split('/').collect::<Vec<_>>()[..].to_vec(),
+        ) {
             (Method::GET, path) if path == ["cache"] => {
                 let of = |name: &str| {
                     let mut all = query.split('&').filter_map(|one| one.split_once('='));
                     let found = all.find(|(known, _)| *known == name);
                     found.map(|(_, value)| unescaped(value)).unwrap_or_default()
                 };
-                let names: Vec<String> = of("keys").split(',').map(|one| one.trim().to_owned()).collect();
+                let names: Vec<String> = of("keys")
+                    .split(',')
+                    .map(|one| one.trim().to_owned())
+                    .collect();
                 let Some(found) = self.find_cache(&names, &of("version"))? else {
                     return Ok(say(StatusCode::NO_CONTENT, &Value::Null));
                 };
@@ -512,7 +552,9 @@ impl Room {
                 }
             }
             (method, path) => {
-                let [_, number] = &path[..] else { return Err(missing()) };
+                let [_, number] = &path[..] else {
+                    return Err(missing());
+                };
                 let number: i64 = number.parse().map_err(|_| missing())?;
                 let kept = store.arriving(&self.job.id, number)?.ok_or_else(missing)?;
                 let parts = store.kept_parts(number);
@@ -520,9 +562,11 @@ impl Room {
                     let range = ask.headers().get(header::CONTENT_RANGE);
                     let range = range.and_then(|range| range.to_str().ok()?.strip_prefix("bytes "));
                     let from = range.and_then(|range| range.split_once('-')?.0.parse().ok());
-                    let from: u64 = from.ok_or_else(|| Error::bad_input("content-range", "is needed"))?;
+                    let from: u64 =
+                        from.ok_or_else(|| Error::bad_input("content-range", "is needed"))?;
                     let most = CACHES.checked_sub(from);
-                    let most = most.ok_or_else(|| Error::bad_input("content-range", "is too far"))?;
+                    let most =
+                        most.ok_or_else(|| Error::bad_input("content-range", "is too far"))?;
                     tokio::fs::create_dir_all(&parts).await.map_err(wrong)?;
                     take(ask, &parts.join("whole"), from, most).await?;
                 } else {
@@ -541,7 +585,9 @@ impl Room {
         let of = |long: &str, short: &str| asked.get(long).or(asked.get(short)).cloned();
         let text = |long: &str, short: &str| {
             let found = of(long, short);
-            found.and_then(|it| Some(it.as_str()?.to_owned())).unwrap_or_default()
+            found
+                .and_then(|it| Some(it.as_str()?.to_owned()))
+                .unwrap_or_default()
         };
         let store = &self.inner.store;
         let no = || Ok(say(StatusCode::OK, &json!({ "ok": false })));
@@ -598,7 +644,11 @@ impl Room {
                     }
                 }
                 let kind = of("mime_type", "mimeType").unwrap_or_default();
-                let kind = kind.get("value").unwrap_or(&kind).as_str().unwrap_or("application/zip");
+                let kind = kind
+                    .get("value")
+                    .unwrap_or(&kind)
+                    .as_str()
+                    .unwrap_or("application/zip");
                 let days = text("expires_at", "expiresAt");
                 let new = New {
                     sort: Sort::File,
@@ -626,7 +676,10 @@ impl Room {
                     let found = found.get("value").cloned().unwrap_or(found);
                     (!found.is_null()).then(|| nbk_shown(&found))
                 };
-                let (name, id) = (filter("name_filter", "nameFilter"), filter("id_filter", "idFilter"));
+                let (name, id) = (
+                    filter("name_filter", "nameFilter"),
+                    filter("id_filter", "idFilter"),
+                );
                 let all = self.files()?.into_iter().filter(|kept| {
                     name.as_ref().is_none_or(|name| *name == kept.name)
                         && id.as_ref().is_none_or(|id| *id == kept.number.to_string())
@@ -667,7 +720,10 @@ impl Room {
 
     /// The files of this run, the newest of each name.
     fn files(&self) -> Result<Vec<Kept>> {
-        let all = self.inner.store.handed_over(&self.job.node, &self.door.run)?;
+        let all = self
+            .inner
+            .store
+            .handed_over(&self.job.node, &self.door.run)?;
         let mut out: Vec<Kept> = Vec::new();
         for one in all {
             out.retain(|known| known.name != one.name);
@@ -687,11 +743,17 @@ impl Room {
 const MARK: &str = "x-nbk-job";
 
 fn nbk_shown(value: &Value) -> String {
-    value.as_str().map_or_else(|| value.to_string(), str::to_owned)
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
 }
 
 fn say(status: StatusCode, what: &Value) -> Reply {
-    let text = if what.is_null() { String::new() } else { what.to_string() };
+    let text = if what.is_null() {
+        String::new()
+    } else {
+        what.to_string()
+    };
     let body = Full::new(Bytes::from(text)).map_err(|never| match never {});
     let mut reply = Response::new(BodyExt::boxed_unsync(body));
     *reply.status_mut() = status;
@@ -712,12 +774,22 @@ async fn left(parts: &Path, most: u64) -> Result<u64> {
 /// Writes what was sent into a file, from a byte on.
 async fn take(ask: Request<Incoming>, to: &Path, from: u64, most: u64) -> Result<()> {
     let mut open = tokio::fs::OpenOptions::new();
-    let mut file = open.create(true).write(true).truncate(false).open(to).await.map_err(wrong)?;
-    file.seek(std::io::SeekFrom::Start(from)).await.map_err(wrong)?;
+    let mut file = open
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(to)
+        .await
+        .map_err(wrong)?;
+    file.seek(std::io::SeekFrom::Start(from))
+        .await
+        .map_err(wrong)?;
     let (mut body, mut left) = (ask.into_body(), most);
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|e| Error::bad_input("body", e.to_string()))?;
-        let Ok(bytes) = frame.into_data() else { continue };
+        let Ok(bytes) = frame.into_data() else {
+            continue;
+        };
         left = left
             .checked_sub(bytes.len() as u64)
             .ok_or_else(|| Error::bad_input("body", "is larger than anything may be here"))?;
@@ -739,21 +811,34 @@ async fn give(
     let headers = ask.headers();
     let range = headers.get("x-ms-range").or(headers.get(header::RANGE));
     let range = range.and_then(|range| {
-        let (from, to) = range.to_str().ok()?.strip_prefix("bytes=")?.split_once('-')?;
+        let (from, to) = range
+            .to_str()
+            .ok()?
+            .strip_prefix("bytes=")?
+            .split_once('-')?;
         let from: u64 = from.parse().ok()?;
         let to = to.parse().unwrap_or(u64::MAX).min(whole.saturating_sub(1));
         (from <= to && from < whole).then_some((from, to))
     });
     let (from, to) = range.unwrap_or((0, whole.saturating_sub(1)));
     let long = if whole == 0 { 0 } else { to - from + 1 };
-    file.seek(std::io::SeekFrom::Start(from)).await.map_err(wrong)?;
-    let status = if range.is_some() { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
+    file.seek(std::io::SeekFrom::Start(from))
+        .await
+        .map_err(wrong)?;
+    let status = if range.is_some() {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
     let mut reply = Response::builder()
         .status(status)
         .header(header::CONTENT_LENGTH, long)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::ETAG, "\"1\"")
-        .header(header::CONTENT_TYPE, kind.unwrap_or("application/octet-stream"));
+        .header(
+            header::CONTENT_TYPE,
+            kind.unwrap_or("application/octet-stream"),
+        );
     if range.is_some() {
         reply = reply.header(header::CONTENT_RANGE, format!("bytes {from}-{to}/{whole}"));
     }
@@ -781,7 +866,9 @@ async fn leave(mut from: tokio::io::ReadHalf<DuplexStream>, out: &Out) {
 fn blocks(list: &str) -> Vec<String> {
     let mut out = Vec::new();
     for piece in list.split('<').skip(1) {
-        let Some((tag, text)) = piece.split_once('>') else { continue };
+        let Some((tag, text)) = piece.split_once('>') else {
+            continue;
+        };
         if matches!(tag, "Latest" | "Uncommitted" | "Committed") {
             out.push(text.trim().to_owned());
         }
@@ -792,7 +879,9 @@ fn blocks(list: &str) -> Vec<String> {
 fn unescaped(text: &str) -> String {
     let (mut out, bytes, mut at) = (Vec::new(), text.as_bytes(), 0);
     while at < bytes.len() {
-        let hex = bytes.get(at + 1..at + 3).and_then(|hex| std::str::from_utf8(hex).ok());
+        let hex = bytes
+            .get(at + 1..at + 3)
+            .and_then(|hex| std::str::from_utf8(hex).ok());
         let hex = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok());
         match (bytes[at], hex) {
             (b'%', Some(byte)) => {
@@ -829,7 +918,9 @@ fn moment(at: Time) -> String {
 fn days_until(text: &str, now: Time) -> Option<u32> {
     let until = nbk_workflow::cron::read_moment(text)?;
     let left = until - now.div_euclid(1000);
-    u32::try_from((left + 3600) / (24 * 3600)).ok().filter(|days| *days > 0)
+    u32::try_from((left + 3600) / (24 * 3600))
+        .ok()
+        .filter(|days| *days > 0)
 }
 
 impl crate::store::Store {
@@ -838,7 +929,10 @@ impl crate::store::Store {
         let sql = "SELECT version FROM kept WHERE number = ?1";
         let conn = crate::hold(&self.conn);
         let found: String = conn.query_row(sql, [number], |r| r.get(0)).map_err(wrong)?;
-        Ok(found.split_once(' ').map_or("application/zip", |(_, kind)| kind).to_owned())
+        Ok(found
+            .split_once(' ')
+            .map_or("application/zip", |(_, kind)| kind)
+            .to_owned())
     }
 }
 
@@ -849,7 +943,10 @@ mod tests {
     #[test]
     fn base64_goes_both_ways() {
         for text in ["", "a", "ab", "abc", "x-access-token:abc.def-_"] {
-            assert_eq!(from_base64(&base64(text.as_bytes())).unwrap(), text.as_bytes());
+            assert_eq!(
+                from_base64(&base64(text.as_bytes())).unwrap(),
+                text.as_bytes()
+            );
         }
         assert_eq!(from_base64("eDphYg==").unwrap(), b"x:ab");
         assert_eq!(from_base64("a b"), None);
