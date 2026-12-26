@@ -1,7 +1,8 @@
 /* The calendar's grids. Lines are as faint as they can be and still guide the
  * eye, and only events have color. */
 
-.cal-hours, .cal-month { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--ground); outline: none; }
+/* The names of the days are in what scrolls, and must not bounce with it. */
+.cal-hours, .cal-month { position: absolute; inset: 0; overflow: auto; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--ground); outline: none; }
 .cal-hours { scrollbar-width: none; }
 .cal-hours::-webkit-scrollbar { display: none; }
 [data-holds] { cursor: grabbing; }
