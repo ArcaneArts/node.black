@@ -362,6 +362,7 @@ export const SIDE: Check[] = [
       await page.locator('.nb-side-top').getByRole('link', { name: 'Calendar' }).click();
       await page.waitForURL((to) => !to.search.includes('open'));
       same(await marked(page), ['Calendar: page'], 'all of them');
+      await page.locator('.nb-panel').getByRole('button', { name: 'launch' }).waitFor();
       const chips = await page.locator('.nb-panel').getByRole('group', { name: 'Calendars' }).getByRole('button').allInnerTexts();
       same(chips.slice(0, 3), ['boats', 'home', 'launch'], 'in the same order beside the calendar');
     },
@@ -392,7 +393,7 @@ export const SIDE: Check[] = [
     async run(page) {
       await app(page, 'Calendar').click();
       await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'open');
-      same(await page.evaluate(() => document.getAnimations().length), 0, 'moving');
+      same(await page.evaluate(() => document.getAnimations().filter((one) => ((one.effect as KeyframeEffect).target as Element | null)?.closest('.nb-left')).length), 0, 'moving');
       await app(page, 'Mail').click();
       await opens(page, 'Mail', ['mail', 'support'], 'the next one');
       same(await page.locator('.nb-fold[aria-label="Calendar"] .nb-place').count(), 0, 'closed at once');

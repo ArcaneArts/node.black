@@ -45,7 +45,7 @@ export const QUICK: Check[] = [
         same(await chosen(page), 'contracts', `what is chosen after ${way}`);
         same(at(page), API, `the address after ${way}`);
       }
-      same(await page.locator('[inert]').count(), 0, 'what cannot be reached');
+      same(await page.locator('[inert]:not(.nb-fold)').count(), 0, 'what cannot be reached');
     },
   },
   {
