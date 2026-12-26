@@ -92,7 +92,7 @@ function Files({ node, workflows, main }: { node: Entry; workflows: readonly Wor
 
 const COLUMNS: readonly Column<Run>[] = [
   { id: 'state', name: 'State', matters: 9, of: (one) => <Status live={liveOf(one.state)} /> },
-  { id: 'workflow', name: 'Workflow', matters: 2, of: (one) => one.name },
+  { id: 'workflow', name: 'Workflow', matters: 8, of: (one) => one.name },
   { id: 'branch', name: 'Branch', matters: 3, of: (one) => one.branch || short(one.commit) },
   { id: 'took', name: 'Took', size: 'number', matters: 0, of: (one) => (one.began !== null && one.ended !== null ? took(one.began, one.ended) : '') },
   { id: 'when', name: 'When', size: 'short', matters: 4, of: (one) => <Ago at={one.at} /> },

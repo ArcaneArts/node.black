@@ -940,7 +940,8 @@ fn called(step: &Step, look: &Look<'_>) -> String {
         (Some(name), _, _) => fill::text(name, look).unwrap_or_else(|_| name.clone()),
         (_, Some(run), _) => {
             let line = run.lines().map(str::trim).find(|line| !line.is_empty());
-            format!("Run {}", line.unwrap_or(""))
+            let line = line.unwrap_or("");
+            format!("Run {}", fill::text(line, look).unwrap_or_else(|_| line.to_owned()))
         }
         (_, _, Some(uses)) => format!("Run {uses}"),
         _ if step.cancels.is_some() => "End a step".into(),

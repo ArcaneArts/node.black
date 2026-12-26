@@ -233,7 +233,7 @@ pub const ACTIVITY: [(&str, &str); 13] = [
     ("run_started", "ran {name} on {branch}"),
     ("run_again", "ran {name} again"),
     ("run_stopped", "stopped {name}"),
-    ("run_failed", "{name} failed on {branch}"),
+    ("run_failed", "ran {name} on {branch}, and it failed"),
     ("step_updated", "let {project} be updated"),
     ("times_kept", "took over when {path} runs"),
 ];

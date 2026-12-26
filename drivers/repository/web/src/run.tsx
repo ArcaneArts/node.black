@@ -121,7 +121,7 @@ function JobSteps({ job, alone }: { job: RunJob; alone: boolean }) {
   const title = alone ? 'Steps' : job.name;
   return (
     <Section title={title} act={job.job ? <Go quiet to={toApp('computers', `job/${job.job}`)}>{where ? `On ${where}` : 'The job'}</Go> : undefined}>
-      {job.why && job.state === 'failed' && <Text>{sentence(job.why)}</Text>}
+      {job.why && job.state === 'failed' && failed < 0 && <Text>{sentence(job.why)}</Text>}
       {!job.job ? <Text quiet>{job.state === 'waiting' ? 'It waits for others before it.' : job.state === 'failed' ? 'It never began.' : 'It did not run.'}</Text>
         : all.length === 0 ? (printed.loading && job.state !== 'running' ? <Loading /> : <Text quiet>{known?.state === 'waiting' ? sentence(known.why ?? 'It waits for a computer') : before.trim() ? 'It gets ready.' : 'It begins.'}</Text>)
         : (

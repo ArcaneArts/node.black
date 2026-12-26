@@ -219,7 +219,7 @@ fn steps_hand_things_to_each_other() {
     assert!(plain.contains("from-the-path\ntwo\nlines two\nlines true true\n"), "{plain}");
     assert_eq!(went.report.outputs, [("v".into(), "1".into())]);
     assert_eq!(went.report.summary.trim(), "Done");
-    assert_eq!(went.report.steps[1].name, "Run echo \"$GREETING ${{ steps.one.outputs.a }} ${{ steps.one.outputs.c }} ${{ needs.first.outputs.v }} ${{ matrix.n }}\" 2> /dev/null || true");
+    assert_eq!(went.report.steps[1].name, "Run echo \"$GREETING 1 3 7 2\" 2> /dev/null || true");
 }
 
 #[test]

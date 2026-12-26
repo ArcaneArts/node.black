@@ -52,7 +52,7 @@ async function open(browser: Browser, dark = false, phone = false, kept?: Kept):
   const context = await browser.newContext({ viewport: phone ? PHONE : DESKTOP, colorScheme: dark ? 'dark' : 'light', ...(phone && { hasTouch: true }), ...(kept && { storageState: kept }) });
   const page = await context.newPage();
   // It really writes to the disk. A crowded one takes seconds to rename a file.
-  page.setDefaultTimeout(180_000);
+  page.setDefaultTimeout(Number(process.env.PATIENCE ?? 180_000));
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(kept ? `${origin}/` : link);
@@ -131,6 +131,8 @@ try {
   let ref = '';
   const push = (branch: string, files: Record<string, string>) => ask(sam, 'call', { ref, action: 'write_files', input: { branch, files: Object.entries(files).map(([path, text]) => ({ path, text })) } });
   const row = (name: string | RegExp) => sam.getByRole('row').or(sam.getByRole('listitem')).filter({ hasText: name }).first();
+  /** Waits until a step has printed exactly this line. */
+  const prints = (line: string) => sam.waitForFunction((wanted) => [...document.querySelectorAll('[role=log]')].some((one) => (one.textContent ?? '').split('\n').includes(wanted)), line);
   await step('a computer joins', sam, async () => {
     const made = await ask<{ entry: { ref: string } }>(sam, 'create', { in: '/', name: 'workshop', kind: 'computer' });
     const { code } = await ask<{ code: string }>(sam, 'join_code', { ref: made.entry.ref });
@@ -141,13 +143,15 @@ try {
     ref = made.entry.ref;
     await push('main', { '.github/workflows/ci.yml': CI, '.github/workflows/deploy.yml': BY_HAND, '.node.black/workflows/release.yml': BROKEN });
     await sam.goto(`${origin}/at/boat?show=runs`);
-    await sam.getByText('Workflows do not run here').waitFor();
+    await sam.getByText(/^Workflows do not run here/).waitFor();
     await sam.getByText('Cannot run').waitFor();
     await sam.getByText('Release', { exact: true }).click();
     await sam.getByText(/a container cannot have --privileged here/).waitFor();
   });
   await step('it is turned on', sam, async () => {
     await sam.getByRole('button', { name: 'Turn on' }).click();
+    await sam.getByRole('dialog').getByText('Run workflows').waitFor();
+    await sam.waitForTimeout(500);
     if (SHOW) await sam.screenshot({ path: join(SHOW, '00 how they run.png') });
     await sam.getByRole('button', { name: 'Save' }).click();
     await sam.getByText('Nothing ran yet').waitFor();
@@ -155,8 +159,10 @@ try {
   });
   await step('a push starts a run', sam, async () => {
     await push('main', { 'a.txt': 'one' });
-    await row('Change a.txt').getByText('CI on main').or(row('Change a.txt').getByText('CI', { exact: true })).first().waitFor();
-    await sam.getByText('Change a.txt').first().click();
+    await row(/Change a\.txt.*CI/s).waitFor();
+    if (SHOW) await sam.screenshot({ path: join(SHOW, '04 the runs.png') });
+    // Two workflows wait for a push, and the other one cannot run.
+    await sam.locator('[role=row]').filter({ hasText: /CI/ }).first().getByText('Change a.txt').click();
     await heading(sam, 'Change a.txt');
   });
   await step('what a step prints comes while it runs', sam, async () => {
@@ -186,15 +192,15 @@ try {
   await step('it passes, with everything after it', sam, async () => {
     await push('main', { 'README.md': '# The harbor\n' });
     await sam.goto(`${origin}/at/boat?show=runs`);
-    await sam.getByText('Change README.md').first().click();
+    await sam.locator('[role=row]').filter({ hasText: /Change README.*CI/s }).first().getByText('Change README.md').click();
     await sam.getByText(/CI passed after/).waitFor();
     await sam.getByText('All is well').waitFor();
     await sam.getByText('after (low)').first().click();
     await sam.getByText('Run echo at low tide').click();
-    await sam.getByRole('log').getByText('at low tide', { exact: true }).waitFor();
+    await prints('at low tide');
     await sam.getByRole('listitem').filter({ hasText: 'build' }).first().click();
     await sam.getByText('Say hello').click();
-    await sam.getByRole('log').getByText('token [***]').waitFor();
+    await prints('token [***]');
   });
   await step('one is run by hand', sam, async () => {
     await sam.goto(`${origin}/at/boat?show=runs`);
@@ -204,7 +210,7 @@ try {
     await sam.getByRole('button', { name: 'Run', exact: true }).click();
     await sam.getByText(/Deploy passed after/).waitFor();
     await sam.getByText('Run echo to').click();
-    await sam.getByRole('log').getByText('to harbor, dry true').waitFor();
+    await prints('to harbor, dry true');
   });
   await step('a pull request waits for its checks', sam, async () => {
     await ask(sam, 'call', { ref, action: 'add_rule', input: { branches: 'main', through_pull: true, checks: ['build'] } });
