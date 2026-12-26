@@ -336,6 +336,11 @@ async fn it_does_what_it_was_told_and_signs_it() {
     let last = &history["items"][0];
     assert_eq!(last["who"]["user"]["name"], "Dana");
     assert_eq!(last["who"]["through"]["name"], "Mail to bugs");
+    // It works for Dana and is not Dana, so Dana hears of it like anybody else.
+    let told = it.stage.ok(&it.stage.dana, "notices", json!({})).await;
+    let told = told["items"].as_array().unwrap().iter();
+    let mut told = told.filter(|one| one["name"] == "bugs");
+    assert_eq!(told.next().unwrap()["who"]["user"]["name"], "Dana");
 
     // One request takes it back, by the numbers it wrote down.
     let notes = it.records(&it.robot, "note").await;

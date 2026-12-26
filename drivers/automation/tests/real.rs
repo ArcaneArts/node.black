@@ -102,7 +102,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    // The door says that they showed who they are just now.
+    Caller {
+        proved: Some(Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 /// A mail with a PDF, as it comes from a server.
