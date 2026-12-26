@@ -56,7 +56,8 @@ const columnsWith = (by: ReadonlyMap<string, string>): readonly Column<Line>[] =
   { id: 'type', name: 'Type', size: 'short', matters: 4, of: (one) => one.type },
   // Marked here as well, because the note is the first to go where it is narrow.
   { id: 'value', name: 'Value', size: 'long', matters: 3, of: (one) => (one.off ? <Status live={{ tone: 'quiet', text: `Off: ${shownValue(one)}` }} /> : by.has(one.id) ? <Status live={{ tone: 'trouble', text: shownValue(one) }} /> : shownValue(one)) },
-  { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about(one, by.get(one.id)); return live && <Status live={{ ...live, tone: 'quiet' }} />; } },
+  // That it is off stands before its value.
+  { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about({ ...one, off: false }, by.get(one.id)); return live && <Status live={{ ...live, tone: 'quiet' }} />; } },
   { id: 'ttl', name: 'Kept for', size: 'number', matters: 1, of: (one) => (one.ttl === undefined ? '' : lasts(one.ttl)) },
 ];
 

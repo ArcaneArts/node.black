@@ -195,7 +195,7 @@ What GitHub does and we do not, or not the same:
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 - Pictures from outside are fetched again each time somebody looks. They are not kept.
 - Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
-- The screens were only tried in Chromium.
+- Of the screens, writing a letter and reading on a phone were tried in Safari's engine, and the rest only in Chromium.
 - An answer to an invitation is sent, but the screen forgets it when the page is loaded again.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
@@ -218,6 +218,7 @@ What GitHub does and we do not, or not the same:
 - An address that can be called from outside does not start one yet.
 - A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
 - On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
+- What a step passes on is said with the names of the fields, such as "how it starts", and not with an example of what is in them.
 - A run that waits until a time from a closed place shows that time to everybody who can open the automation.
 - A step on something new that turns out to be a link fails, because it follows only links that it was given.
 - Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
@@ -386,6 +387,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The form of a series that was typed as a sentence says "Another way" under Repeats, with the words beside it, also if it is only every week.
 - "Swim tomorrow", typed without a connection on Friday and sent on Saturday, becomes an event on Sunday. `quick_add` counts from when it arrives, and does not know when it was typed.
 - An event that waits to be sent is not on its day. Only the line at the top says that something goes out later.
 - A link to an event early in the morning shows its details, and the week beside it begins at 7:30.
@@ -657,6 +659,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Tables
 
+- Sorting by a text goes by the number of each letter, so Ä comes after Z.
 - Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.
 - A count over another table cannot look at something that is a count itself there. The cell says so.
 - A running number is given out again if the last row was removed before the next was added.
@@ -677,6 +680,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Forms
 
+- In the tree, the name of an answer ends with its number, such as `Elif tqj150`, because two people can have the same name.
 - The link to a form is shown once. Whoever wants it again makes another one, and the first goes on working.
 - Whoever has a link and has the page open does not hear that the form was changed or closed. They hear it when they send.
 - Choosing something in here offers the first 500 of a kind by name. There is no walking through folders.

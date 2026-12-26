@@ -57,6 +57,18 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: a new event takes its title right away', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await drag(page, await at(page, 24, 17), await at(page, 24, 18));
+      await page.getByRole('textbox', { name: 'Title' }).waitFor();
+      // Typed without clicking anywhere. Its letters are also keys of this screen.
+      await page.keyboard.type('Paint the oars');
+      await page.keyboard.press('Enter');
+      await until(page, 'it is not there', async () => (await heard(page, 'Paint the oars')).join().includes('Thursday 24 December, 17:00 to 18:00'));
+    },
+  },
+  {
     name: 'calendar: stretching an event, and Escape while holding it', at: WEEK, on: desktop,
     async run(page) {
       const { box } = await middle(event(page, 'Lunch with Dana'));
@@ -463,6 +475,9 @@ export const CALENDAR: Check[] = [
       await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'Harbor work' }).click();
       await event(page, 'Paint the jetty').waitFor({ state: 'detached' });
       await event(page, 'Order ropes').click();
+      // The one that is chosen, with the pointer still on it, can be read.
+      const [letters, ground] = await event(page, 'Order ropes').evaluate((one) => [getComputedStyle(one).color, getComputedStyle(one).backgroundColor]);
+      must(letters === 'rgb(255, 255, 255)' && !/rgba\(.*, 0(\.\d+)?\)|transparent/.test(ground ?? ''), `it is ${letters} on ${ground}`);
       await page.getByRole('button', { name: 'Open', exact: true }).click();
       await page.waitForURL(/ropes/);
     },
