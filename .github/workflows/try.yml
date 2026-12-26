@@ -52,6 +52,8 @@ jobs:
         env:
           RUN: ${{ inputs.run }}
         run: bash -c "$RUN"
-      # Memory is not given back by itself.
+      # Memory is not given back by itself, and neither is a disk that gets tight.
       - if: ${{ always() && runner.environment != 'github-hosted' }}
-        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"
+        run: |
+          rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"
+          if [ "$(df -m . | awk 'NR==2{print $4}')" -lt 100000 ]; then rm -rf target; fi
