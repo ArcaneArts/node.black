@@ -298,9 +298,19 @@ async fn a_shell_does_what_is_typed_and_says_how_it_ended() {
     assert_eq!(it.ends().await, over(7));
     // A title is for the top of a window, and nothing in it turns that around.
     assert_eq!(it.titles, ["tideline"]);
-    // It is gone, and not there for anybody to come back to.
-    let gone = at.again("sam", &it.id.unwrap(), None).await;
-    assert!(gone.err().unwrap().contains("not there any more"));
+    // It is gone, and not there for anybody to come back to, once the computer knows
+    // that its end has arrived.
+    let (id, since) = (it.id.unwrap(), Instant::now());
+    let gone = loop {
+        assert!(since.elapsed() < PATIENCE, "it is still there");
+        match at.again("sam", &id, None).await {
+            Err(why) => break why,
+            // Coming back was faster than saying so. Then it ends once more.
+            Ok(mut it) => assert_eq!(it.ends().await, over(7)),
+        }
+        sleep(Duration::from_millis(50)).await;
+    };
+    assert!(gone.contains("not there any more"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
