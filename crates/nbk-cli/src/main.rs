@@ -117,6 +117,8 @@ fn main() -> ExitCode {
     nbk_worker::jobs::serve_if_asked();
     // And for one that hides the key of this computer before it is a shell.
     nbk_worker::terminal::serve_if_asked();
+    // And for one that shows somebody the screen, so that it can only take itself along.
+    nbk_worker::desktop::serve_if_asked();
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),

@@ -29,9 +29,13 @@ const ALLOW_SEEING: &str = "macOS does not allow it yet. Whoever sits there has 
 #[cfg(not(target_os = "macos"))]
 const ALLOW_SEEING: &str = "this computer does not show its screen";
 
+/// How long a screen that sleeps may take to come back.
+#[cfg(target_os = "macos")]
+const WAKES: Duration = Duration::from_secs(6);
+
 pub(super) struct Desk {
     monitors: Vec<xcap::Monitor>,
-    /// Only once somebody uses it, so that looking alone needs one thing less.
+    /// Not there if this computer does not allow it, and then looking alone works.
     hands: Option<Enigo>,
     clipboard: Option<Clipboard>,
     /// Which of the keys are held that make a command of a letter.
@@ -40,9 +44,11 @@ pub(super) struct Desk {
 
 impl Desk {
     pub(super) fn open() -> Result<Self> {
+        #[cfg(target_os = "macos")]
+        wake();
         Ok(Self {
             monitors: vec![],
-            hands: None,
+            hands: new_hands().ok(),
             clipboard: Clipboard::new().ok(),
             held: vec![],
         })
@@ -50,13 +56,7 @@ impl Desk {
 
     fn hands(&mut self) -> Result<&mut Enigo> {
         if self.hands.is_none() {
-            // It would ask on that screen each time somebody looks from elsewhere.
-            let how = Settings {
-                open_prompt_to_get_permissions: false,
-                ..Settings::default()
-            };
-            let hands = Enigo::new(&how).map_err(|_| ALLOW_CONTROL.to_owned())?;
-            self.hands = Some(hands);
+            self.hands = Some(new_hands()?);
         }
         self.hands.as_mut().ok_or_else(|| ALLOW_CONTROL.into())
     }
@@ -69,6 +69,35 @@ impl Desk {
             false => 1.0,
         };
         Ok((dots, one.x().map_err(words)?, one.y().map_err(words)?))
+    }
+}
+
+fn new_hands() -> Result<Enigo> {
+    // It would ask on that screen each time somebody looks from elsewhere.
+    let how = Settings {
+        open_prompt_to_get_permissions: false,
+        ..Settings::default()
+    };
+    Enigo::new(&how).map_err(|_| ALLOW_CONTROL.to_owned())
+}
+
+/// A Mac whose display sleeps has no screens at all. This wakes it, the way a key would,
+/// and keeps it awake for as long as this program runs.
+#[cfg(target_os = "macos")]
+fn wake() {
+    let us = std::process::id().to_string();
+    let awake = Command::new("/usr/bin/caffeinate")
+        .args(["-d", "-u", "-w", &us])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    let since = std::time::Instant::now();
+    while awake.is_ok()
+        && since.elapsed() < WAKES
+        && xcap::Monitor::all().is_ok_and(|all| all.is_empty())
+    {
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 
@@ -278,6 +307,7 @@ function run(argv) {
 const SHOWS: &str = r#"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $line = [Console]::In.ReadLine()
+$from = [int][Console]::In.ReadLine()
 $form = New-Object Windows.Forms.Form
 $form.FormBorderStyle = 'None'; $form.TopMost = $true; $form.ShowInTaskbar = $false
 $form.StartPosition = 'Manual'; $form.BackColor = [Drawing.Color]::FromArgb(180, 35, 24)
@@ -292,7 +322,10 @@ $button.Text = 'End it'; $button.BackColor = 'White'; $button.SetBounds($wide - 
 $button.Add_Click({ [Environment]::Exit(7) })
 $form.Controls.Add($label); $form.Controls.Add($button)
 $timer = New-Object Windows.Forms.Timer
-$timer.Interval = 500; $timer.Add_Tick({ $form.TopMost = $false; $form.TopMost = $true })
+$timer.Interval = 500; $timer.Add_Tick({
+  if (-not (Get-Process -Id $from -ErrorAction SilentlyContinue)) { [Environment]::Exit(0) }
+  $form.TopMost = $false; $form.TopMost = $true
+})
 $timer.Start()
 $form.Add_FormClosing({ [Environment]::Exit(7) })
 [void]$form.ShowDialog()
@@ -317,12 +350,13 @@ impl Line {
         let mut child = command.spawn().map_err(words)?;
         if let Some(stdin) = &mut child.stdin {
             // As text it reads, and never as a part of the script.
-            let _ = std::io::Write::write_all(stdin, format!("{text}\n").as_bytes());
+            let lines = format!("{text}\n{}\n", std::process::id());
+            let _ = std::io::Write::write_all(stdin, lines.as_bytes());
         }
         let mut it = Self(child);
         std::thread::sleep(BEGINS);
         match it.ended()? {
-            true => Err("whoever sits at that computer ended it".into()),
+            true => Err(super::ENDED_IT.into()),
             false => Ok(it),
         }
     }

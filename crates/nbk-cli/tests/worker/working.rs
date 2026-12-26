@@ -117,6 +117,12 @@ impl House {
 
     #[track_caller]
     fn post(&self, path: &str, body: &Value) -> Value {
+        let (status, answer) = self.ask(path, body);
+        assert_eq!(status, 200, "{path} {body}: {answer}");
+        answer
+    }
+
+    fn ask(&self, path: &str, body: &Value) -> (u16, Value) {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(PATIENCE))
@@ -128,9 +134,15 @@ impl House {
         }
         let mut got = ask.send_json(body).expect("an answer");
         let status = got.status().as_u16();
-        let answer: Value = got.body_mut().read_json().expect("JSON");
-        assert_eq!(status, 200, "{path} {body}: {answer}");
-        answer
+        (status, got.body_mut().read_json().expect("JSON"))
+    }
+
+    /// Does an operation that need not work. Gives what is said about it if not.
+    pub fn try_to(&self, op: &str, input: &Value) -> Result<Value, String> {
+        match self.ask(&format!("/v1/{op}"), input) {
+            (200, answer) => Ok(answer),
+            (_, no) => Err(no.to_string()),
+        }
     }
 
     /// Does an operation that has to work.
@@ -280,6 +292,10 @@ impl Computer {
     #[track_caller]
     pub fn hear(&self, what: &str) -> String {
         self.0.hear(what)
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.0.child.id()
     }
 
     /// Whether it can run containers.

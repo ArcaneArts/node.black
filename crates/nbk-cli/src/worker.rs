@@ -78,13 +78,15 @@ impl Work {
 
 /// The screens of this computer. A build for trying things can be told to make some up,
 /// so that nobody's real one is needed.
-fn desktop() -> nbk_worker::desktop::Desktop {
+/// Everybody who looks sees the same ones then, or with `alone` each their own, in the
+/// program that real ones are shown by.
+fn desktop(program: PathBuf) -> nbk_worker::desktop::Desktop {
     #[cfg(debug_assertions)]
-    if std::env::var_os("NBK_SCREEN_STAND_IN").is_some() {
+    if std::env::var_os("NBK_SCREEN_STAND_IN").is_some_and(|how| how != "alone") {
         let made_up = nbk_worker::desktop::stand_in::StandIn::default();
         return nbk_worker::desktop::Desktop::with(Arc::new(made_up));
     }
-    nbk_worker::desktop::Desktop::default()
+    nbk_worker::desktop::Desktop::open(program)
 }
 
 /// Stays connected until the program has to end.
@@ -92,12 +94,12 @@ async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
     let worker = Worker::open(home, say.clone())?;
     let program = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
     let terminals = nbk_worker::terminal::Terminals::open(home, program.clone())?;
-    let jobs = nbk_worker::jobs::Jobs::open(home, program, say).await?;
+    let jobs = nbk_worker::jobs::Jobs::open(home, program.clone(), say).await?;
     let worker = worker
         .giving(what::JOBS, Arc::new(jobs))
         .giving(what::TERMINAL, Arc::new(terminals))
         .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()))
-        .giving(what::DESKTOP, Arc::new(desktop()));
+        .giving(what::DESKTOP, Arc::new(desktop(program)));
     tokio::select! {
         done = worker.run() => done,
         () = serve::end() => Ok(()),

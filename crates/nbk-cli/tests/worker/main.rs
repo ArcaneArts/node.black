@@ -7,5 +7,7 @@ mod files;
 mod jobs;
 mod joining;
 #[cfg(unix)]
+mod screen;
+#[cfg(unix)]
 mod terminal;
 mod working;

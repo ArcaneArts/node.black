@@ -3,10 +3,10 @@
 //! Whoever sits there always sees that somebody looks, in a bar at the top of the
 //! screen, and can end it there. If that bar cannot be shown, nobody gets to look.
 //!
-//! Each person who looks has a thread, because everything about a screen waits for the
-//! system. It takes a picture only once the ones before were drawn, so nobody is ever
-//! shown old ones.
+//! Each person who looks has a [program](alone) of their own. It takes a picture only
+//! once the ones before were drawn, so nobody is ever shown old ones.
 
+mod alone;
 mod tiles;
 
 #[cfg(not(target_os = "linux"))]
@@ -16,6 +16,7 @@ pub mod stand_in;
 #[cfg(target_os = "linux")]
 mod x11;
 
+pub use alone::serve_if_asked;
 pub use tiles::{Eye, Picture, Told};
 
 use crate::{Asked, Gives, Result};
@@ -23,7 +24,9 @@ use async_trait::async_trait;
 use nbk_link::screen::{AHEAD, Ask, Button, LONGEST_COPY, Monitor, Said, Shape, Tell};
 use nbk_link::words::tidy;
 use nbk_link::{Piece, Stream};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -39,7 +42,8 @@ const TO_IDLE: Duration = Duration::from_secs(10);
 /// How often to look at the clipboard, and at which screens there are.
 const SELDOM: Duration = Duration::from_secs(1);
 /// How long nobody gets the screen after whoever sits there ended it.
-const ENDED: Duration = Duration::from_secs(60);
+const PEACE: Duration = Duration::from_secs(60);
+const ENDED_IT: &str = "whoever sits at that computer ended it";
 /// How long a picture may take there before the next one is rougher.
 const SLOW: Duration = Duration::from_millis(450);
 const QUICK: Duration = Duration::from_millis(180);
@@ -122,23 +126,94 @@ impl Screens for Own {
 
 /// Gives the screen.
 pub struct Desktop {
-    screens: Arc<dyn Screens>,
+    place: Place,
     /// When whoever sits there last ended it.
     ended: Arc<Mutex<Option<Instant>>>,
 }
 
-impl Default for Desktop {
-    fn default() -> Self {
-        Self::with(Arc::new(Own))
-    }
+/// Where somebody's look happens.
+#[derive(Clone)]
+enum Place {
+    /// In this program, started once more for each of them.
+    Alone(PathBuf),
+    /// In a thread, with these screens.
+    Here(Arc<dyn Screens>),
+}
+
+/// What a look begins with.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Begin {
+    /// What the bar says.
+    line: String,
+    control: bool,
+    clipboard: bool,
+    still: bool,
+    monitor: usize,
 }
 
 impl Desktop {
-    /// The same with other screens.
+    /// The screens of this computer. The program is one that calls [`serve_if_asked`]
+    /// first of all.
+    pub fn open(program: PathBuf) -> Self {
+        Self {
+            place: Place::Alone(program),
+            ended: Arc::default(),
+        }
+    }
+
+    /// Other screens, in this program.
     pub fn with(screens: Arc<dyn Screens>) -> Self {
         Self {
-            screens,
+            place: Place::Here(screens),
             ended: Arc::default(),
+        }
+    }
+}
+
+/// Looks until it is over. Gives why, if somebody or something here ended it.
+fn look(
+    screens: &dyn Screens,
+    begin: Begin,
+    told: &Receiver<Tell>,
+    out: &mpsc::Sender<Out>,
+) -> Option<String> {
+    let open = || {
+        // First, so that there is no moment in which nobody knows.
+        let bar = screens.bar(&begin.line)?;
+        let mut screen = screens.open()?;
+        let monitors = screen.monitors()?;
+        if monitors.is_empty() {
+            return Err("this computer has no screen".to_owned());
+        }
+        Ok(Look {
+            screen,
+            bar,
+            control: begin.control,
+            clipboard: begin.clipboard,
+            still: begin.still,
+            wanted: false,
+            monitor: begin.monitor.min(monitors.len() - 1),
+            monitors,
+            eye: Eye::default(),
+            away: VecDeque::new(),
+            number: 0,
+            quality: 60,
+            busy: Instant::now(),
+            pointer: None,
+            copied: None,
+            keys: BTreeSet::new(),
+            buttons: vec![],
+            out: out.clone(),
+        })
+    };
+    match open() {
+        Ok(look) => {
+            look.send(Out::Note(look.open())).ok()?;
+            look.run(told)
+        }
+        Err(why) => {
+            let _ = out.blocking_send(Out::Over(why.clone()));
+            Some(why)
         }
     }
 }
@@ -198,7 +273,11 @@ impl Look {
 
     /// Does it until it is over. Gives why, if somebody or something here ended it.
     fn run(mut self, told: &Receiver<Tell>) -> Option<String> {
-        let why = self.go_on(told).ok();
+        let why = match self.go_on(told) {
+            Ok(why) => Some(why),
+            // They left just when somebody pressed the button. It counts.
+            Err(Gone) => matches!(self.bar.ended(), Ok(true)).then(|| ENDED_IT.to_owned()),
+        };
         // Whatever they held down would go on, and nobody there would know why.
         self.release();
         if let Some(why) = &why {
@@ -237,7 +316,7 @@ impl Look {
             }
             match self.bar.ended() {
                 Ok(false) => {}
-                Ok(true) => return Ok("whoever sits at that computer ended it".into()),
+                Ok(true) => return Ok(ENDED_IT.into()),
                 Err(why) => return Ok(why),
             }
             if seldom.elapsed() > SELDOM {
@@ -416,60 +495,31 @@ impl Gives for Desktop {
         let control = settings.control;
         let clipboard = control && settings.clipboard && !ask.still;
         let last = *self.ended.lock().unwrap_or_else(PoisonError::into_inner);
-        if last.is_some_and(|last| last.elapsed() < ENDED) {
-            return Err("whoever sits at that computer ended it a moment ago".into());
+        if last.is_some_and(|last| last.elapsed() < PEACE) {
+            return Err(format!("{ENDED_IT} a moment ago"));
         }
         let who = match &*tidy(&asked.open.who.name) {
             "" => tidy(&asked.open.who.handle),
             name => name.chars().take(40).collect(),
         };
         let does = if control { "controls" } else { "sees" };
-        let line = format!("{who} {does} this screen, over node.black");
+        let begin = Begin {
+            line: format!("{who} {does} this screen, over node.black"),
+            control,
+            clipboard,
+            still: ask.still,
+            monitor: ask.monitor,
+        };
 
         let (to, told) = channel::<Tell>();
         let (out, mut from) = mpsc::channel(1);
-        let (screens, ended) = (self.screens.clone(), self.ended.clone());
+        let (place, ended) = (self.place.clone(), self.ended.clone());
         std::thread::spawn(move || {
-            let begin = || {
-                // First, so that there is no moment in which nobody knows.
-                let bar = screens.bar(&line)?;
-                let mut screen = screens.open()?;
-                let monitors = screen.monitors()?;
-                if monitors.is_empty() {
-                    return Err("this computer has no screen".to_owned());
-                }
-                Ok(Look {
-                    screen,
-                    bar,
-                    control,
-                    clipboard,
-                    still: ask.still,
-                    wanted: false,
-                    monitor: ask.monitor.min(monitors.len() - 1),
-                    monitors,
-                    eye: Eye::default(),
-                    away: VecDeque::new(),
-                    number: 0,
-                    quality: 60,
-                    busy: Instant::now(),
-                    pointer: None,
-                    copied: None,
-                    keys: BTreeSet::new(),
-                    buttons: vec![],
-                    out: out.clone(),
-                })
+            let why = match place {
+                Place::Alone(program) => alone::look_alone(&program, &begin, told, &out),
+                Place::Here(screens) => look(&*screens, begin, &told, &out),
             };
-            let look = match begin() {
-                Ok(look) => look,
-                Err(why) => {
-                    let _ = out.blocking_send(Out::Over(why));
-                    return;
-                }
-            };
-            if look.send(Out::Note(look.open())).is_err() {
-                return;
-            }
-            if look.run(&told).is_some_and(|why| why.contains("ended it")) {
+            if why.is_some_and(|why| why == ENDED_IT) {
                 let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
                 *ended = Some(Instant::now());
             }

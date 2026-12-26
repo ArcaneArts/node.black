@@ -11,6 +11,8 @@ use nbk_link::words::{Hello, what};
 use nbk_link::{Code, Heard, Link, Pair, Pipe, Side, link, shake};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Tree};
+use nbk_worker::desktop::Desktop;
+use nbk_worker::desktop::stand_in::StandIn;
 use nbk_worker::files::Files;
 use nbk_worker::terminal::Terminals;
 use nbk_worker::{Home, Joined, Worker};
@@ -37,6 +39,8 @@ pub struct Stage {
 pub struct Computer {
     /// Its node.
     pub at: String,
+    /// Its screens, which are made up.
+    pub screen: StandIn,
     worker: Arc<Worker>,
     line: Option<AbortHandle>,
 }
@@ -222,8 +226,12 @@ impl Stage {
         let worker = worker
             .giving(what::TERMINAL, Arc::new(terminals))
             .giving(what::FILES, Arc::new(files));
+        let screen = StandIn::default();
+        let desktop = Desktop::with(Arc::new(screen.clone()));
+        let worker = worker.giving(what::DESKTOP, Arc::new(desktop));
         let mut computer = Computer {
             at,
+            screen,
             worker: Arc::new(worker),
             line: None,
         };

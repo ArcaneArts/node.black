@@ -493,14 +493,16 @@ pub(super) fn draw(screen: &mut Picture, told: &Told) {
 mod tests {
     use super::*;
 
-    /// Something like lines of text on white.
+    /// Something like lines of text on white: the same letters again and again.
     fn page(width: usize, height: usize, from: usize) -> Picture {
         let mut dots = vec![0xff_ffff; width * height];
         for y in 0..height {
-            let line = (y + from) / 16;
-            for x in 20..width - 20 {
-                let letter = (x / 7).wrapping_mul(2_654_435_761) ^ line.wrapping_mul(40_503);
-                if (y + from) % 16 < 10 && (letter >> ((x % 7) + (y + from) % 5)) & 3 == 0 {
+            let (line, high) = ((y + from) / 16, (y + from) % 16);
+            for x in 20..width.saturating_sub(20) {
+                let place = (x / 7).wrapping_mul(2_654_435_761) ^ line.wrapping_mul(40_503);
+                let letter = (place >> 7) % 27;
+                let ink = letter.wrapping_mul(2_654_435_761) >> ((x % 7) + (high / 2) * 3) & 3;
+                if letter > 0 && high < 10 && x % 7 < 6 && ink == 0 {
                     dots[y * width + x] = 0x22_2222;
                 }
             }
