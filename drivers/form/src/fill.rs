@@ -313,7 +313,7 @@ fn hash(key: &str) -> String {
 }
 
 /// The answer that whoever is asking sent, as long as it can be changed. A
-/// stranger has its key. Somebody with an account does not need one.
+/// stranger has its key. Somebody with an avatar does not need one.
 async fn own(cx: &Cx, input: &Fields) -> Result<Option<Record>> {
     let text = |name: &str| input.get(name).and_then(Value::as_str).unwrap_or_default();
     let since = cx.now - OPEN;

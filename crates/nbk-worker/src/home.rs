@@ -5,6 +5,7 @@
 //! gets to see it.
 
 use crate::Result;
+use crate::rules::Known;
 use nbk_link::{Pair, Public};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -128,13 +129,13 @@ impl Home {
         }
     }
 
-    /// Which ID was behind each handle when it first came here.
-    pub(crate) fn people(&self) -> BTreeMap<String, String> {
+    /// Who was behind each handle when it first came here.
+    pub(crate) fn people(&self) -> BTreeMap<String, Known> {
         let text = std::fs::read(self.0.join("people.json")).unwrap_or_default();
         serde_json::from_slice(&text).unwrap_or_default()
     }
 
-    pub(crate) fn set_people(&self, people: &BTreeMap<String, String>) -> Result<()> {
+    pub(crate) fn set_people(&self, people: &BTreeMap<String, Known>) -> Result<()> {
         let text = serde_json::to_vec_pretty(people).map_err(|e| e.to_string())?;
         self.write("people.json", &text)
     }

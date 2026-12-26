@@ -83,6 +83,14 @@ impl Person {
         self.account.way_in.opens()
     }
 
+    /// The same letters as long as it is the same person who signs in, and none if
+    /// nobody does.
+    pub fn mark(&self) -> String {
+        let way = &self.account.way_in;
+        let mark = way.opens().then(|| ids::hash(&way.id)[..16].to_owned());
+        mark.unwrap_or_default()
+    }
+
     /// The same, right now.
     pub fn can_sign_in(&self) -> bool {
         self.account.state == UserState::On && self.account.way_in.opens()

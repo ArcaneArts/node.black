@@ -18,7 +18,7 @@ mod here;
 mod log;
 mod using;
 
-pub use here::{Here, News};
+pub use here::{Here, News, who};
 pub use log::Use;
 pub use using::{Session, Using};
 

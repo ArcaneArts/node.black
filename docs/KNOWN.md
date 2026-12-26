@@ -50,7 +50,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - A program that somebody starts in a terminal with `sudo` belongs to root, and can stay when they are cut off. So can one on a Mac that hides from whoever started it within a second.
-- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access, it goes on, like something they started with SSH.
+- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access or leave the avatar, it goes on, like something they started with SSH.
 - In a terminal, an AI can run commands and read what they print. It cannot use a program that fills the screen.
 - A terminal does not read its text aloud to somebody who cannot see it.
 - Somebody who types in a terminal over a slow line sees each letter once it came back.
@@ -151,13 +151,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
 - A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
-- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Somebody whose avatar was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
 - Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
 - Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
-- An AI or a script that may write on somebody's account can change their choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
+- An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
 - A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
@@ -186,8 +186,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
 - Your own page begins with what works as you, also if you came to change how you sign in. That is at the bottom of the panel.
-- Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
-- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
+- Colors, the time zone and the ways to sign in are at the bottom of the panel of an avatar.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
@@ -221,7 +220,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
-- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
+- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an avatar has one line for all of them.
 - An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
 - No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their own page, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
@@ -497,7 +496,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A comment can be about a line of a pull request, and of a file only about all of it.
 - The changes of a pull request are shown in one column. Two beside each other are not offered yet.
 - With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
-- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
+- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an avatar. Anybody can write any name into a commit.
 - Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Bringing things in
@@ -514,7 +513,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Google Chat gives the addresses of whoever reacted, and no names. So a reaction only has a number.
 - Where a photo was taken is only known if the camera wrote it into the picture. A place that somebody added by hand is left out.
 - `-info.json` files that Drive can add stay files beside the documents.
-- An AI that brings in a board on somebody's account tells them about each comment it writes.
 - Two rows of a Notion database that are the same in every value get their pages in order, which can be the wrong way around.
 - Notion does not say what type a column has, so it is guessed. A column with dates of which only some have a time shows midnight for the others.
 - A Notion export without "Create folders for subpages" comes in as notes beside the tables, because nothing says which page belongs to which row.
@@ -539,15 +537,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
-- Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
-- Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
-- `ssh git@host -p 4722` says whose account a key is on, so somebody can check that.
+- Nobody is told when somebody adds an SSH key to their avatar. It is in the list of connections.
+- Whoever adds an SSH key to their avatar first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
+- `ssh git@host -p 4722` says whose avatar a key is on, so somebody can check that.
 - The library for SSH is `russh` 0.66.1, because 0.67.1 is younger than two weeks. From 5 January 2027 it can be updated. What 0.67.1 closes for servers is closed in `ssh.rs` as well, but for one thing: somebody who has signed in can make the server hold up to about half a gigabyte for one connection, by opening channels while both sides agree on new keys.
-- Whether a key is on some account here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
+- Whether a key is on some avatar here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
 - Something that is closed takes about 15 microseconds longer to say no than something that is not there, in every operation. That was measured on one computer, where it varies by 450.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - An AI that was replaced or taken off is only told that its key does not work. It does not say why.
 - Moving a way in, or taking it off, cannot be taken back with Undo. Moving it back does the same.
+- Mail that waits in the outbox goes out, also if whoever wrote it leaves the avatar before that. It belongs to the inbox, and everybody who can open that can stop it.
+- Whoever signs in to another avatar cannot take the key for encrypted vaults along. The app says so before, for any vault, because it cannot see which ones only they can open.
 - What an avatar was called in `Sam, through Claude` before there was one kind of account stays in the data, and is not shown any more.
 - Anybody can make avatars, and nothing limits how many.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.

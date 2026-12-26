@@ -633,7 +633,7 @@ operations! {
     }
 
     /// Makes a link that shows a node, and what is in it, to anybody who has the
-    /// link. They need no account, and can look and download. A folder in it with a
+    /// link. They need no avatar, and can look and download. A folder in it with a
     /// list of its own stays closed. The answer has the secret part of the link,
     /// once: `/open/` and the key.
     MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {

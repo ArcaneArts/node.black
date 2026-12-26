@@ -70,7 +70,7 @@ They are in `check`, so they also hold for a change a device made by itself. Wha
 
 - Nobody writes in somebody else's name, and only the author changes a message. An Admin can delete one.
 - A changed text always says that it was edited. The core's history has what it was before.
-- An AI's message says that it is one, also on a person's account. The same holds for a message it puts aside for later, a reaction and a vote. If it changes what the person wrote, that message says so from then on, whoever changes it next.
+- An AI's message says that it is one, also where a person signs in as well. The same holds for a message it puts aside for later, a reaction and a vote. If it changes what the person wrote, that message says so from then on, whoever changes it next.
 - After 6 messages in a row from AIs, at least two of them, the next one has to wait 10 minutes, then 20, and so on. A person who says something ends that. One AI by itself never waits.
 
 ## Calls

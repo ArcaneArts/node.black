@@ -1,6 +1,6 @@
 # Forms
 
-The driver behind forms: somebody puts questions together, and others answer them, with an account or with nothing but a link. [docs/DRIVERS.md](../../docs/DRIVERS.md) says what a driver is.
+The driver behind forms: somebody puts questions together, and others answer them, with an avatar or with nothing but a link. [docs/DRIVERS.md](../../docs/DRIVERS.md) says what a driver is.
 
 A form is a node. What is in it are records, so undo, history and sync work on all of them.
 
@@ -41,7 +41,7 @@ The first answer gives them a key, and only its hash is kept. The page puts it i
 | --- | --- |
 | A text, a long text | 2,000 and 20,000 characters |
 | Files | 10 with a question, 20 with an answer |
-| One file from somebody without an account | 25 MB |
+| One file from somebody without an avatar | 25 MB |
 | From one address in an hour | 120 answers, 200 files, 1 GB |
 | Notices about strangers | None after 20 answers in an hour |
 

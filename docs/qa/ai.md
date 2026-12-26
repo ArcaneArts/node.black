@@ -53,6 +53,7 @@ What a key may do, and cutting it off, is also in [People, sharing and AIs](peop
 | AI-28 | As Lee, the same for "workshop" | Claude wants Write |
 | AI-29 | `claude mcp add --transport http as-claude http://localhost:4748/mcp`, then `claude mcp login as-claude`. Pick Claude | "Something is connected to Claude now", and that it stops when this one comes in |
 | AI-30 | Let it in, have it change a note in `booking`, and look at the note. Then `claude mcp list` | "Claude" changed it. The one from AI-23 says "Failed to connect", because an avatar has one AI at a time |
+| AI-37 | Before that, ask: "Make a link for anybody to /booking, called Printer". Open the address in a window that remembers nothing. As Sam, open Claude's page, press "Cut off", and load the page of the link again | What is in `booking`. Then "This link does not work any more": it ends with the AI that made it |
 | AI-31 | Start the demo again with `--reset` for a new KEY. In a terminal, `export NBK_SERVER=http://localhost:4748 NBK_KEY=KEY`, then `nbk ls /booking` and `nbk ls /company` | What is in `booking`. "no access: this needs Read" for `company`, which Sam can open and Claude cannot |
 
 ## A key for a script
@@ -61,7 +62,7 @@ What a key may do, and cutting it off, is also in [People, sharing and AIs](peop
 | --- | --- | --- |
 | AI-32 | Make a key as in WHO-26, for "booking" and only to open things. `echo THE-KEY \| nbk login --key http://localhost:4748`, then `nbk ls /booking` and `nbk ls /launch` | What is in `booking`. "no access: this needs Read" for `launch` |
 | AI-33 | `nbk put towel.txt /booking` with it | "no access: this needs Write" |
-| AI-34 | `claude mcp add --transport http script http://localhost:4748/mcp --header "Authorization: Bearer THE-KEY"`, then `claude mcp list` | "Failed to connect", because the key is for something else. A key for a script is no way in for an AI |
+| AI-36 | `claude mcp add --transport http script http://localhost:4748/mcp --header "Authorization: Bearer THE-KEY"`, then `claude mcp list` | "Failed to connect", because the key is for something else. A key for a script is no way in for an AI |
 
 ## Not there yet
 
@@ -70,7 +71,7 @@ What a key may do, and cutting it off, is also in [People, sharing and AIs](peop
 
 ## Never tested
 
-- AI-13 to AI-22 and AI-29 to AI-30 with Claude Code since there is only one kind of account. A script of ours and a browser went through all of it against the real program. AI-23 and AI-24 were done with Claude Code.
+- AI-13 to AI-22 and AI-29 to AI-30 with Claude Code since there are only avatars. A script of ours and a browser went through all of it against the real program. AI-23 and AI-24 were done with Claude Code.
 - Claude Code with its real model. We use no real account, so a script of ours said which tools to use, and Claude Code did the rest. What a model makes of our words is not known.
 - Any other AI app: Claude on the web, Claude Desktop, ChatGPT, Cursor.
 - `nbk rm` by hand. The automatic tests do it.

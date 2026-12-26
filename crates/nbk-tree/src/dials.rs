@@ -59,6 +59,10 @@ pub struct Asker {
     pub handle: String,
     /// What people called them then.
     pub name: String,
+    /// Which person signed in to that avatar then, for a program that was told to
+    /// trust them: letters that say nothing else, and none if nobody did.
+    #[serde(default)]
+    pub person: Option<String>,
 }
 
 /// What an operation is about, once it is certain that the caller may do it.
@@ -82,6 +86,7 @@ impl Asker {
             really: me.really.clone(),
             handle: me.person.handle.clone(),
             name: me.person.account.name.clone(),
+            person: Some(me.person.mark()),
         }
     }
 

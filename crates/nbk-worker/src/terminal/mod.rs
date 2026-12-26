@@ -106,7 +106,9 @@ impl Here {
     /// One that is there already. Somebody else's is not there, as far as we say.
     fn again(&self, asked: &Asked, id: &str) -> Result<Arc<Shell>> {
         let shell = hold(&self.shells).get(id).cloned();
-        let theirs = shell.filter(|one| one.open.who.id == asked.open.who.id);
+        // Whoever signs in to that avatar later is somebody else.
+        let who = |open: &Open| (open.who.id.clone(), open.who.person.clone());
+        let theirs = shell.filter(|one| who(&one.open) == who(&asked.open));
         let same = theirs.filter(|one| one.full == asked.allowed.full);
         same.ok_or_else(|| "this terminal is not there any more".into())
     }

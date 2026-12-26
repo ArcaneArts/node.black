@@ -213,7 +213,7 @@ impl Prove {
     }
 }
 
-/// What to call this computer on the list of the account.
+/// What to call this computer on the list of the avatar.
 fn computer() -> String {
     let named = ["HOSTNAME", "COMPUTERNAME"].iter();
     let named = named.filter_map(|name| std::env::var(name).ok());

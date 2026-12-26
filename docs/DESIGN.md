@@ -110,7 +110,7 @@ The core keeps the list of avatars, because access checks need it. The users dri
 
 An Admin of everything can choose what holds for whoever chose nothing, with `set_defaults`. So far that is the hue of the accent and of the surfaces, and never light, dark or contrast. A person's own choice wins. Taking it back leaves the default, so later changes of that reach them again. The default is a setting of the top: it is in the history there, and undo takes it back.
 
-**What is pinned and where somebody was lately** goes with the account as well. A pin is a choice called `pins/` and the ID of the node, with a number for its place. So two devices without a connection can each pin something, and moving one changes only that one. The sidebar asks for the nodes themselves, as that person. So a new name is there at once, and what was closed to them is gone, with its name.
+**What is pinned and where somebody was lately** goes with the avatar as well. A pin is a choice called `pins/` and the ID of the node, with a number for its place. So two devices without a connection can each pin something, and moving one changes only that one. The sidebar asks for the nodes themselves, as that person. So a new name is there at once, and what was closed to them is gone, with its name.
 
 `suggest` with nothing typed is where somebody was, the latest first. A screen says so with `visit`, once somebody has stayed for a moment. Reading alone does not say it: a chat reads the pictures in it, "Always synced" reads whole folders, and the calendar looks at every calendar there is. What was only read comes after all of the places. A visit is in no log, and nobody else can see it. What an AI opens on somebody's account does not count.
 
@@ -435,7 +435,7 @@ Search results are filtered by access before they are counted. A count is a leak
 
 An automation adds a row in one place because a mail arrived in another. It has no access of its own. Somebody turns it on, and from then on it acts for them. The code is [`errands.rs`](../crates/nbk-tree/src/errands.rs), and it knows nothing about steps or conditions.
 
-- **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their avatar is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an avatar, or deletes for good.
+- **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their avatar is turned off, and [with the way in](#ways-in) they turned it on through: when the AI is cut off, or the person signs in to another avatar. Nothing it does decides who has access, is about an avatar, or deletes for good.
 - **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
 - **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. That goes by the revision, so changing it back does not help. And a run that began before it was turned on again does nothing more, because it may have read what was there in between. Then it has what that person has. So changing an automation gives nobody what its owner has.
 - **Set off by hand,** it also does no more than each of those who had a hand in that, also with what it leaves for later. Whoever acted as one of them counts too. Nobody gets an answer that was for somebody else who pressed.
@@ -467,11 +467,11 @@ An Admin can make a link to one file or folder. Whoever has it looks and downloa
 - **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Its name gets the same answer as one that never was, a list is filled up so that a gap says nothing, and there is no number that counts changes. Neither are names of people told: a stranger learns nobody's name, not what is above, and not whose server this is.
 - **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told. Its page is `/open/link_…`, and something in it is `/open/link_…/at/plan.md`. A driver says with `opened` in its `web/index.ts` how a kind looks there.
 - **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
-- **It lives on the avatar of whoever made it**, as a connection like a key or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
+- **It lives on the avatar of whoever made it**, as a connection like a key or a phone. So it is on their list, and ends when the avatar is turned off or is not an Admin there any more.
 - **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it. Somebody who is Admin of one thing in a folder also sees a link to the whole folder, and not what that folder is called. So a link without a name of its own is only "A link".
 - With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is asked about anything in there, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
 - **A driver can open single actions to strangers,** as a form does for filling it in. That counts only if the link leads to that very node. The driver is asked by nobody, and such an action can reply, and add one type of record. It takes no user, no node and no file from here. In the history it is "Somebody with a link". How much one address can send in an hour is limited.
-- **Only a person makes one.** An AI cannot, and neither can an avatar that is Admin there: a text that it reads could talk it into opening the folder to everybody.
+- **An AI can make one where its avatar can,** because it can do what the avatar can. The link ends with the AI or the script that made it: when that is cut off, replaced, or moved to another avatar. Otherwise whoever had taken it over could go on looking.
 - Such a key opens nothing but `/open/link_…`. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
 
 ### When a driver does something wrong
@@ -493,7 +493,7 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
 - Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 
-**An SSH key is a connection too.** You add the public half to your account with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
+**An SSH key is a connection too.** You add the public half to your avatar with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
 
 - The public half is no secret. It never lets anybody in by itself, only the proof that somebody has the other half.
 - There is no shell, no files and no forwarding. A command is the name of a protocol and the path of a node: `git clone ssh://git@example.org:4722/team/code`.
@@ -534,7 +534,7 @@ An avatar has at most two, and at most one of each kind.
 
 **Access belongs to the avatar and not to the way in.** So an AI beside a person can do everything they can. For an AI that should have less, make another avatar, which starts with nothing except its own folder, and share folders with it.
 
-What a person can do and an AI cannot is only what takes a person: showing that it is them, acting as somebody else, taking part in a call, and making a [link for anybody](#a-link-for-anybody). What an AI looks at beside a person does not count as seen by them, so a notice is still new.
+Two things are left that an AI cannot do: what takes a passkey or a code, and acting as somebody else, because a person has to be named for that. Everything else it can, also make a [link for anybody](#a-link-for-anybody) or join a call. What an AI looks at beside a person does not count as seen by them, so a notice is still new.
 
 **Somebody looks after an avatar that no person signs in to.** Those are the Admins of its folder, beginning with whoever made it. They connect an AI to it, and so can see what it sees. The sharing dialog names them.
 
@@ -547,6 +547,14 @@ What a person can do and an AI cannot is only what takes a person: showing that 
 - A person keeps their passkeys, their app and their codes. They sign in again, and are the other avatar. They look after the one they left, and what is connected there goes on for as long as they do. Others who were Admin of its folder keep what is in there and do not look after it, because it was never theirs. If they go to one that they looked after already, what they shared and connected there stays, and only others who looked after it are out.
 - A second AI does not come in beside the first. Whoever connects one is told that the one before stops.
 - Whoever is the last Admin of everything who can sign in cannot take themselves off.
+
+**What goes on without somebody ends with their way in.** A job on a computer, a terminal, an automation, a message for later: each remembers the way in that it was asked for through, and looks every time whether that is still there. "Sam" alone would not do, because somebody else can be Sam by now.
+
+- For an AI or a script that is its connection. For a person it is what they sign in with, so another browser of theirs changes nothing.
+- When Dana does something as Sam, both count: Sam's way in, and that Dana still runs the organization and comes in the same way.
+- An automation that stopped like that goes on if the same person comes back to the same avatar. A job does not, because it was ended.
+- For changes in the history only the time is known. So whatever a person did before somebody else came to that avatar was not that one. The code is [`later.rs`](../crates/nbk-tree/src/later.rs).
+- What somebody chose for themselves, such as colors, pins and the keys for [encrypted vaults](VAULT.md), is gone when another person signs in to the avatar.
 
 **Keys** are for scripts, Git and calendar apps. There can be many, and each can have only some folders or only Read. They are no way in for an AI, and do not open `/mcp`. History says "Sam, through backup script".
 
@@ -767,9 +775,9 @@ It goes out only once the connection is encrypted, or if it stays in a private n
 
 One kind of connection believes everybody: `Tls::Open`, for mail to the server of a stranger. Few of those can prove who they are, and it would go out in the open otherwise. No secret goes out on it, encrypted or not.
 
-### Doors without an account
+### Doors without an avatar
 
-A name server and a mail server answer people who have no account. They get into the tree through [`strangers.rs`](../crates/nbk-tree/src/strangers.rs) and [`post.rs`](../crates/nbk-tree/src/post.rs) and nowhere else. There they can read the types of record they ask for by name, ask whose an address is, and leave something for a node whose kind takes that. The driver of that node decides what becomes of it, as nobody. Nothing else can be read or changed from there, and a quota counts for them too.
+A name server and a mail server answer people who have no avatar. They get into the tree through [`strangers.rs`](../crates/nbk-tree/src/strangers.rs) and [`post.rs`](../crates/nbk-tree/src/post.rs) and nowhere else. There they can read the types of record they ask for by name, ask whose an address is, and leave something for a node whose kind takes that. The driver of that node decides what becomes of it, as nobody. Nothing else can be read or changed from there, and a quota counts for them too.
 
 ### What is proven and what is trusted
 

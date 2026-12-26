@@ -77,7 +77,7 @@ function auth(): Auth {
   let proven = false;
   let fresh = asked.has('first');
   const named = !asked.has('number');
-  const lee = { id: 'lee', handle: 'lee', name: 'Lee', person: false, mcp: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
+  const lee = { id: 'lee', handle: 'lee', name: 'Lee', person: false, since: null, mcp: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
   const enter = async (id: string): Promise<SignedIn> => {
     played.as(id);
     isOut = false;

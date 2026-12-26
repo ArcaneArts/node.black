@@ -75,7 +75,7 @@ Most drivers use none of these.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
 
-**People without an account.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
+**People without an avatar.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
 
 **What somebody chose.** `cx.peek` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
 

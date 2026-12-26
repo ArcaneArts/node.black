@@ -3,7 +3,7 @@
 // another avatar.
 
 import { useSetup } from '@node-black/app';
-import { useClient, useList, type WayKind } from '@node-black/client';
+import { useAsk, useClient, useList, type WayKind } from '@node-black/client';
 import { Act, ActRow, type Acts, Dialog, List, PickPerson, type Row, say, Section, show, Strip, Text, useWords } from '@node-black/ui';
 import { ArrowRight, Link2, Plug, Unplug, UserRound, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -40,6 +40,8 @@ function TakeOff({ page: { user, users, me, mcp }, way, moves, onClose }: { page
   const client = useClient();
   const { signedOut } = useSetup();
   const { items: all } = useList('avatars', {});
+  // Their key stays behind, and nobody else has it.
+  const { data: vaults } = useAsk('find', way === 'person' ? { kind: 'vault', limit: 1 } : null);
   const [[to], setTo] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   if (!user || !me) return null;
@@ -74,7 +76,8 @@ function TakeOff({ page: { user, users, me, mcp }, way, moves, onClose }: { page
               <Text>{moves
                 ? `From then on you sign in to ${target?.name ?? 'that avatar'}, with the same passkeys, the same app and the same codes. ${user.name} stays, and you look after it.`
                 : `Your passkeys, your authenticator app and your codes stop working. ${user.name} stays, with everything it has, and only an Admin can let somebody in again.`}</Text>
-              <Strip tone="attention">Every browser and app that is signed in as {user.name} is signed out, this one as well.</Strip>
+              <Strip tone="attention">Every browser and app that is signed in as {user.name} is signed out, this one as well. What you left running stops.</Strip>
+              {vaults && vaults.items.length > 0 && <Strip tone="attention" title="Encrypted vaults do not come along.">Save the file of each one that only you can open, from its menu. Without it, nobody ever opens that one again.</Strip>}
             </>
           ) : (
             <Text>{moves

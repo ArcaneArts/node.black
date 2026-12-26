@@ -20,7 +20,7 @@ use nbk_core::op::{Create, Get};
 use nbk_core::{Error, Level, Target, Time};
 use nbk_dial::{Here, Using};
 use nbk_link::words::jobs::{Ask, Ended, Put, Said, is_below};
-use nbk_link::words::{Open, Who, tidy, what};
+use nbk_link::words::{Open, tidy, what};
 use nbk_link::{Error as Line, Piece, Stream};
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
@@ -58,19 +58,10 @@ enum Heard {
     Stopped(Stop),
 }
 
-fn who(job: &Job) -> Who {
-    let who = &job.wanted.who;
-    Who {
-        id: who.user.to_string(),
-        handle: who.handle.clone(),
-        name: tidy(&who.name),
-    }
-}
-
 fn open(job: &Job, ask: &Ask) -> Result<Open> {
     Ok(Open {
         what: what::JOBS.into(),
-        who: who(job),
+        who: nbk_dial::who(&job.wanted.who),
         ask: serde_json::to_value(ask).map_err(wrong)?,
     })
 }

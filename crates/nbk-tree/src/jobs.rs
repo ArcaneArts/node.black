@@ -43,15 +43,16 @@ impl Inner {
             .ok_or_else(|| Error::broken("a job of nobody"))?;
         let user = stored::id(user)?;
         let who = self.who(by);
-        let handle = self
-            .person(user.as_str())
-            .map(|person| person.handle.clone());
+        let person = self.person(user.as_str()).ok();
         Ok(Asker {
             through: by.through.clone(),
             way: by.way.clone(),
             really: by.really.as_deref().map(stored::id).transpose()?,
             // Whoever is gone by now runs nothing, and that is found out later.
-            handle: handle.unwrap_or_default(),
+            handle: person
+                .as_ref()
+                .map_or_else(String::new, |it| it.handle.clone()),
+            person: person.map(|it| it.mark()),
             name: who.user.map(|user| user.name).unwrap_or_default(),
             user,
         })

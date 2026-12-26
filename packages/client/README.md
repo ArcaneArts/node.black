@@ -56,7 +56,7 @@ act('call', { ref, action: 'remove', on: event.id }, {
 
 ## What somebody chose for themselves
 
-Colors, what is pinned, how somebody likes to open a format: a name and a small value, kept with the account. All of their devices have it, nobody else sees it, and what is chosen without a connection waits.
+Colors, what is pinned, how somebody likes to open a format: a name and a small value, kept with the avatar. All of their devices have it, nobody else sees it, and what is chosen without a connection waits.
 
 ```tsx
 const { value: view, choose } = useChoice('open/json', (value) => (value === 'code' ? 'code' : 'form'));
@@ -86,7 +86,7 @@ A driver there is its manifest, and one function that returns what an action cha
 
 Records of a type that the manifest marks `personal` are only given to their owner. Put them in `personal` of a node, by user. With `status` a played driver answers `get_status` for whoever asks, such as how much they have not read.
 
-It says `unsupported` for what it leaves out: settings of accounts, connections, invitations and usage by label.
+It says `unsupported` for what it leaves out: settings of avatars, connections, invitations and usage by label.
 
 ## Inside
 

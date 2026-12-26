@@ -69,9 +69,10 @@ on = false
 - A computer that just joined gives everything to whoever made the code, and jobs in containers to everybody else with Write.
 - What is not in the file is not given. A word nobody knows is a mistake, and while there is one, nobody gets anything. A typing mistake must not leave something open.
 - The file is read again every second. Closing something also ends what is open.
-- A name is the handle of an avatar. The first time one asks, the computer remembers the ID behind the handle. Somebody else who gets that handle later is refused. An ID works as well.
+- A name is the handle of an avatar. The first time one asks, the computer remembers which avatar that is and which person signs in to it. Another avatar that gets the handle later is refused, and so is whoever comes to the same avatar after that person. Otherwise somebody new would have a shell on the laptop of the one who left.
+- An ID works as well. It means the avatar, whoever signs in to it. That is what to write if the new person is right, and for an avatar that only an AI works as.
 
-**In the middle of it**, the server looks at everybody who uses a computer once a second. Whoever lost Write, was signed out, or was turned off is cut off, and so is everybody when the computer goes to the trash.
+**In the middle of it**, the server looks at everybody who uses a computer once a second. Whoever lost Write, was signed out, left the avatar, or was turned off is cut off, and so is everybody when the computer goes to the trash.
 
 ## Who is who
 
@@ -129,7 +130,7 @@ A job is an image or a command that runs on whichever computer is free, a bit li
 
 **It belongs to a node**: a folder, a computer, a repository. Whoever can read that sees the job with all it printed, and whoever can write there starts and stops it. Moving the node takes its jobs along. In the trash they end, and when it is gone for good they are gone as well. There is no queue to make first, and no other access to think about.
 
-**It runs for whoever started it.** A computer gets it if
+**It runs for whoever started it, for as long as they are that avatar.** If the person signs in to another one, or the AI or the key is cut off, the job ends. Whoever comes to the avatar later can start it again, and it is theirs then. A computer gets it if
 
 - that person has Write there,
 - it has all of the tags, and enough room,
@@ -245,9 +246,9 @@ The shell is on the computer, and the last 2 MB it printed are kept there. Every
 | The server is started again, or stays away | Stays for 10 minutes after the line broke, for whoever comes back |
 | The same person opens it on another device | Goes there. The older one says so, and can take it back |
 | Somebody types `exit` | Ends. What they left running on purpose, with `nohup` or `tmux`, goes on, as with SSH |
-| They lose access, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
+| They lose access, leave the avatar, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
 
-Only who opened it can come back to it. Not somebody else with Write, and not an Admin.
+Only who opened it can come back to it. Not somebody else with Write, not an Admin, and not whoever signs in to the same avatar later. An AI on the avatar can, because it can do what the avatar can.
 
 To end everything, the computer looks every second who came from whom. On Linux, what was started carries a mark in its environment as well. What cannot be found is in [KNOWN.md](KNOWN.md#computers).
 
@@ -352,6 +353,7 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Loses access with a terminal open | Cut off within about a second. Everything they started there ends, and half a line that they typed does not run |
 | Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
 | Loses access with a job running | The job is ended within a few seconds |
+| Signs in to an avatar after somebody else | Nothing on the computers that trusted that person by name, and none of their terminals and jobs |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
 | Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |
 | Prints signs that a terminal obeys | Colors |

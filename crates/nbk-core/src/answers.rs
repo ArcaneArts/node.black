@@ -590,7 +590,7 @@ answers! {
         pub connects: Vec<UserName>,
     }
 
-    /// A place that a user was given.
+    /// A place that an avatar was given.
     struct Given {
         /// The place.
         pub entry: Entry,

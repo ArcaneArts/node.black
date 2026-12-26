@@ -74,6 +74,7 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-66 | Do the same from Helper back to Sam | You are Sam again, with everything there as it was |
 | WHO-67 | As Dana, make an avatar called `Plans` and let an AI app in to it. As Ines, open its page, press "Let a person in" at "A person" and then "Make a link", and open the link in another browser | Whoever came in is Plans. The AI is out, and Dana cannot open the folder of Plans any more |
 | WHO-68 | As Dana, on your own page, at "A person", press "Take off", and then "Take it off" | It is refused: Tidewater needs at least one Admin |
+| WHO-69 | As Sam, on a computer as in [Computers](computers.md), run the job `sleep 600`, and open a terminal. Then sign in to Helper as in WHO-65 | The job says that whoever started it cannot do that any more, and the terminal is gone. As Dana, let a new person in to Sam: they see neither, and the computer that gave a terminal to `sam` refuses them |
 
 ## Your own page
 

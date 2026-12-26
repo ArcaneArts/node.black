@@ -163,6 +163,12 @@ impl Stage {
         enter(self.dials.tree(), code.as_str().unwrap()).await
     }
 
+    /// Somebody new signs in to an avatar that nobody does.
+    pub async fn comes_to(&self, user: &str) -> Caller {
+        let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
+        enter(self.dials.tree(), code.as_str().unwrap()).await
+    }
+
     /// The same person at another device.
     pub async fn device(&self, who: &Caller) -> Caller {
         admit(self.dials.tree(), &who.user).await

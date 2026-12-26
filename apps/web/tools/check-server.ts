@@ -54,6 +54,17 @@ const wrong: string[] = [];
 let secret = '';
 let codes: string[] = [];
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
+/** Waits until the server has a new row and the page draws it from there. It is drawn
+ * once before that, and a double click of which each half hits another one opens
+ * nothing. */
+async function arrives(page: Page, path: string, name: string): Promise<void> {
+  await page.waitForFunction(async (ref) => (await fetch(`/v1/get?ref=${encodeURIComponent(ref)}`)).ok, path);
+  for (;;) {
+    const drawn = await page.locator(row(name)).elementHandle();
+    await page.waitForTimeout(300);
+    if (await drawn?.evaluate((one) => one.isConnected)) return;
+  }
+}
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 let steps = 0;
 let at = 'starting';
@@ -95,6 +106,7 @@ try {
     await sam.getByRole('menuitem', { name: 'Folder', exact: true }).click();
     await sam.getByRole('textbox', { name: 'Name' }).fill('projects');
     await sam.keyboard.press('Enter');
+    await arrives(sam, '/projects', 'projects');
     await sam.locator(row('projects')).dblclick();
     await heading(sam, 'projects');
   });
