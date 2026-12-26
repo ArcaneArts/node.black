@@ -125,6 +125,8 @@ export function EditorBar({ editor }: { editor: Editor }) {
   const now = useSyncExternalStore(editor.watch, editor.now);
   if (now.locked) return null;
   if (now.rich) return <div className="ed-bar" role="toolbar" aria-label="Formatting"><RichTools editor={editor} now={now.rich} /><span className="ed-bar-end"><Tools editor={editor} now={now} all={STEPS} /></span></div>;
+  // Code has no looks, lists or pictures.
+  if (!editor.isPage) return <div className="ed-bar" role="toolbar" aria-label="Formatting"><span className="ed-bar-end"><Tools editor={editor} now={now} all={STEPS} /></span></div>;
   return (
     <div className="ed-bar" role="toolbar" aria-label="Formatting">
       <StyleButton editor={editor} now={now} />

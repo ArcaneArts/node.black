@@ -488,6 +488,11 @@ export const TABLE: Check[] = [
       await pick(page, CRANE, 'hours');
       await page.keyboard.press('Enter');
       await page.getByText('You can read this table. Changing it needs Write.').waitFor();
+      // The same for whoever just types.
+      await page.getByRole('button', { name: 'Dismiss' }).last().click();
+      await pick(page, CRANE, 'hours');
+      await page.keyboard.type('9');
+      await page.getByText('You can read this table. Changing it needs Write.').waitFor();
       await page.keyboard.press('Delete');
       await page.waitForTimeout(100);
       same((await rowCalled(page, CRANE))?.hours, 2, 'hours');

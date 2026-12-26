@@ -29,6 +29,15 @@ export function closeMenu(): void {
   was?.onClose?.();
 }
 
+/** Where it begins. On a phone its lines are tall, and from the middle of the page
+ * there is not enough room for all of them on either side. Then it moves up, so that
+ * nobody has to find out that there is more. */
+function topOf(y: number, choices: readonly (Ready | '-')[]): number {
+  if (!matchMedia('(max-width: 699px)').matches) return y;
+  const tall = choices.reduce((sum, one) => sum + (one === '-' ? 7 : 46), 62);
+  return tall <= Math.max(y, innerHeight - y) ? y : Math.max(0, Math.min(y, innerHeight - tall));
+}
+
 /** Draws the menu. `Ui` has it already. */
 export function MenuHost() {
   const open = shown.use();
@@ -52,7 +61,7 @@ export function MenuHost() {
   return (
     <DropdownMenu.Root open={isOpen} onOpenChange={(to) => !to && closeMenu()}>
       <DropdownMenu.Trigger asChild>
-        <span className="nb-menu-at" style={{ left: now?.at.x ?? 0, top: now?.at.y ?? 0 }} aria-hidden tabIndex={-1} />
+        <span className="nb-menu-at" style={{ left: now?.at.x ?? 0, top: topOf(now?.at.y ?? 0, choices) }} aria-hidden tabIndex={-1} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <>

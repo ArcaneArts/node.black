@@ -22,7 +22,7 @@ export function linesOf(one: Notice, said: (said: Said) => string, when: string)
   const bare = one.said.text.replace(/:?\s*\{text\}\s*$/, '');
   const does = said({ ...one.said, text: bare });
   const name = bare === '' ? (who && who === one.name ? `${who} wrote to you` : words)
-    : who && !/^\{(who|title)\}/.test(bare) && !one.said.who ? `${who} ${does}` : does;
+    : who && !/^(\{(who|by|title)\}|You\b)/.test(bare) && !one.said.who ? `${who} ${does}` : does;
   return {
     name: `${name || who || one.name || 'node.black'}${one.times > 1 ? `, ${one.times} times` : ''}`,
     note: [

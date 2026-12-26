@@ -1,6 +1,8 @@
 # Calendar
 
-Done step by step on the demo by whoever built it. Sign in as Sam unless a step says otherwise, and open **Calendar** at the left. For the steps that add something, go two weeks on with the arrow, where there is room.
+All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at. CAL-8, CAL-9, CAL-14, CAL-25 and CAL-26 were done in Safari's engine as well. A star marks a step that needs something a script on this Mac does not have. It is for a person.
+
+Sign in as Sam unless a step says otherwise, and open **Calendar** at the left. For the steps that add something, go two weeks on with the arrow, where there is room.
 
 ## Looking
 
@@ -18,16 +20,16 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 
 | Step | Do | Then |
 | --- | --- | --- |
-| CAL-8 | Drag over an empty hour, type a title, press Add | It is there at once |
+| CAL-8 | Drag over an empty hour, type a title without clicking anywhere, press Enter | It is there at once |
 | CAL-9 | Drag it to another day. Pull its lower edge down | It moves, and gets longer |
 | CAL-10 | Press Undo in the message | The last change is taken back |
 | CAL-11 | Press the event, then hold Alt and press the down arrow | It starts a quarter of an hour later. With Shift as well it gets longer |
 | CAL-12 | Right-click it | Its menu: Open, Copy link, Show in tree, Remove |
-| CAL-13 | Press the event, then Backspace, then Undo | It goes, and comes back |
+| CAL-13 | Press the event, then Backspace, then Undo in the message | It goes, and comes back |
 | CAL-14 | Press Q, type `Swim every Saturday at 7:00 at the jetty`, press Enter | While you type it says what it understood. Swim is there every Saturday, in the morning if your clock has 24 hours |
 | CAL-15 | Drag one Swim to another time, and choose "Only this one" | Only that one moves. The next week is as before |
 | CAL-16 | Open an event and press Edit | Its form, with repeating, place, notes and a reminder |
-| CAL-17 | Close the event. Choose "New calendar" in the menu, and give it a name | It is in the list, and only you see it |
+| CAL-17 | Close the event. Choose "New calendar" in the menu beside the title, and give it a name | It is in the list, and only you see it |
 
 ## Other people
 
@@ -42,11 +44,11 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 
 | Step | Do | Then |
 | --- | --- | --- |
-| CAL-22 | Choose "Use in another app" in the menu. Give it a name, leave only "dates" on, and press "Go on" | A server, a user name and a password, each with a button to copy |
-| CAL-23 | In the other app, add an account of the type CalDAV with these three | It shows "dates" and no other calendar |
-| CAL-24 | Add an event there | It is in "dates" here |
+| CAL-22 | Choose "Use in another app" in the menu. Give it a name, press every calendar except "dates" to take it out, and press "Go on" | It may ask whether it is still you. Then a server, a user name and a password, each with a button to copy |
+| CAL-23 * | In the other app, add an account of the type CalDAV with these three | It shows "dates" and no other calendar |
+| CAL-24 * | Add an event there | It is in "dates" here |
 
-CAL-23 and CAL-24 were done with vdirsyncer 0.21, a program for the command line. It also kept up when something changed here, there, or on both sides.
+On 26 December, CAL-23 and CAL-24 were done with requests in the shape that such an app sends. Before that they were done with vdirsyncer 0.21, a program for the command line. It also kept up when something changed here, there, or on both sides.
 
 **Apple's Calendar** only signs in where the address begins with `https`, and the demo's does not. On an iPhone, the way to CalDAV is Settings, Apps, Calendar, Calendar Accounts, Add Account, "choose from a list", "Add Other Account", "CalDAV Account".
 
@@ -85,7 +87,6 @@ The whole list is under [Calendar in KNOWN.md](../KNOWN.md#calendar).
 
 - Apple's Calendar beyond signing in. On an iPhone simulator with iOS 26.4 it found the server and signed in over `https`. The simulator then had no switch for calendars, so nothing was fetched. A real iPhone or Mac was never connected.
 - Thunderbird and DAVx⁵.
-- CAL-29 was done through the server and not by hand in the table.
 - An invitation by mail to or from another provider, such as Google or Outlook.
-- A browser other than Chromium.
+- Firefox.
 - The app on a real phone.

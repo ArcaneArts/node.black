@@ -187,7 +187,7 @@ function FindRow({ table, field, without, onPick }: { table: string; field: Fiel
   const rows = ((data?.reply as Looked | undefined)?.rows ?? []).map((one) => ({ id: keptAs(field, one.id), name: String(one.values.title ?? '') || 'No name' })).filter((one) => !without.includes(one.id));
   return (
     <>
-      <Find label="Find a row" value={text} onFind={setText} />
+      <Find label="Find a row" value={text} onFind={setText} onEnter={() => { if (!loading && rows[0]) onPick(rows[0].id); }} />
       {rows.length > 0 ? <List label="Rows" few={30} rows={rows} onOpen={({ id }) => onPick(id)} /> : loading ? <Loading /> : <Nothing title="Nothing found" />}
     </>
   );

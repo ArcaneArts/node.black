@@ -5,6 +5,7 @@ import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, typ
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
+import { UNNAMED } from './closed.ts';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { useBeingAt } from './places-side.tsx';
@@ -274,7 +275,7 @@ export function Closed({ node }: { node: Entry }) {
   const client = useClient();
   // Only its folder can say who decides, and only to someone who can open that.
   const { data } = useAsk('get_access', node.above.length > 0 ? { ref: node.above.at(-1)?.ref ?? '' } : null);
-  return <NoAccess name={node.name} admins={(data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id)} onAsk={() => client.do('ask_access', { ref: node.ref })} />;
+  return <NoAccess name={node.name === UNNAMED ? 'this' : node.name} admins={(data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id)} onAsk={() => client.do('ask_access', { ref: node.ref })} />;
 }
 
 export { NotHere };

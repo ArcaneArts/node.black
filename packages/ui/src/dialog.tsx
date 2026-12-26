@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
@@ -42,9 +42,7 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
             before.current = document.activeElement;
             e.preventDefault();
             const box = e.currentTarget as HTMLElement;
-            // On a phone the keyboard would cover what was just opened.
-            const first = matchMedia('(hover: hover)').matches ? box.querySelector<HTMLElement>('[data-first] input, [data-first] textarea, [data-first] button, input[data-first], textarea[data-first]') : null;
-            (first ?? box).focus({ preventScroll: true });
+            (firstIn(box) ?? box).focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -66,6 +64,10 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
   );
 }
 
+/** Where somebody begins to type. On a phone the keyboard would cover what was just
+ * opened. */
+const firstIn = (box: HTMLElement): HTMLElement | null => (matchMedia('(hover: hover)').matches ? box.querySelector<HTMLElement>('[data-first] input, [data-first] textarea, [data-first] button, input[data-first], textarea[data-first], .nb-compose textarea, .nb-compose [contenteditable=true]') : null);
+
 function Body({ children, nested }: { children: ReactNode; nested: boolean }) {
   const scroll = useRef<HTMLDivElement>(null);
   const left = useRef(0);
@@ -74,8 +76,20 @@ function Body({ children, nested }: { children: ReactNode; nested: boolean }) {
     const body = scroll.current;
     if (!body) return;
     body.scrollTop = nested ? 0 : left.current;
-    if (nested) body.parentElement?.querySelector<HTMLButtonElement>('header button')?.focus({ preventScroll: true });
+    if (nested) (firstIn(body) ?? body.parentElement?.querySelector<HTMLButtonElement>('header button'))?.focus({ preventScroll: true });
   }, [nested]);
+  // A form that takes the place of what was here before: the button somebody pressed
+  // is gone, and nothing has the keys.
+  useEffect(() => {
+    const body = scroll.current;
+    if (!body) return;
+    const look = new MutationObserver((all) => {
+      const free = document.activeElement === document.body || document.activeElement === body.parentElement;
+      if (free && all.some((one) => [...one.addedNodes].some((node) => node instanceof HTMLElement && (node.matches('[data-first]') || node.querySelector('[data-first]'))))) firstIn(body)?.focus({ preventScroll: true });
+    });
+    look.observe(body, { childList: true, subtree: true });
+    return () => look.disconnect();
+  }, []);
   return <div className="nb-dialog-body" ref={scroll} data-scroll onScroll={(e) => { if (!nested) left.current = e.currentTarget.scrollTop; }}>{children}</div>;
 }
 

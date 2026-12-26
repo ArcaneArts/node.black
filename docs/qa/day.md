@@ -2,7 +2,7 @@
 
 One story through all of it: something Jo hears on the jetty becomes a task, the task becomes code by an AI, that becomes a day in the calendar, and the decision becomes a note that somebody from outside may read.
 
-Done step by step on the demo by whoever built it. Begin with `nbk demo --reset`. Open a private window for each person, so that you can go back and forth: Jo, Sam, Dana, Mika and Noor. The demo prints a link for each. Some steps were added later, so the numbers are not in order.
+All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at. Begin with `nbk demo --reset`. Open a private window for each person, so that you can go back and forth: Jo, Sam, Dana, Mika and Noor. The demo prints a link for each. Some steps were added later, so the numbers are not in order.
 
 ## Something somebody says becomes a task
 
@@ -17,7 +17,7 @@ Done step by step on the demo by whoever built it. Begin with `nbk demo --reset`
 
 ## Claude does it
 
-These steps are in a terminal. Put the key that the demo prints for Claude in place of `KEY`.
+These steps are in a terminal. Put the key that the demo prints for Claude in place of `KEY`. On a Mac, Git may keep that key in your keychain, under `localhost`.
 
 | Step | Do | Then |
 | --- | --- | --- |

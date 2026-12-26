@@ -2,7 +2,7 @@
 // declares for its actions and records.
 
 import { Braces, Eye, EyeOff, Paperclip, X } from 'lucide-react';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import './form.css';
 import { ActMenu } from './acts.tsx';
 import { Addresses, type Reachable, readAddresses, wrongAddress, writeAddress } from './addresses.tsx';
@@ -80,7 +80,7 @@ export function wrongWith(field: Field, value: Value | undefined): string | unde
 
 /** Asks for something. One column, one field under the other, and one button
  * that says what happens. */
-export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel, onChange, steps, children }: {
+export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel, onChange, starts = false, steps, children }: {
   fields: readonly Field[];
   start?: Values;
   /** The words on the button: `Make the key`, `Save`. */
@@ -92,6 +92,9 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   no?: string;
   onCancel?: () => void;
   onChange?: (values: Values) => void;
+  /** Whether the first field has the keys right away. In a `Dialog` it does
+   * without this. */
+  starts?: boolean;
   /** For a long one: which fields come on which step. */
   steps?: readonly { name: string; fields: readonly string[] }[];
   /** Between the fields and the buttons, such as a sentence that says what will
@@ -108,11 +111,18 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   // Only the driver knows the shape of `any`, so nobody is asked for one.
   const shown = fields.filter((one) => one.holds !== 'any' && (one.when?.(values) ?? true) && (!step || step.fields.includes(one.id)));
 
+  useEffect(() => {
+    // Not with a finger, because the keyboard would cover half of the screen.
+    if (starts && matchMedia('(hover: hover)').matches) box.current?.querySelector<HTMLElement>('[data-first] :is(input, textarea)')?.focus({ preventScroll: true });
+  }, []);
+
   const set = (id: string, value: Value) => {
     const next = { ...values, [id]: value };
     setValues(next);
     onChange?.(next);
-    if (wrong[id]) setWrong(Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id)));
+    // Another choice can make something else right that was wrong before.
+    const chosen = fields.some((one) => one.id === id && typeof one.holds === 'object' && 'one_of' in one.holds);
+    if (chosen || wrong[id]) setWrong(chosen ? {} : Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id)));
   };
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
@@ -237,9 +247,9 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
   }
   switch (holds) {
     case 'time':
-      return <PickTime label={name} value={typeof value === 'number' ? value : null} clock clears={!field.required} onPick={onSet} />;
+      return <PickTime label={name} empty={example} value={typeof value === 'number' ? value : null} clock clears={!field.required} onPick={onSet} />;
     case 'date':
-      return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
+      return <PickTime label={name} empty={example} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
       // Such as a key in a file. A line would lose its line breaks.
       if (field.long) return <span className="nb-long" data-secret><textarea id={id} rows={3} autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>;

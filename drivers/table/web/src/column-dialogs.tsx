@@ -23,7 +23,9 @@ export async function forForm(client: Client, ref: string, action: string, input
   } catch (e) {
     const field = e instanceof Problem && e.wrong.error === 'bad_input' ? (e.wrong.field === 'options' ? 'choices' : e.wrong.field) : '';
     const message = e instanceof Error ? e.message : String(e);
-    return asked.some((one) => one.id === field) ? { [field]: message } : { '': message };
+    // Beside its field nobody has to be told which one it is.
+    const why = e instanceof Problem && e.wrong.error === 'bad_input' ? `${e.wrong.why.charAt(0).toUpperCase()}${e.wrong.why.slice(1)}` : message;
+    return asked.some((one) => one.id === field) ? { [field]: why } : { '': message };
   }
 }
 export const isUndo = (one: Wrong | { undo: () => void }): one is { undo: () => void } => typeof (one as { undo?: unknown }).undo === 'function';

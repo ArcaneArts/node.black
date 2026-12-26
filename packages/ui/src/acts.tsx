@@ -112,6 +112,10 @@ export function pressIn<T>(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' 
 /** What the screen in front offers, for the command bar. */
 export const offered = held<{ key: symbol; about: string | undefined; all: (Ready | '-')[] }[]>([]);
 
+/** Whether the screen in front does something with this key right now. */
+export const isOffered = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>): boolean =>
+  offered.get().some(({ all }) => all.some((one) => one !== '-' && one.keys !== undefined && one.not === undefined && pressed(e, one.keys)));
+
 export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable=true], [role=menu], [role=dialog]') !== null;
 

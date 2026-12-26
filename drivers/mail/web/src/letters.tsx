@@ -1,7 +1,7 @@
 // One conversation: its messages, what is on its way out, and answering.
 
 import { callAction, useKinds } from '@node-black/app';
-import { type Entry, refInto, useAsk, useClient, useList, useRecords, useSignals } from '@node-black/client';
+import { type Entry, refInto, useAsk, useClient, useGoing, useList, useRecords, useSignals } from '@node-black/client';
 import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWidth, useWords } from '@node-black/ui';
 import { Ban, CalendarCheck, Download, Forward, Mail, MailX, Pencil, Reply, ReplyAll, RotateCw, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -18,6 +18,7 @@ export function Letters({ talk, mute, folders, onAnswer, onEdit, writing }: { ta
   const client = useClient();
   const { moment } = useWords();
   const { inbox } = talk;
+  const { online } = useGoing();
   const { records, loading } = useRecords(inbox.ref, { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at' }], limit: 200 });
   const { records: outbox } = useRecords(inbox.ref, { kind: 'outgoing', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at' }], limit: 20 });
   const { items: users } = useList('avatars', {});
@@ -82,6 +83,7 @@ export function Letters({ talk, mute, folders, onAnswer, onEdit, writing }: { ta
   return (
     <>
       <Heading name={talk.subject}>{(labels.length > 0 || talk.assigned) && <>{labels.map((one) => <Tag key={one.id}>{one.name}</Tag>)}{talk.assigned && <Tag>{`${nameOfUser(talk.assigned)} answers this`}</Tag>}</>}</Heading>
+      {messages.length === 0 && !online && <Text quiet>There is no connection, and this was never opened on this device. It is here as soon as there is one.</Text>}
       <Replying inbox={inbox} thread={talk.id} />
       <Thread label={talk.subject} as="letters" messages={messages} acts={letterActs} quick={quick} />
       {!writing && newest && <ActRow>{letterActs.map((one) => one !== '-' && ['letter.reply', 'letter.all', 'letter.forward'].includes(one.id) && (one.fits?.(newest) ?? true) && <Act key={one.id} do={one} on={newest} />)}</ActRow>}
@@ -214,15 +216,20 @@ export function sayMoment(moment: Moment, words: { moment: (at: number) => strin
   if ('day' in moment) return words.day(words.fromDate(moment.day) ?? 0);
   const [date = '', time = ''] = moment.clock.split('T');
   const day = words.fromDate(date);
-  return `${day === null ? date : words.day(day)}, ${time.slice(0, 5)}${moment.zone ? ` (${moment.zone})` : ''}`;
+  return `${day === null ? date : words.day(day)}, ${time.slice(0, 5)}`;
 }
 
+/** Whose clock that is, if it is not the one here: `New York time`. */
+const zoneOf = (moment: Moment, here: string): string => (moment && 'clock' in moment && moment.zone && moment.zone !== here ? `, ${moment.zone.split('/').at(-1)?.replaceAll('_', ' ')} time` : '');
+
 /** From when to when. The day is said once if it is the same. */
-export function saySpan(start: Moment, end: Moment, words: Parameters<typeof sayMoment>[1]): string {
+export function saySpan(start: Moment, end: Moment, words: Parameters<typeof sayMoment>[1], here = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
   const [from, to] = [sayMoment(start, words), sayMoment(end, words)];
-  if (!to || to === from) return from;
+  const [first, last] = [zoneOf(start, here), zoneOf(end, here)];
+  if (!to || to === from) return `${from}${first}`;
+  if (first !== last) return `${from}${first} to ${to}${last}`;
   const day = from.slice(0, from.indexOf(','));
-  return from.includes(',') && to.startsWith(`${day}, `) ? `${from} to ${to.slice(day.length + 2)}` : `${from} to ${to}`;
+  return `${from.includes(',') && to.startsWith(`${day}, `) ? `${from} to ${to.slice(day.length + 2)}` : `${from} to ${to}`}${last}`;
 }
 
 function Invited({ invite, onAnswer, can }: { invite: Invite; onAnswer: (answer: 'yes' | 'maybe' | 'no') => void; can: boolean }) {

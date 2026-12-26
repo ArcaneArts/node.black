@@ -248,7 +248,15 @@ fn whoever_cannot_open_the_top_begins_with_what_they_have() {
     // What it finds can be typed in the next command, by whoever found it.
     let new = ["op", "create", "in=/press", "name=kit.md", "text=Pennants"];
     server.ok(&new);
-    let mine = server.ok(&["find", "Pennants"]);
+    // Something new is found a moment later (A93).
+    let mut mine = String::new();
+    for _ in 0..200 {
+        mine = server.ok(&["find", "Pennants"]);
+        if mine.contains("kit.md") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     assert!(mine.starts_with("/press/kit.md"), "{mine}");
     let (theirs, _) = run(&["find", "Pennants"]);
     let at = theirs.split_whitespace().next().expect("something");

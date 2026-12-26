@@ -98,6 +98,8 @@ try {
   await step('AUTO-4', dana, async () => {
     await dana.goto(`${origin}/at/booking/chat`);
     await says(dana, /wrote to support:/);
+    // Dana did not write it, and it says who did.
+    await dana.getByRole('article', { name: /^Dana through letters to bugs/ }).last().waitFor();
   });
   await step('AUTO-5', dana, async () => {
     const letter = { to: ['support@tidewater.example'], subject: 'I cannot book for Sunday', text: 'The page says that Sunday is over.' };
@@ -177,7 +179,7 @@ try {
   const mika = await as('mika');
   await step('AUTO-13', mika, async () => {
     await mika.goto(origin + LATE);
-    await says(mika, /every week on Monday, Tuesday, Wednesday, Thursday and Friday/);
+    await says(mika, /When it is .*9:00.* on a working day/);
     must(await isOn(mika), 'it is not on');
   });
   await step('AUTO-14', mika, async () => {

@@ -67,6 +67,7 @@ fn records() -> Vec<RecordDef> {
                 // Which app or AI they used.
                 text("through", "Through"),
                 yes("ai", "Written by an AI"),
+                yes("by_itself", "Written by an automation"),
                 time("at", "Sent").required().indexed(),
                 // Counts up with every message. This is the order for everyone.
                 number("n", "Number").required().indexed(),
@@ -175,6 +176,7 @@ fn records() -> Vec<RecordDef> {
             fields.extend([
                 time("at", "Send").indexed(),
                 yes("ai", "Written by an AI"),
+                yes("by_itself", "Written by an automation"),
                 text("through", "Through"),
                 text(MARK, "How they came in"),
                 text("why", "Why it was not sent"),

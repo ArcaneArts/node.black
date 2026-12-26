@@ -229,6 +229,14 @@ impl Step<'_> {
 
     /// Writes a line in the activity list with these values.
     pub(crate) fn line(&mut self, id: &str, with: Value) {
+        // "1 rows" is nothing anybody says.
+        let id = match (id, with["count"].as_u64()) {
+            ("added_many", Some(1)) => "added_one",
+            ("changed_many", Some(1)) => "changed_one",
+            ("copied", Some(1)) => "copied_one",
+            ("imported", Some(1)) => "imported_one",
+            _ => id,
+        };
         self.out.activity.push(Activity::new(id, values(with)));
     }
 
@@ -269,7 +277,8 @@ impl Step<'_> {
             return self.line("changed", json!({ "title": title }));
         };
         let mut text = value::text(field, now, &self.sheet.clock, &self.sheet.people);
-        if field.inside() || field.kind == Type::LongText || text.chars().count() > 100 {
+        let ids = matches!(field.kind, Type::Relation | Type::Link);
+        if ids || field.kind == Type::LongText || text.chars().count() > 100 {
             // Too long for a line, or IDs that mean nothing to anybody.
             text = String::new();
         }

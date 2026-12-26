@@ -467,6 +467,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A333 | Somewhere else, a file that nothing needs is removed a day after that was first seen, and not at once. |
 | A334 | A key that cannot remove anything is a choice and no error. Nobody gets a notice because old states stay. |
 | A335 | Backups do not go to WebDAV or FTP. |
+| A329 | "New task" begins with the list that somebody used last, and before that with one that has a column for a date, because people type "tomorrow". Before, it was whichever table changed last, and the word stayed in the name of a bug. |
 
 ## Open questions
 

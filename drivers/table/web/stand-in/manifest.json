@@ -3532,12 +3532,20 @@
           "text": "added {title}"
         },
         {
+          "id": "added_one",
+          "text": "added a row"
+        },
+        {
           "id": "added_many",
           "text": "added {count} rows"
         },
         {
           "id": "changed",
           "text": "changed {title}"
+        },
+        {
+          "id": "changed_one",
+          "text": "changed a row"
         },
         {
           "id": "changed_many",
@@ -3596,12 +3604,20 @@
           "text": "brought back {count} rows"
         },
         {
+          "id": "copied_one",
+          "text": "copied a row"
+        },
+        {
           "id": "copied",
           "text": "copied {count} rows"
         },
         {
           "id": "pasted",
           "text": "pasted {count} cells"
+        },
+        {
+          "id": "imported_one",
+          "text": "imported a row"
         },
         {
           "id": "imported",

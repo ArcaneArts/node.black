@@ -113,6 +113,23 @@ export const NOTES: Check[] = [
     },
   },
   {
+    name: 'notes: the keys work from the list, and a thought is typed right away', at: '/apps/notes', on: desktop,
+    async run(page) {
+      // Whoever pressed a note is in the list, where letters also look for a name.
+      await page.locator('.nb-browse-row').first().click();
+      await page.locator('.nb-browse:focus').waitFor();
+      await page.keyboard.press('Shift+N');
+      await page.getByRole('dialog').locator('[contenteditable=true]:focus, textarea:focus').waitFor();
+      await page.keyboard.type('The rope is wet');
+      await page.keyboard.press('Enter');
+      await until(page, 'it is not there', async () => (await says(page, 'node:day')).includes('The rope is wet'));
+      await page.locator('.nb-browse-row').first().click();
+      await page.locator('.nb-browse:focus').waitFor();
+      await page.keyboard.press('t');
+      await page.getByRole('tab', { name: 'Journal', selected: true }).waitFor();
+    },
+  },
+  {
     name: 'notes: a link by typing a name, to a note that is made for it, and back from there', at: '/apps/notes/signs', on: desktop,
     async run(page) {
       const line = page.locator('.cm-line', { hasText: 'Too stern?' });

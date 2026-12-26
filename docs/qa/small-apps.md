@@ -1,6 +1,8 @@
 # Small apps
 
-Done step by step on the demo by whoever built it. Sign in as Sam unless a step says otherwise. Two apps are in the demo. An AI made both, with an MCP connection and a brief of two sentences: `out today` for Sam and `where the hulls are` for Lee.
+All steps without a star were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at. A star marks a step that needs something a script on this Mac does not have. It is for a person.
+
+Sign in as Sam unless a step says otherwise. Two apps are in the demo. An AI made both, with an MCP connection and a brief of two sentences: `out today.applet` for Sam and `where the hulls are.applet` for Lee. The steps leave out the `.applet`.
 
 ## Using one
 
@@ -9,7 +11,7 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 | APP-1 | Open `booking`, then `out today` | It does not start yet. It wants two places: it sees and changes events in `test rows`, and sees rows in `hulls` |
 | APP-2 | Press "Allow this" | The app, in the look of everything else, with who is out today |
 | APP-23 | Look above the app | A line that is not a part of it says who wrote it, and never to type a code for signing in |
-| APP-3 | Press "Next" until somebody is on the list | Who rows in which hull, and when. The next Thursday has two |
+| APP-3 | Press "Next" until somebody is on the list | Who rows in which hull, and when. The first day it goes to has two |
 | APP-4 | Press "Book". Type a name, leave the time, and choose a hull that is on the list at that time. Press "Book" | The form stays open, and says who has that boat |
 | APP-5 | Choose a hull that is free, and press "Book" | The new row is on the list. A line at the bottom says that the app changed something in `test rows`, with "Undo" |
 | APP-6 | Press "Undo" | It is gone from the list |
@@ -23,10 +25,10 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 
 | Step | Do | Then |
 | --- | --- | --- |
-| APP-12 | Connect an AI to an avatar of its own, and give that Write in a folder that has a table. Tell it in your own words what app you want for it | It makes a file that ends in `.applet`, tries it by itself and corrects it |
-| APP-13 | Open it, and tell the AI what should be different | The open app changes in front of you. It asks again only if it wants another place |
+| APP-12 * | Connect an AI to an avatar of its own, and give that Write in a folder that has a table. Tell it in your own words what app you want for it | It makes a file that ends in `.applet`, tries it by itself and corrects it |
+| APP-13 * | Open it, and tell the AI what should be different | The open app changes in front of you. It asks again only if it wants another place |
 | APP-14 | Press the button with the angle brackets | How the app is written, with its history at the bottom like any text |
-| APP-15 | In a folder press "Add", then "App". Open it | It says what to tell your AI. "Start with an example" makes an app that counts |
+| APP-15 | In a folder press "Add", then "App", and keep `.applet` at the end of the name. Open it | It says what to tell your AI. "Start with an example" makes an app that counts |
 
 ## What it must not do
 
@@ -56,7 +58,7 @@ See [KNOWN.md](../KNOWN.md#small-apps).
 
 ## Never tested
 
-- These steps by hand with the program as it is now.
+- APP-12 and APP-13 with the program as it is now. They need an AI with a real model.
 - An app in the desktop app, on a real phone, or in one of the phone apps.
 - Over HTTPS. Browsers have a few more ways to reach a network there. The policy forbids those too, and the test that tries to get out ran without HTTPS.
 - An app with thousands of rows.

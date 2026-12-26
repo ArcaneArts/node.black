@@ -2,7 +2,7 @@
 // done there, and where that comes from. A folder unfolds into what is in it.
 
 import { go, useAddress, useKinds, useRoute, withQuery } from '@node-black/app';
-import { type Connection, type Entry, type Level, nodeOf, type Share, useAskAll, useInside, useList } from '@node-black/client';
+import { type Connection, type Entry, type Level, nodeOf, refOf, type Share, useAskAll, useInside, useList } from '@node-black/client';
 import { type Acts, acts, List, listed, Loading, type Row, Section, Text, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
@@ -78,7 +78,7 @@ const asFolder = (one: Place): Place => (one.entry.kind === 'user' ? { ...one, f
 export function CanOpen({ page: { who, user, self, free, me, map, own: has }, node, through }: { page: AccountPage; node: Entry; through?: Connection | undefined }) {
   const { items: given, loading } = useList('given', { user: who, limit: 500 });
   const shares = useMemo(() => new Map(given.map(({ entry, share }) => [entry.ref as string, share])), [given]);
-  const only = through?.limits.only ?? null;
+  const only = through?.limits.only?.map((id) => refOf(id)) ?? null;
   // The folders a script was held to. What the avatar has in them is asked for one by
   // one, because it can come from any folder above.
   const chosen = useAskAll('get', (only ?? []).map((ref) => ({ ref })));
