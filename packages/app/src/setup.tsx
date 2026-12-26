@@ -1,8 +1,8 @@
 // What every screen may ask about the app it is in: the kinds there are, how
 // they look, and where things are.
 
-import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
-import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
+import { type Client, type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
+import { type Icon, copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
 import { File, FileSymlink, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
@@ -102,6 +102,16 @@ const ENDINGS: Readonly<Record<string, string>> = {
 };
 export const endingOf = (name: string): string => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
 
+/** What somebody chose for a node. */
+function lookOf(client: Client, { ref, look }: Entry): Pick<Lead, 'shade' | 'sign'> {
+  const { color, emoji, picture } = look ?? {};
+  const sign = emoji ? { emoji } : picture ? { picture: client.wire.address({ ref, blob: picture }) } : undefined;
+  return { ...(color && { shade: color }), ...(sign && { sign }) };
+}
+/** The icon of its kind, with that. A folder is full or empty. Of some nobody knows, and
+ * hardly any are empty. */
+export const iconOf = (client: Client, node: Entry, icon: Icon): Lead => ({ icon, ...(icon === Folder && { folder: node.filled === false ? 'empty' : 'filled' }), ...lookOf(client, node) });
+
 /** How every kind of node looks. */
 export function useKinds(): Kinds {
   const { drivers, only } = useSetup();
@@ -120,12 +130,7 @@ export function useKinds(): Kinds {
       const there = { ...node, kind: 'file', ref: node.link, link: null };
       return draw?.(there, addressOf(there));
     };
-    /** What somebody chose for this one. */
-    const chosen = (node: Entry): Pick<Lead, 'shade' | 'sign'> => {
-      const { color, emoji, picture } = node.look ?? {};
-      const sign = emoji ? { emoji } : picture ? { picture: client.wire.address({ ref: node.ref, blob: picture }) } : undefined;
-      return { ...(color && { shade: color }), ...(sign && { sign }) };
-    };
+    const chosen = (node: Entry) => lookOf(client, node);
     return {
       kind,
       lookOf: chosen,
@@ -153,8 +158,7 @@ export function useKinds(): Kinds {
         // If it cannot be opened or is no picture, the sign of a link takes its place.
         if (there) return { ...there, icon: FileSymlink, ...own };
         const icon = node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File));
-        // Of some nobody knows whether they are empty, and hardly any are.
-        return { icon, ...(icon === Folder && { folder: node.filled === false ? 'empty' : 'filled' }), ...own };
+        return iconOf(client, node, icon);
       },
       // Whoever gave it a sign wants to see that.
       coverOf: (node) => (node.level === null || !isMade(node) || node.look?.emoji || node.look?.picture ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),

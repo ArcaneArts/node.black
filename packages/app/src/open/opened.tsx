@@ -9,7 +9,7 @@ import { type ReactNode, useCallback, useMemo } from 'react';
 import type { DriverWeb } from '../driver.ts';
 import { go } from '../route.ts';
 import { later } from '../later.tsx';
-import { load } from '../setup.tsx';
+import { iconOf, load } from '../setup.tsx';
 import { download } from '../node-acts.tsx';
 import { sorted } from '../tree/rows.ts';
 import { type Open, pathIn, toOpen } from './address.ts';
@@ -84,8 +84,8 @@ function Inside({ node, around }: { node: Entry; around: { path: PathPart[]; bac
   const things = useMemo(() => (more ? items : sorted(items, BY_NAME)), [items, more]);
   const draw = useCallback((one: Entry): Thing => {
     const kind = drivers.map((each) => each.kinds[one.kind]).find((each) => each !== undefined);
-    return { id: one.ref, name: one.name, icon: kind?.iconOf?.(one) ?? kind?.icon ?? (one.holds_nodes ? Folder : File), note: phone ? about(one, ago) : undefined };
-  }, [drivers, ago, phone]);
+    return { id: one.ref, name: one.name, ...iconOf(client, one, kind?.iconOf?.(one) ?? kind?.icon ?? (one.holds_nodes ? Folder : File)), note: phone ? about(one, ago) : undefined };
+  }, [client, drivers, ago, phone]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'at', name: 'Changed', matters: 5, of: (one) => (one.changed ? ago(one.changed) : '') },
     { id: 'bytes', name: 'Size', size: 'number', matters: 3, of: (one) => (one.bytes ? size(one.bytes) : '') },
